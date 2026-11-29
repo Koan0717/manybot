@@ -478,6 +478,7 @@ CUSTOM_ROLE_SETTINGS = [
                                   "perms": {"manage_messages": True, "move_members": True}}),
     ("EVALUATOR_TIER2_ROLE_IDS", {"group": "eval_staff", "color": 0x9B59B6, "hoist": True, "perms": {"move_members": True}}),
     ("EVALUATOR_ROLE_IDS", {"group": "eval_staff", "color": 0xAF7AC5, "hoist": True, "perms": {"move_members": True}}),
+    ("EVALUATOR_APPRENTICE_ROLE_IDS", {"group": "eval_staff", "color": 0xBB8FCE, "hoist": True, "perms": {"move_members": True}}),
     ("EVALUATOR_MENTION_ROLE_IDS", {"group": "eval_staff", "color": 0xD2B4DE, "mentionable": True}),
     ("INTERVIEWER_ROLE_IDS", {"group": "interviewer", "color": 0x5DADE2, "hoist": True, "perms": {"move_members": True}}),
     ("EVENT_MANAGER_ROLE_IDS", {"group": "event_staff", "color": 0xF1948A, "hoist": True}),

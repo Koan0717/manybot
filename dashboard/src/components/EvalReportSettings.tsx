@@ -9,6 +9,8 @@ import {
   EvalReportItem as Item,
   EvalReportSheet as Sheet,
   MAX_ITEMS,
+  EVALUATOR_TIERS,
+  cleanTierChannelIds,
   MIN_RATING_SCALE,
   MAX_RATING_SCALE,
   DEFAULT_RATING_SCALE,
@@ -310,6 +312,30 @@ export default function EvalReportSettings({ guildId, channels }: { guildId: str
           value={settings.output_channel_id}
           onChange={(id: any) => update({ output_channel_id: id })}
         />
+      </div>
+
+      <div className="space-y-2">
+        <label className="block text-sm font-semibold text-white">評価員の階級ごとの送信先</label>
+        <p className="text-xs text-zinc-400">
+          記入した人の階級（基本設定の上級・中級・初級・見習い評価員ロール）に応じて送信先を分けます。複数の階級を持つ人は一番上の階級、管理者は上級として扱います。
+          空欄の階級は上の送信先チャンネルに送ります。
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {EVALUATOR_TIERS.map(({ tier, label }) => (
+            <div key={tier} className="space-y-1">
+              <span className="block text-xs font-semibold text-zinc-300">{label}</span>
+              <ChannelSelect
+                label={`${label}の送信先`}
+                placeholder="上の送信先と同じ"
+                channels={outputChannels}
+                value={settings.tier_channel_ids?.[tier] ?? ''}
+                onChange={(id: any) =>
+                  update({ tier_channel_ids: cleanTierChannelIds({ ...settings.tier_channel_ids, [tier]: id || null }) })
+                }
+              />
+            </div>
+          ))}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

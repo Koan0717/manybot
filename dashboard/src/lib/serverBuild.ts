@@ -11,7 +11,10 @@ export interface ServerBuildCategory {
   requires: string[];
 }
 
-const EVALUATORS = ['EVALUATOR_ROLE_IDS', 'EVALUATOR_TIER2_ROLE_IDS', 'EVALUATOR_TIER3_ROLE_IDS', 'EVALUATOR_MENTION_ROLE_IDS'];
+const EVALUATORS = [
+  'EVALUATOR_ROLE_IDS', 'EVALUATOR_APPRENTICE_ROLE_IDS', 'EVALUATOR_TIER2_ROLE_IDS', 'EVALUATOR_TIER3_ROLE_IDS',
+  'EVALUATOR_MENTION_ROLE_IDS',
+];
 
 export const SERVER_BUILD_CATEGORIES: ServerBuildCategory[] = [
   { id: 'info', label: '📢 案内', description: 'ようこそ・ルール・お知らせ（入界待機者ロールがあれば入界手続きも）', requires: [] },
@@ -32,6 +35,7 @@ export const SUGGESTED_ROLE_NAMES: Record<string, string> = {
   ADMIN_ROLE_IDS: '🛡️ 運営',
   EVALUATOR_TIER3_ROLE_IDS: '⚖️ 上級評価員',
   EVALUATOR_TIER2_ROLE_IDS: '⚖️ 中級評価員',
+  EVALUATOR_APPRENTICE_ROLE_IDS: '🔰 見習い評価員',
   EVALUATOR_ROLE_IDS: '📋 評価員',
   INTERVIEWER_ROLE_IDS: '🚪 面接官',
   INTERVIEW_MANAGER_ROLE_IDS: '🚪 面接官統括',
