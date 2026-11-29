@@ -121,11 +121,15 @@ export default function EvalReportSettings({ guildId, channels }: { guildId: str
     if (!confirm(`「${settings.name}」を削除しますか？\n設置済みのこのシートのパネルは使えなくなります。`)) return;
     const res = await fetch(`/api/guilds/${guildId}/eval-sheet/report/${settings.id}`, { method: 'DELETE' });
     const data = await res.json();
-    if (!res.ok || data.error) {
+    // 404 は別の画面などで既に消えていたシート。消したかったものなので、画面から外すだけにする
+    if (res.status === 404) {
+      toast.success('このシートは既に削除されていました');
+    } else if (!res.ok || data.error) {
       toast.error(data.error || '削除に失敗しました');
       return;
+    } else {
+      toast.success('シートを削除しました');
     }
-    toast.success('シートを削除しました');
     const rest = sheets.filter(s => s.id !== settings.id);
     setSheets(rest);
     setSettings(rest[0] ?? newSheetDraft());

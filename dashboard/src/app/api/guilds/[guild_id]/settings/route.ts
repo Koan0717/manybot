@@ -107,6 +107,9 @@ export async function POST(
       }
       
       if (updateShop) {
+        // shop_settings が無い・列が足りないなどで失敗しても、ロール設定の保存は続ける。
+        // 失敗したままだとトランザクション全体が止まる（current transaction is aborted）ので、セーブポイントまで戻す
+        await client.query('SAVEPOINT shop_settings_update');
         try {
           const existing = await client.query('SELECT * FROM shop_settings WHERE guild_id = $1', [guildId]);
           if (existing.rows.length > 0) {
@@ -120,7 +123,11 @@ export async function POST(
                [guildId, shopEmployee, shopManager, '[]']
              );
           }
-        } catch(e) {}
+          await client.query('RELEASE SAVEPOINT shop_settings_update');
+        } catch (e) {
+          console.error('Failed to update shop_settings:', e);
+          await client.query('ROLLBACK TO SAVEPOINT shop_settings_update');
+        }
       }
 
       // ボットのキャッシュ再読み込みをリクエスト（IPC経由）
