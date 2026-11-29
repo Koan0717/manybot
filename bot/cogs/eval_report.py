@@ -5,7 +5,7 @@ import discord
 from discord.ext import commands
 
 import database
-from helpers import JST, get_new_member_roles, has_evaluator_role
+from helpers import EVALUATOR_RANKS, JST, get_evaluator_rank, get_new_member_roles, has_evaluator_role
 
 # 評価シート記入パネル: 評価員がパネルのボタンから仮メンを選び、総評とダッシュボードで設定した
 # 各項目（声・コミュニケーションなど）の内容を書いて、指定チャンネルに送信する。
@@ -61,6 +61,8 @@ async def ensure_eval_report_schema(guild_id: int):
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )
         ''')
+        # 評価員の階級ごとの送信先（{"tier3": チャンネルID, ...}）。空の階級は output_channel_id に送る
+        await conn.execute("ALTER TABLE eval_report_sheets ADD COLUMN IF NOT EXISTS tier_channel_ids JSONB NOT NULL DEFAULT '{}'::jsonb")
         # 送信先がフォーラムのとき、対象者ごとに作った投稿。同じ対象者の評価は同じ投稿に続けて書く
         await conn.execute('''
             CREATE TABLE IF NOT EXISTS eval_report_threads (
@@ -109,6 +111,19 @@ def _normalize_sheet(row) -> dict:
         }
         for i in (items or []) if isinstance(i, dict) and i.get("id") and i.get("label")
     ][:MAX_ITEMS]
+    tiers = s.get("tier_channel_ids")
+    if isinstance(tiers, str):
+        try:
+            tiers = json.loads(tiers)
+        except Exception:
+            tiers = {}
+    tiers = tiers if isinstance(tiers, dict) else {}
+    legacy = {"tier3": "3", "tier2": "2", "tier1": "1"}  # 階級を番号で保存していたころのキー
+    s["tier_channel_ids"] = {}
+    for rank, _ in EVALUATOR_RANKS:
+        v = tiers.get(rank, tiers.get(legacy.get(rank, "")))
+        if v is not None and str(v).isdigit():
+            s["tier_channel_ids"][rank] = int(v)
     s["name"] = s.get("name") or DEFAULT_SHEET_NAME
     s["panel_title"] = s.get("panel_title") or DEFAULT_PANEL_TITLE
     s["panel_description"] = s.get("panel_description") or DEFAULT_PANEL_DESCRIPTION
@@ -456,8 +471,14 @@ class EvalReportFormView(discord.ui.View):
             self.stop()
             await interaction.response.edit_message(content="このシートは削除されました。", embed=None, view=None)
             return
-        channel_id = sheet.get("output_channel_id")
-        channel = interaction.guild.get_channel(channel_id) if channel_id else None
+        # 記入した人の階級（上級・中級・初級・見習い）に送信先があればそちら、無ければシートの送信先。
+        # 階級の送信先が消されていたときも、シートの送信先に送る
+        rank = get_evaluator_rank(self.bot, interaction.user)
+        channel = None
+        for channel_id in (sheet["tier_channel_ids"].get(rank) if rank else None, sheet.get("output_channel_id")):
+            channel = interaction.guild.get_channel(channel_id) if channel_id else None
+            if channel is not None:
+                break
         if channel is None:
             await self.render(interaction, notice="⚠️ 送信先チャンネルが設定されていません。管理者にダッシュボードでの設定を依頼してください。")
             return

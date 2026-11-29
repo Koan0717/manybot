@@ -11,12 +11,38 @@ export const DEFAULT_PANEL_TITLE = '📋 評価シート';
 export const DEFAULT_PANEL_DESCRIPTION = '評価員は下のボタンから仮メンの評価シートを記入できます。';
 export const DEFAULT_BUTTON_LABEL = '評価シートを書く';
 
+// 評価員の階級（Bot側 helpers.EVALUATOR_RANKS と同じキー）。基本設定の上級・中級・初級・見習い評価員ロールで決まる（初級は EVALUATOR_ROLE_IDS）
+export const EVALUATOR_TIERS = [
+  { tier: 'tier3', label: '上級評価員' },
+  { tier: 'tier2', label: '中級評価員' },
+  { tier: 'tier1', label: '初級評価員' },
+  { tier: 'apprentice', label: '見習い評価員' },
+] as const;
+export type EvaluatorTier = (typeof EVALUATOR_TIERS)[number]['tier'];
+export type TierChannelIds = Partial<Record<EvaluatorTier, string>>;
+// 階級を番号で保存していたころのキー
+const LEGACY_TIER_KEYS: Record<string, EvaluatorTier> = { '3': 'tier3', '2': 'tier2', '1': 'tier1' };
+
+/** 階級ごとの送信先を、決まった階級とチャンネルIDだけに絞る（並びは上級から） */
+export const cleanTierChannelIds = (raw: any): TierChannelIds => {
+  const out: TierChannelIds = {};
+  if (!raw || typeof raw !== 'object') return out;
+  const legacy = Object.fromEntries(Object.entries(LEGACY_TIER_KEYS).map(([k, t]) => [t, raw[k]]));
+  for (const { tier } of EVALUATOR_TIERS) {
+    const v = raw[tier] ?? legacy[tier];
+    if (v !== undefined && v !== null && /^\d{6,}$/.test(String(v))) out[tier] = String(v);
+  }
+  return out;
+};
+
 export type EvalReportItem = { id: string; label: string; placeholder: string; required: boolean; scale: number };
 export type EvalReportSheet = {
   id: number | null; // 未保存の新しいシートは null
   name: string;
   items: EvalReportItem[];
   output_channel_id: string;
+  // 評価員の階級ごとの送信先。空の階級は output_channel_id に送る
+  tier_channel_ids: TierChannelIds;
   panel_title: string;
   panel_description: string;
   button_label: string;
@@ -32,6 +58,7 @@ export const newSheetDraft = (name = DEFAULT_SHEET_NAME): EvalReportSheet => ({
     { id: 'server_understanding', label: 'サーバー理解度', placeholder: '', required: true, scale: DEFAULT_RATING_SCALE },
   ],
   output_channel_id: '',
+  tier_channel_ids: {},
   panel_title: DEFAULT_PANEL_TITLE,
   panel_description: DEFAULT_PANEL_DESCRIPTION,
   button_label: DEFAULT_BUTTON_LABEL,
@@ -100,6 +127,7 @@ export const toSheetJson = (row: any): EvalReportSheet => {
       scale: it?.scale === undefined || it?.scale === null ? sheetScale : clampScale(it.scale),
     })),
     output_channel_id: row.output_channel_id ? String(row.output_channel_id) : '',
+    tier_channel_ids: cleanTierChannelIds(row.tier_channel_ids),
     panel_title: row.panel_title || DEFAULT_PANEL_TITLE,
     panel_description: row.panel_description || DEFAULT_PANEL_DESCRIPTION,
     button_label: row.button_label || DEFAULT_BUTTON_LABEL,

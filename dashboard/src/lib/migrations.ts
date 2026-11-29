@@ -306,6 +306,8 @@ export async function ensureEvalReportSchema(pool: any) {
       INSERT INTO eval_report_sheets (guild_id, name, items, output_channel_id, panel_title, panel_description, button_label, rating_scale)
       SELECT guild_id, '評価シート', items, output_channel_id, panel_title, panel_description, button_label, rating_scale FROM moved
     `);
+    // 評価員の階級ごとの送信先（{"tier3": チャンネルID, ...}）。空の階級は output_channel_id に送る
+    await pool.query(`ALTER TABLE eval_report_sheets ADD COLUMN IF NOT EXISTS tier_channel_ids JSONB NOT NULL DEFAULT '{}'::jsonb`);
     // パネル設置リクエストでシートIDを渡すために使う
     await pool.query(`ALTER TABLE panel_requests ADD COLUMN IF NOT EXISTS panel_id BIGINT`);
   } catch (e) {

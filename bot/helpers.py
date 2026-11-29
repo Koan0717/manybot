@@ -456,6 +456,10 @@ def get_evaluator_tier(bot, user: discord.Member) -> int:
     
     tier1_ids = get_setting(bot, "EVALUATOR_TIER1_ROLE_IDS") or []
     if any(rid in tier1_ids for rid in user_role_ids): return 1
+
+    # 見習いも評価員として扱う（権限は初級と同じ）
+    apprentice_ids = get_setting(bot, "EVALUATOR_APPRENTICE_ROLE_IDS") or []
+    if any(rid in apprentice_ids for rid in user_role_ids): return 1
     
     old_eval_ids = get_setting(bot, "EVALUATOR_ROLE_IDS") or []
     if any(rid in old_eval_ids for rid in user_role_ids): return 1
@@ -468,6 +472,29 @@ def get_evaluator_tier(bot, user: discord.Member) -> int:
 
 def has_evaluator_role(bot, user: discord.Member) -> bool:
     return get_evaluator_tier(bot, user) > 0
+
+# 評価員の階級の名前と、その階級になる設定キー。上ほど上位。評価シートの階級ごとの送信先のキーに使う。
+# 初級はダッシュボードの「初級評価員ロール」（EVALUATOR_ROLE_IDS）と、以前の EVALUATOR_TIER1_ROLE_IDS
+EVALUATOR_RANKS = [
+    ("tier3", ("EVALUATOR_TIER3_ROLE_IDS",)),
+    ("tier2", ("EVALUATOR_TIER2_ROLE_IDS",)),
+    ("tier1", ("EVALUATOR_TIER1_ROLE_IDS", "EVALUATOR_ROLE_IDS")),
+    ("apprentice", ("EVALUATOR_APPRENTICE_ROLE_IDS",)),
+]
+
+def get_evaluator_rank(bot, user: discord.Member) -> str | None:
+    """上級・中級・初級・見習いのどれか（tier3 / tier2 / tier1 / apprentice）。
+    複数持っていれば上位、管理者は上級。どれも無ければ None。"""
+    if user.guild_permissions.administrator:
+        return "tier3"
+    user_role_ids = [r.id for r in user.roles]
+    if any(rid in (get_setting(bot, "ADMIN_ROLE_IDS") or []) for rid in user_role_ids):
+        return "tier3"
+    for rank, keys in EVALUATOR_RANKS:
+        ids = [rid for key in keys for rid in (get_setting(bot, key) or [])]
+        if any(rid in ids for rid in user_role_ids):
+            return rank
+    return None
 
 def has_gamble_employee_role(bot, user: discord.Member):
     employee_role_ids = get_setting(bot, "GAMBLE_EMPLOYEE_ROLE_IDS") or []
