@@ -61,6 +61,17 @@ async def ensure_eval_report_schema(guild_id: int):
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )
         ''')
+        # 送信先がフォーラムのとき、対象者ごとに作った投稿。同じ対象者の評価は同じ投稿に続けて書く
+        await conn.execute('''
+            CREATE TABLE IF NOT EXISTS eval_report_threads (
+                guild_id BIGINT NOT NULL,
+                forum_channel_id BIGINT NOT NULL,
+                target_id BIGINT NOT NULL,
+                thread_id BIGINT NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY (forum_channel_id, target_id)
+            )
+        ''')
         # 旧設定を最初のシートとして移す。DELETE ... RETURNING で取り出すので、ダッシュボードと同時に動いても二重にならない
         await conn.execute('''
             WITH moved AS (DELETE FROM eval_report_settings RETURNING *)
@@ -114,6 +125,47 @@ async def get_sheet(guild_id: int, sheet_id: int | None = None) -> dict | None:
         else:
             row = await conn.fetchrow('SELECT * FROM eval_report_sheets WHERE id = $1 AND guild_id = $2', sheet_id, guild_id)
     return _normalize_sheet(row) if row else None
+
+
+async def _find_target_thread(guild: discord.Guild, forum: discord.ForumChannel, target: discord.Member) -> discord.Thread | None:
+    """このフォーラムで、対象者用に前に作った投稿を探す。消されていたり書き込めなければ None。"""
+    p = await ensure_eval_report_schema(guild.id)
+    async with p.acquire() as conn:
+        thread_id = await conn.fetchval(
+            'SELECT thread_id FROM eval_report_threads WHERE forum_channel_id = $1 AND target_id = $2',
+            forum.id, target.id,
+        )
+    if not thread_id:
+        return None
+    thread = guild.get_thread(thread_id)
+    if thread is None:
+        try:
+            thread = await guild.fetch_channel(thread_id)  # アーカイブ済みの投稿はキャッシュに無い
+        except discord.NotFound:
+            thread = None
+        except discord.HTTPException as e:
+            print(f"[EvalReport] Failed to fetch thread {thread_id}: {e}")
+            return None
+    if not isinstance(thread, discord.Thread) or thread.parent_id != forum.id:
+        async with p.acquire() as conn:
+            await conn.execute(
+                'DELETE FROM eval_report_threads WHERE forum_channel_id = $1 AND target_id = $2', forum.id, target.id
+            )
+        return None
+    # ロックされた投稿には、スレッド管理権限が無いと書き込めない
+    if thread.locked and not forum.permissions_for(guild.me).manage_threads:
+        return None
+    return thread
+
+
+async def _remember_target_thread(guild_id: int, forum_id: int, target_id: int, thread_id: int):
+    p = await ensure_eval_report_schema(guild_id)
+    async with p.acquire() as conn:
+        await conn.execute('''
+            INSERT INTO eval_report_threads (guild_id, forum_channel_id, target_id, thread_id)
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT (forum_channel_id, target_id) DO UPDATE SET thread_id = EXCLUDED.thread_id, created_at = NOW()
+        ''', guild_id, forum_id, target_id, thread_id)
 
 
 async def post_eval_report_panel(guild: discord.Guild, channel, sheet_id: int | None = None):
@@ -415,11 +467,20 @@ class EvalReportFormView(discord.ui.View):
         embeds = build_report_embeds(self.target, interaction.user, self.verdict, self.items, self.answers, self.ratings, name)
         try:
             if isinstance(channel, discord.ForumChannel):
-                tags = [channel.available_tags[0]] if channel.flags.require_tag and channel.available_tags else []
-                created = await channel.create_thread(
-                    name=f"{self.target.display_name} の{name}"[:100], embed=embeds[0], applied_tags=tags
-                )
-                dest, first_msg = created.thread, created.message
+                # 同じ対象者の投稿が既にあれば、そこに続けて書く
+                existing = await _find_target_thread(interaction.guild, channel, self.target)
+                if existing is not None:
+                    if existing.archived:
+                        await existing.edit(archived=False)
+                    dest = existing
+                    first_msg = await existing.send(embed=embeds[0])
+                else:
+                    tags = [channel.available_tags[0]] if channel.flags.require_tag and channel.available_tags else []
+                    created = await channel.create_thread(
+                        name=f"{self.target.display_name} の{name}"[:100], embed=embeds[0], applied_tags=tags
+                    )
+                    dest, first_msg = created.thread, created.message
+                    await _remember_target_thread(interaction.guild_id, channel.id, self.target.id, created.thread.id)
             else:
                 dest = channel
                 first_msg = await channel.send(embed=embeds[0])
