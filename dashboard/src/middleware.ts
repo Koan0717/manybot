@@ -17,6 +17,8 @@ const PUBLIC_PATHS = [
   '/api/member',
   // マイクラのアドオン（BDS）からのリクエスト。各ルートが X-ManyBot-Key（APIキー）を確認する（lib/minecraft.ts の requireAddon）
   '/api/minecraft',
+  // 外部向けAPI（API設定で発行したキー）。各ルートが URL のサーバーで発行されたキーかを確認する（lib/apiKeys.ts の requireApiKey）
+  '/api/v1',
 ];
 
 /**
@@ -211,6 +213,12 @@ export async function middleware(request: NextRequest) {
       const circleGuildMatch = pathname.match(/^\/circle\/([^\/]+)/);
       if (circleGuildMatch && circleGuildMatch[1] !== guildId) {
         return NextResponse.redirect(new URL(`/circle/${guildId}`, request.url));
+      }
+
+      // API設定ダッシュボードも自分のサーバーだけ
+      const apiSettingsMatch = pathname.match(/^\/api-settings\/([^\/]+)/);
+      if (apiSettingsMatch && apiSettingsMatch[1] !== guildId) {
+        return NextResponse.redirect(new URL(`/api-settings/${guildId}`, request.url));
       }
 
       // どう森BOT用ダッシュボードも自分のサーバーだけ
