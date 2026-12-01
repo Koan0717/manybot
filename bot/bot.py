@@ -290,6 +290,7 @@ class EconomyBot(commands.Bot):
             "cogs.eval_report",
             "cogs.interview_announce",
             "cogs.circle_report",
+            "cogs.api_notify",
         ]
         for cog in cogs_to_load:
             try:

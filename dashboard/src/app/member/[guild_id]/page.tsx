@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Coins, Crown, Dices, Gamepad2, Gift, History, Loader2, Search, Send, ShoppingBag, User, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Coins, Crown, Dices, Gamepad2, Gift, History, KeyRound, Loader2, Search, Send, ShoppingBag, User, X } from 'lucide-react';
 import Casino, { CasinoInfo } from './Casino';
 import Shop, { ShopInfo } from './Shop';
 import Gacha, { GachaInfo } from './Gacha';
 import Games, { GamesInfo } from './Games';
 import MinecraftLink from './Minecraft';
+import ApiSettings, { ApiNotifyInfo } from './ApiSettings';
 import { guildIconUrl, isDiscordActivity, keepMemberSessionAlive, loadMemberState, memberFetch, getActivityContext } from '@/lib/memberClient';
 
 interface LevelStat { level: number; xp: number; next_xp: number }
@@ -142,7 +143,7 @@ const BotBadge = () => (
   <span className="text-[10px] font-bold bg-[#5865F2] text-white rounded px-1.5 py-0.5 flex-shrink-0">BOT</span>
 );
 
-type Tab = 'profile' | 'transfer' | 'casino' | 'shop' | 'gacha' | 'games' | 'roles';
+type Tab = 'profile' | 'transfer' | 'casino' | 'shop' | 'gacha' | 'games' | 'roles' | 'api';
 const TABS: { key: Tab; label: string; icon: typeof User }[] = [
   { key: 'profile', label: 'プロフィール', icon: User },
   { key: 'transfer', label: '送金', icon: Send },
@@ -151,6 +152,7 @@ const TABS: { key: Tab; label: string; icon: typeof User }[] = [
   { key: 'gacha', label: 'ガチャ', icon: Gift },
   { key: 'games', label: 'ゲーム', icon: Gamepad2 },
   { key: 'roles', label: '役職', icon: Crown },
+  { key: 'api', label: 'API設定', icon: KeyRound },
 ];
 
 const fmt = (n: number) => n.toLocaleString('ja-JP');
@@ -466,6 +468,8 @@ export default function MemberGuildPage() {
   const [gacha, setGacha] = useState<GachaInfo | null>(null);
   // Webアクティビティ設定でボードゲームがどれもOFFなら「ゲーム」タブは出さない
   const [games, setGames] = useState<GamesInfo | null>(null);
+  // API設定で自分が「使う人」になっているキーが無ければ「API設定」タブは出さない
+  const [apiNotify, setApiNotify] = useState<ApiNotifyInfo | null>(null);
   // 招待から来たとき・招待が届いたときに開く対局
   const [openGameId, setOpenGameId] = useState<string | null>(null);
   const [inviteBanner, setInviteBanner] = useState<{ id: string; text: string } | null>(null);
@@ -484,6 +488,7 @@ export default function MemberGuildPage() {
     setShop(null);
     setGacha(null);
     setGames(null);
+    setApiNotify(null);
     setError('');
     (async () => {
       try {
@@ -526,6 +531,13 @@ export default function MemberGuildPage() {
         if (!cancelled && res.ok && data?.enabled) setShop(data);
       } catch {}
     })();
+    (async () => {
+      try {
+        const res = await memberFetch(`/api/member/guilds/${guildId}/api-notify`);
+        const data = await res.json().catch(() => null);
+        if (!cancelled && res.ok && data?.has_key) setApiNotify(data);
+      } catch {}
+    })();
     setTab('profile');
     (async () => {
       try {
@@ -557,7 +569,7 @@ export default function MemberGuildPage() {
   const icon = profile ? guildIconUrl(profile.guild) : cachedGuild ? guildIconUrl(cachedGuild) : null;
 
   const visibleTabs = TABS.filter(
-    (t) => (t.key !== 'casino' || casino) && (t.key !== 'shop' || shop) && (t.key !== 'gacha' || gacha) && (t.key !== 'games' || games)
+    (t) => (t.key !== 'casino' || casino) && (t.key !== 'shop' || shop) && (t.key !== 'gacha' || gacha) && (t.key !== 'games' || games) && (t.key !== 'api' || apiNotify)
   );
 
   // ゲームタブ以外を見ているあいだに対局の申し込みが届いたら、上にお知らせを出す
@@ -723,6 +735,8 @@ export default function MemberGuildPage() {
           />
         ) : tab === 'games' && games ? (
           <Games key={guildId} guildId={guildId} info={games} onChanged={refreshProfile} openGameId={openGameId} onOpened={() => setOpenGameId(null)} />
+        ) : tab === 'api' && apiNotify ? (
+          <ApiSettings guildId={guildId} info={apiNotify} onChange={setApiNotify} />
         ) : tab === 'casino' && casino ? (
           <Casino
             key={guildId}
