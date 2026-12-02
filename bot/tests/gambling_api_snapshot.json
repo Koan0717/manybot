@@ -262,7 +262,6 @@
     "stats_btn": "stats_btn(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
    }
   },
-  "JST": "value",
   "RouletteBetModal": {
    "bases": "Modal",
    "methods": {
@@ -312,7 +311,6 @@
     "stats_btn": "stats_btn(self, it, btn)"
    }
   },
-  "_bot_instance": "value",
   "active_horse_racers": "value",
   "calculate_gamble_win_rates": "def(game_name: str, expectation: float)",
   "execute_horse_race": "async def(interaction: discord.interactions.Interaction, user_horse_num: int, bet_type: str, bet: int, play_count: int, max_plays: int)",
