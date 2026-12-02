@@ -128,7 +128,7 @@
    "Post",
    "https://dash.example/api/minecraft/heartbeat",
    {
-    "addon_version": "1.3.2",
+    "addon_version": "1.3.3",
     "server_name": "テスト鯖",
     "players": [
      "Steve",
@@ -152,7 +152,7 @@
   ],
   [
    "console.info",
-   "[ManyBot] Bridge v1.3.2 started (https://dash.example)"
+   "[ManyBot] Bridge v1.3.3 started (https://dash.example)"
   ],
   "Steve: setOp(true)",
   "Steve: manybot:op_granted = true",
@@ -195,7 +195,7 @@
    "Post",
    "https://dash.example/api/minecraft/heartbeat",
    {
-    "addon_version": "1.3.2",
+    "addon_version": "1.3.3",
     "server_name": "テスト鯖",
     "players": [
      "Steve",
@@ -222,7 +222,7 @@
    "Post",
    "https://dash.example/api/minecraft/heartbeat",
    {
-    "addon_version": "1.3.2",
+    "addon_version": "1.3.3",
     "server_name": "テスト鯖",
     "players": [
      "Steve",
@@ -249,7 +249,7 @@
    "Post",
    "https://dash.example/api/minecraft/heartbeat",
    {
-    "addon_version": "1.3.2",
+    "addon_version": "1.3.3",
     "server_name": "テスト鯖",
     "players": [
      "Steve",
@@ -286,7 +286,7 @@
    "Post",
    "https://dash.example/api/minecraft/heartbeat",
    {
-    "addon_version": "1.3.2",
+    "addon_version": "1.3.3",
     "server_name": "テスト鯖",
     "players": [
      "Steve",
@@ -706,7 +706,6 @@
    }
   ],
   "Steve: slot3 = 空",
-  "Steve: slot4 = 空",
   [
    "HTTP",
    "Post",
@@ -714,7 +713,7 @@
    {
     "player": "Steve",
     "item": "minecraft:diamond",
-    "count": 5
+    "count": 3
    },
    {
     "Content-Type": "application/json",
@@ -722,7 +721,15 @@
    },
    10
   ],
-  "Steve へ: §a[ManyBot]§r ダイヤ ×5 をサーバーに売って §e+250 ゴールド§r（残高 5,000）",
+  "Steve へ: §a[ManyBot]§r ダイヤ ×3 をサーバーに売って §e+150 ゴールド§r（残高 5,000）",
+  [
+   "コマンドの戻り値",
+   "manybot:sell",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r §c名前や説明文を付けたアイテムはサーバーに売れません",
   [
    "コマンドの戻り値",
    "manybot:sell",
@@ -766,7 +773,175 @@
   "Steve へ: §a[ManyBot]§r §c売りたいアイテムを手に持ってください（/manybot:shop でショップも開けます）",
   [
    "持ち物",
-   []
+   [
+    "4:minecraft:diamond×2[特別|]"
+   ]
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:shop",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§l§6売却§r\n§7何を・何個・いくらで出品するか",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§l§b買取§r\n§7プレイヤーの出品を選んで買う",
+      "textures/ui/icon_recipe_item"
+     ],
+     [
+      "§l自分の出品§r\n§7いま売っているもの・取り下げ",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§lサーバーに即売り§r\n§7決まった値段ですぐ売れる",
+      "textures/items/emerald"
+     ],
+     [
+      "§7情報端末へ"
+     ]
+    ],
+    "title": "§lショップ",
+    "body": "所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   3
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "text": "ダイヤ"
+        },
+        {
+         "text": "  ×1\n§750 ゴールド / 個"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "dirt"
+        },
+        {
+         "text": "  ×0\n§71 ゴールド / 個"
+        }
+       ]
+      },
+      "textures/blocks/dirt"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "oak_log"
+        },
+        {
+         "text": "  ×0\n§75 ゴールド / 個"
+        }
+       ]
+      },
+      "textures/blocks/log_oak"
+     ],
+     [
+      "§7メニューへ"
+     ]
+    ],
+    "title": "§lサーバーに即売り",
+    "body": "所持金: §e1,000 ゴールド\n§7決まった値段ですぐに売れます"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "全部 1個\n§7→ 50 ゴールド"
+     ],
+     [
+      "§7戻る"
+     ]
+    ],
+    "title": "§l個数を選ぶ",
+    "body": "所持: 1個 ・ 1個 50 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  "Steve: slot1 = 空",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/sell",
+   {
+    "player": "Steve",
+    "item": "minecraft:diamond",
+    "count": 1
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve: 受け取り minecraft:diamond×1",
+  "Steve へ: §a[ManyBot]§r §c上限です（アイテムは返却しました）",
+  [
+   "持ち物",
+   [
+    "0:minecraft:diamond×2[景品|]",
+    "1:minecraft:diamond×1"
+   ]
   ]
  ],
  "情報端末": [
@@ -849,7 +1024,7 @@
      ]
     ],
     "title": "§l情報端末",
-    "body": "§fSteve§r\n§cHTTP 500"
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
    }
   ],
   [
@@ -4263,7 +4438,7 @@
    "Post",
    "https://dash.example/api/minecraft/heartbeat",
    {
-    "addon_version": "1.3.2",
+    "addon_version": "1.3.3",
     "server_name": "テスト鯖",
     "players": [
      "Steve",
@@ -4337,7 +4512,7 @@
    "Post",
    "https://dash.example/api/minecraft/heartbeat",
    {
-    "addon_version": "1.3.2",
+    "addon_version": "1.3.3",
     "server_name": "テスト鯖",
     "players": [
      "Steve",
@@ -4441,7 +4616,7 @@
    "Post",
    "https://dash.example/api/minecraft/heartbeat",
    {
-    "addon_version": "1.3.2",
+    "addon_version": "1.3.3",
     "server_name": "テスト鯖",
     "players": [
      "Steve",
@@ -5502,7 +5677,7 @@
    "Post",
    "https://dash.example/api/minecraft/heartbeat",
    {
-    "addon_version": "1.3.2",
+    "addon_version": "1.3.3",
     "server_name": "テスト鯖",
     "players": [
      "Steve",
@@ -5600,7 +5775,7 @@
    "Post",
    "https://dash.example/api/minecraft/heartbeat",
    {
-    "addon_version": "1.3.2",
+    "addon_version": "1.3.3",
     "server_name": "テスト鯖",
     "players": [
      "Steve",
@@ -5639,7 +5814,7 @@
    "Post",
    "https://dash.example/api/minecraft/heartbeat",
    {
-    "addon_version": "1.3.2",
+    "addon_version": "1.3.3",
     "server_name": "テスト鯖",
     "players": [
      "Steve",
@@ -5726,7 +5901,7 @@
    "Post",
    "https://dash.example/api/minecraft/heartbeat",
    {
-    "addon_version": "1.3.2",
+    "addon_version": "1.3.3",
     "server_name": "テスト鯖",
     "players": [
      "Steve",

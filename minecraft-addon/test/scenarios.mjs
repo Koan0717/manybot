@@ -153,8 +153,12 @@ const SCENARIOS = {
     harness.routes['Post /api/minecraft/sell'] = (b) => ({ json: { earned: b.count * 50, currency_name: 'ゴールド', balance: 5000 } });
     run('manybot:sell', steve, 12);
     await settle();
-    // 個数を省くと、手に持っている種類を全部売る（名前つきのものも売れる）
+    // 個数を省くと、手に持っている種類を全部売る（名前や説明文を付けたものは売らない）
     steve.selectedSlotIndex = 3;
+    run('manybot:sell', steve);
+    await settle();
+    // 名前を付けたものを手に持っていたら売らない
+    steve.selectedSlotIndex = 4;
     run('manybot:sell', steve);
     await settle();
     steve.selectedSlotIndex = 0;
@@ -167,6 +171,14 @@ const SCENARIOS = {
     await settle();
     steve.container.slots[0] = undefined;
     run('manybot:sell', steve);
+    await settle();
+    harness.trace.push(['持ち物', steve.container.contents()]);
+    steve.container.slots.fill(undefined);
+    // メニューの即売りでも、名前を付けたものは持っている数に入れない
+    fill(steve, { 0: item('minecraft:diamond', 2, { name: '景品' }), 1: item('minecraft:diamond', 1) });
+    balance(LINKED);
+    harness.answers = [3, 0, 0];
+    run('manybot:shop', steve);
     await settle();
     harness.trace.push(['持ち物', steve.container.contents()]);
     steve.container.slots.fill(undefined);

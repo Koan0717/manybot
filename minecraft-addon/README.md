@@ -124,7 +124,7 @@ cp -r ~/manybot/minecraft-addon/ManyBotBridge ~/bedrock-server/behavior_packs/
 ワールドの `worlds/<ワールド名>/world_behavior_packs.json` に追加します（ファイルが無ければ作成）。
 
 ```json
-[{ "pack_id": "d91cb417-01f0-4a66-a43e-625da22e3c33", "version": [1, 3, 2] }]
+[{ "pack_id": "d91cb417-01f0-4a66-a43e-625da22e3c33", "version": [1, 3, 3] }]
 ```
 
 > `version` は `ManyBotBridge/manifest.json` の `header.version` と同じにしてください。
@@ -158,9 +158,9 @@ cp ~/manybot/minecraft-addon/bds-config/*.json ~/bedrock-server/config/default/
 BDS を再起動し、ダッシュボードの「**接続状況**」で次を確認します。
 
 - サーバー連携: **接続中**
-- アドオン: **v1.3.2（最新）**
+- アドオン: **v1.3.3（最新）**
 
-BDS のログに `[ManyBot] Bridge v1.3.2 started (https://...)` と出ていれば読み込めています。
+BDS のログに `[ManyBot] Bridge v1.3.3 started (https://...)` と出ていれば読み込めています。
 
 ---
 

@@ -4,7 +4,7 @@ import { system, world } from '@minecraft/server';
 import { http, HttpRequest, HttpHeader, HttpRequestMethod } from '@minecraft/server-net';
 import { secrets, variables } from '@minecraft/server-admin';
 
-export const ADDON_VERSION = '1.3.2';
+export const ADDON_VERSION = '1.3.3';
 export const SCRIPT_API_VERSION = '2.0.0';
 export const HEARTBEAT_TICKS = 20 * 60;
 export const PREFIX = '§a[ManyBot]§r ';

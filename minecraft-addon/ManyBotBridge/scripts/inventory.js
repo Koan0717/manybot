@@ -40,18 +40,26 @@ export function inventoryOf(player) {
   return player.getComponent('minecraft:inventory')?.container;
 }
 
-/** インベントリにある typeId の個数（情報端末は数えない。plainOnly なら出品できるものだけ） */
-export function countItem(container, typeId, plainOnly = false) {
+/** 名前や説明文を付けたアイテム（イベントの景品など）か。サーバー即売りでは売らない */
+export function isNamed(item) {
+  return !!item.nameTag || item.getLore().length > 0;
+}
+
+/**
+ * インベントリにある typeId の個数（情報端末は数えない。plainOnly なら出品できるものだけ、
+ * skipNamed なら名前や説明文を付けたものを数えない）
+ */
+export function countItem(container, typeId, plainOnly = false, skipNamed = false) {
   let n = 0;
   for (let i = 0; i < container.size; i++) {
     const it = container.getItem(i);
-    if (it && it.typeId === typeId && !isTerminal(it) && (!plainOnly || isPlain(it))) n += it.amount;
+    if (it && it.typeId === typeId && !isTerminal(it) && (!plainOnly || isPlain(it)) && (!skipNamed || !isNamed(it))) n += it.amount;
   }
   return n;
 }
 
 /** typeId を n 個取り除き、取り除いた分（返却用の複製）を返す。preferSlot から先に減らす */
-export function takeItems(container, typeId, n, { preferSlot, plainOnly = false } = {}) {
+export function takeItems(container, typeId, n, { preferSlot, plainOnly = false, skipNamed = false } = {}) {
   const slots = [...Array(container.size).keys()];
   if (preferSlot !== undefined) slots.sort((x, y) => (x === preferSlot ? -1 : y === preferSlot ? 1 : 0));
   const taken = [];
@@ -59,7 +67,7 @@ export function takeItems(container, typeId, n, { preferSlot, plainOnly = false 
   for (const i of slots) {
     if (left <= 0) break;
     const it = container.getItem(i);
-    if (!it || it.typeId !== typeId || isTerminal(it) || (plainOnly && !isPlain(it))) continue;
+    if (!it || it.typeId !== typeId || isTerminal(it) || (plainOnly && !isPlain(it)) || (skipNamed && isNamed(it))) continue;
     const k = Math.min(left, it.amount);
     const copy = it.clone();
     copy.amount = k;

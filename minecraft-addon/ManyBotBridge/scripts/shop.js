@@ -3,7 +3,7 @@ import { world } from '@minecraft/server';
 import { ActionFormData, ModalFormData } from '@minecraft/server-ui';
 import { api, fmt, later, onlineNames, PREFIX, remote, say } from './core.js';
 import { balanceLine, confirm, getBalance, parseCount, picked, showForm } from './forms.js';
-import { countItem, giveBack, giveNew, inventoryOf, isPlain, isTerminal, takeItems } from './inventory.js';
+import { countItem, giveBack, giveNew, inventoryOf, isNamed, isPlain, isTerminal, takeItems } from './inventory.js';
 import { iconOf, localizationKeyOf, nameMsg, nameParts, raw, sayRaw } from './itemDisplay.js';
 import { openTerminal } from './terminal.js';
 
@@ -281,10 +281,11 @@ export async function sellItems(player, typeId, count, preferSlot) {
   if (!entry) return say(player, `§c${typeId.replace(/^minecraft:/, '')} はサーバー即売りの対象ではありません（/manybot:shopsell で出品はできます）`);
   const container = inventoryOf(player);
   if (!container) return;
-  const n = Math.min(count, countItem(container, typeId));
+  // 名前や説明文を付けたもの（イベントの景品など）は売らない
+  const n = Math.min(count, countItem(container, typeId, false, true));
   if (!(n >= 1)) return say(player, `§c${entry.label || typeId} を持っていません`);
 
-  const taken = takeItems(container, typeId, n, { preferSlot });
+  const taken = takeItems(container, typeId, n, { preferSlot, skipNamed: true });
   const res = await api('POST', '/api/minecraft/sell', { player: player.name, item: typeId, count: n });
   if (!res.ok) {
     later(() => {
@@ -302,7 +303,8 @@ export function cmdSell(player, count) {
     const container = inventoryOf(player);
     const item = container?.getItem(player.selectedSlotIndex);
     if (!item || isTerminal(item)) return say(player, '§c売りたいアイテムを手に持ってください（/manybot:shop でショップも開けます）');
-    sellItems(player, item.typeId, count ?? countItem(container, item.typeId), player.selectedSlotIndex);
+    if (isNamed(item)) return say(player, '§c名前や説明文を付けたアイテムはサーバーに売れません');
+    sellItems(player, item.typeId, count ?? countItem(container, item.typeId, false, true), player.selectedSlotIndex);
   });
 }
 
@@ -311,7 +313,7 @@ export async function openServerBuyback(player) {
   if (!container) return;
   const bal = await getBalance(player);
   const currency = bal.currency_name ?? remote.currency_name;
-  const entries = remote.sell_prices.map((e) => ({ entry: e, owned: countItem(container, e.item) }));
+  const entries = remote.sell_prices.map((e) => ({ entry: e, owned: countItem(container, e.item, false, true) }));
   entries.sort((a, b) => Number(b.owned > 0) - Number(a.owned > 0));
 
   const form = new ActionFormData().title('§lサーバーに即売り').body(`${balanceLine(bal)}\n§7決まった値段ですぐに売れます`);
