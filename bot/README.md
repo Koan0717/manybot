@@ -12,7 +12,8 @@ Discord サーバー運営用の多機能 Bot です。discord.py 製の Bot 本
 |---|---|
 | `bot/bot.py` | Bot本体（起動スクリプト） |
 | `bot/cogs/` | 機能モジュール一式（後述） |
-| `bot/database.py` | PostgreSQL（asyncpg）へのDB接続処理 |
+| `bot/database/` | PostgreSQL（asyncpg）へのDB操作。機能ごとにファイルを分けている（`core`: 接続の振り分け、`schema`: テーブル作成、`users`: 残高・XP、`shop`: ショップ・ガチャ など）。呼び出し側は `import database` して `database.get_user(...)` のように使う |
+| `bot/tests/` | テスト（後述「テストの実行」） |
 | `bot/config.py` | ロール名・チャンネルID・部屋料金などの初期設定 |
 | `bot/helpers.py` | 共通ヘルパー関数 |
 | `bot/keep_alive.py` | Flaskによる簡易ヘルスチェックサーバー（Replit等でのスリープ防止用） |
@@ -244,6 +245,22 @@ Discord Developer Portal で次を設定してください。
 - メンバー画面の「プロフィール → マイクラ連携」で、ゲーム内に出た6桁コードを入力してマイクラのプレイヤーと紐付けます
 - マイクラ内の通貨は、Bot の通貨（`users.balance`）と同じものです
 - アドオンの導入・ゲーム内コマンド・ゲーム内の動作は [../minecraft-addon/README.md](../minecraft-addon/README.md) にまとめています
+
+## テストの実行
+
+`database` のテストは本物の PostgreSQL に対して動かす。中身を書き換えるので、**本番のDBは絶対に指定しない**こと。
+
+```bash
+cd bot
+pip install -r requirements-dev.txt
+# テスト用の空のDBを2つ用意する（2つ目はサーバー専用DBの振り分けテスト用）
+createdb manybot_test && createdb manybot_test_dedicated
+TEST_DATABASE_URL=postgresql://localhost/manybot_test \
+TEST_DEDICATED_DATABASE_URL=postgresql://localhost/manybot_test_dedicated \
+python -m pytest
+```
+
+`TEST_DATABASE_URL` を設定しないと、DBを使うテストはスキップされる。
 
 ## 3. 動作の仕組み（要点）
 
