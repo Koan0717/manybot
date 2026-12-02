@@ -10,6 +10,7 @@ import asyncio
 import json
 import logging
 import os
+import sys
 
 import discord
 from discord import app_commands
@@ -52,11 +53,17 @@ async def _describe(ext):
 
 def describe_all() -> dict:
     logging.disable(logging.CRITICAL)  # ログインしていないので出る、定期処理の警告を黙らせる
+    # unload_extension は cogs.* を sys.modules から消すので、後で import し直すと別物のクラスになる。
+    # ほかのテストが持っているクラスと食い違わないよう、終わったら元のモジュールに戻す
+    saved = {k: v for k, v in sys.modules.items() if k == "cogs" or k.startswith("cogs.")}
     loop = asyncio.new_event_loop()
     try:
         return {ext: loop.run_until_complete(_describe(ext)) for ext in bot_extensions()}
     finally:
         logging.disable(logging.NOTSET)
+        for k in [k for k in sys.modules if k.startswith("cogs.") and k not in saved]:
+            del sys.modules[k]
+        sys.modules.update(saved)
 
 
 if __name__ == "__main__":

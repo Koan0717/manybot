@@ -1,0 +1,2074 @@
+{
+ "auto_expectation": {
+  "blackjack:0.5": {
+   "GAMBLE_BLACKJACK_RATE_BJ_WIN": 0.026315789473684216,
+   "GAMBLE_BLACKJACK_RATE_DRAW": 0.09,
+   "GAMBLE_BLACKJACK_RATE_LOSE": 0.6836842105263158,
+   "GAMBLE_BLACKJACK_RATE_NORMAL_WIN": 0.20000000000000004
+  },
+  "blackjack:0.95": {
+   "GAMBLE_BLACKJACK_RATE_BJ_WIN": 0.05,
+   "GAMBLE_BLACKJACK_RATE_DRAW": 0.09,
+   "GAMBLE_BLACKJACK_RATE_LOSE": 0.4800000000000001,
+   "GAMBLE_BLACKJACK_RATE_NORMAL_WIN": 0.38
+  },
+  "blackjack:1.2": {
+   "GAMBLE_BLACKJACK_RATE_BJ_WIN": 0.0632890365448505,
+   "GAMBLE_BLACKJACK_RATE_DRAW": 0.09,
+   "GAMBLE_BLACKJACK_RATE_LOSE": 0.36571428571428577,
+   "GAMBLE_BLACKJACK_RATE_NORMAL_WIN": 0.4809966777408638
+  },
+  "chinchiro:0.5": {
+   "GAMBLE_CHINCHIRO_RATE_ARASHI": 0.025,
+   "GAMBLE_CHINCHIRO_RATE_HIFUMI": 0.12355693531369207,
+   "GAMBLE_CHINCHIRO_RATE_LOSE": 0.4998439655872088,
+   "GAMBLE_CHINCHIRO_RATE_NORMAL_WIN": 0.1475,
+   "GAMBLE_CHINCHIRO_RATE_PINZORO": 0.01,
+   "GAMBLE_CHINCHIRO_RATE_SHIGORO": 0.04
+  },
+  "chinchiro:0.95": {
+   "GAMBLE_CHINCHIRO_RATE_ARASHI": 0.047499999999999994,
+   "GAMBLE_CHINCHIRO_RATE_HIFUMI": 0.09173407190974758,
+   "GAMBLE_CHINCHIRO_RATE_LOSE": 0.3711060181803425,
+   "GAMBLE_CHINCHIRO_RATE_NORMAL_WIN": 0.28024999999999994,
+   "GAMBLE_CHINCHIRO_RATE_PINZORO": 0.018999999999999996,
+   "GAMBLE_CHINCHIRO_RATE_SHIGORO": 0.07599999999999998
+  },
+  "chinchiro:1.2": {
+   "GAMBLE_CHINCHIRO_RATE_ARASHI": 0.058018018018018015,
+   "GAMBLE_CHINCHIRO_RATE_HIFUMI": 0.07055855855855855,
+   "GAMBLE_CHINCHIRO_RATE_LOSE": 0.28544144144144146,
+   "GAMBLE_CHINCHIRO_RATE_NORMAL_WIN": 0.34230630630630626,
+   "GAMBLE_CHINCHIRO_RATE_PINZORO": 0.023207207207207207,
+   "GAMBLE_CHINCHIRO_RATE_SHIGORO": 0.09282882882882883
+  },
+  "coinflip:0.5": {
+   "GAMBLE_COINFLIP_RATE_LOSE": 0.75,
+   "GAMBLE_COINFLIP_RATE_WIN": 0.25
+  },
+  "coinflip:0.95": {
+   "GAMBLE_COINFLIP_RATE_LOSE": 0.525,
+   "GAMBLE_COINFLIP_RATE_WIN": 0.475
+  },
+  "coinflip:1.2": {
+   "GAMBLE_COINFLIP_RATE_LOSE": 0.4,
+   "GAMBLE_COINFLIP_RATE_WIN": 0.6
+  },
+  "horse:0.5": {
+   "GAMBLE_HORSE_RATE_WIN_FUKU": 0.3333333333333333,
+   "GAMBLE_HORSE_RATE_WIN_TAN": 0.1111111111111111
+  },
+  "horse:0.95": {
+   "GAMBLE_HORSE_RATE_WIN_FUKU": 0.6333333333333333,
+   "GAMBLE_HORSE_RATE_WIN_TAN": 0.2111111111111111
+  },
+  "horse:0.95:custom_mul": {
+   "GAMBLE_HORSE_MUL_FUKU": 1.2,
+   "GAMBLE_HORSE_MUL_TAN": 3.0,
+   "GAMBLE_HORSE_RATE_WIN_FUKU": 0.7916666666666666,
+   "GAMBLE_HORSE_RATE_WIN_TAN": 0.31666666666666665
+  },
+  "horse:1.2": {
+   "GAMBLE_HORSE_RATE_WIN_FUKU": 0.7999999999999999,
+   "GAMBLE_HORSE_RATE_WIN_TAN": 0.26666666666666666
+  },
+  "roulette:0.5": {
+   "GAMBLE_ROULETTE_WIN_RATE_2X": 0.25,
+   "GAMBLE_ROULETTE_WIN_RATE_36X": 0.013888888888888888,
+   "GAMBLE_ROULETTE_WIN_RATE_3X": 0.16666666666666666
+  },
+  "roulette:0.95": {
+   "GAMBLE_ROULETTE_WIN_RATE_2X": 0.475,
+   "GAMBLE_ROULETTE_WIN_RATE_36X": 0.02638888888888889,
+   "GAMBLE_ROULETTE_WIN_RATE_3X": 0.31666666666666665
+  },
+  "roulette:1.2": {
+   "GAMBLE_ROULETTE_WIN_RATE_2X": 0.6,
+   "GAMBLE_ROULETTE_WIN_RATE_36X": 0.03333333333333333,
+   "GAMBLE_ROULETTE_WIN_RATE_3X": 0.39999999999999997
+  },
+  "slot:0.5": {
+   "GAMBLE_SLOT_RATE_7": 0.0017543859649122807,
+   "GAMBLE_SLOT_RATE_STAR": 0.0017543859649122807,
+   "GAMBLE_SLOT_RATE_THREE": 0.010526315789473684,
+   "GAMBLE_SLOT_RATE_TWO": 0.2947368421052632
+  },
+  "slot:0.95": {
+   "GAMBLE_SLOT_RATE_7": 0.003333333333333333,
+   "GAMBLE_SLOT_RATE_STAR": 0.003333333333333333,
+   "GAMBLE_SLOT_RATE_THREE": 0.019999999999999997,
+   "GAMBLE_SLOT_RATE_TWO": 0.5599999999999999
+  },
+  "slot:1.2": {
+   "GAMBLE_SLOT_RATE_7": 0.004210526315789474,
+   "GAMBLE_SLOT_RATE_STAR": 0.004210526315789474,
+   "GAMBLE_SLOT_RATE_THREE": 0.02526315789473684,
+   "GAMBLE_SLOT_RATE_TWO": 0.7073684210526315
+  }
+ },
+ "ui": {
+  "employee_group": {
+   "commands": [
+    [
+     "設定",
+     "【賭博統括・管理者専用】ギャンブル管理パネルを表示します"
+    ]
+   ],
+   "description": "賭博統括および管理者専用コマンド",
+   "name": "賭博従業員"
+  },
+  "employee_panel": {
+   "embed": {
+    "color": 3447003,
+    "description": "賭博統括および管理者専用の操作パネルです。\n実行したい操作を下のボタンから選択してください。",
+    "flags": 0,
+    "title": "🎰 ギャンブル管理パネル",
+    "type": "rich"
+   },
+   "view": {
+    "items": [
+     {
+      "custom_id": "gamble_employee_settings_btn",
+      "disabled": false,
+      "emoji": "🎰",
+      "label": "ギャンブル設定",
+      "row": null,
+      "style": "ButtonStyle.primary",
+      "type": "Button"
+     },
+     {
+      "custom_id": "gamble_employee_reset_btn",
+      "disabled": false,
+      "emoji": "🔓",
+      "label": "1日10回の制限解除",
+      "row": null,
+      "style": "ButtonStyle.success",
+      "type": "Button"
+     }
+    ],
+    "timeout": 300,
+    "type": "GambleEmployeePanelView"
+   }
+  },
+  "game_views": {
+   "blackjack": {
+    "embed": {
+     "color": 10181046,
+     "description": "期待値から自動計算して一括設定するか、確率や倍率・戦績ボタン表示を設定してください。",
+     "fields": [
+      {
+       "inline": false,
+       "name": "📊 戦績ボタン表示",
+       "value": "🟢 **表示 (ON)**"
+      },
+      {
+       "inline": true,
+       "name": "🎯 通常勝利確率",
+       "value": "`38.0%`"
+      },
+      {
+       "inline": true,
+       "name": "🎯 BJ勝利確率",
+       "value": "`5.0%`"
+      },
+      {
+       "inline": true,
+       "name": "🤝 引き分け確率",
+       "value": "`10.0%`"
+      },
+      {
+       "inline": true,
+       "name": "💀 敗北確率",
+       "value": "`48.0%`"
+      },
+      {
+       "inline": true,
+       "name": "📊 確率合計",
+       "value": "`101.0%`"
+      },
+      {
+       "inline": true,
+       "name": "💰 通常勝利倍率",
+       "value": "`2.0倍`"
+      },
+      {
+       "inline": true,
+       "name": "💰 BJ勝利倍率",
+       "value": "`2.5倍`"
+      }
+     ],
+     "flags": 0,
+     "title": "🃏 ブラックジャック 詳細設定",
+     "type": "rich"
+    },
+    "view": {
+     "items": [
+      {
+       "disabled": false,
+       "emoji": "⬅️",
+       "label": "⬅️ ゲーム選択に戻る",
+       "row": 4,
+       "style": "ButtonStyle.secondary",
+       "type": "GambleSubSettingsBackButton"
+      },
+      {
+       "disabled": false,
+       "emoji": "📈",
+       "label": "📈 期待値から一括自動設定",
+       "row": 0,
+       "style": "ButtonStyle.success",
+       "type": "GambleExpectationButton"
+      },
+      {
+       "custom_id": "admin_gamble_rate_select",
+       "disabled": false,
+       "max_values": 1,
+       "min_values": 1,
+       "options": [
+        [
+         "🃏 通常勝利確率",
+         "GAMBLE_BLACKJACK_RATE_NORMAL_WIN",
+         "BJで通常勝利する確率",
+         null
+        ],
+        [
+         "🃏 BJ勝利確率",
+         "GAMBLE_BLACKJACK_RATE_BJ_WIN",
+         "21で勝利する確率",
+         null
+        ],
+        [
+         "🤝 引き分け確率",
+         "GAMBLE_BLACKJACK_RATE_DRAW",
+         "引き分け（プッシュ）になる確率",
+         null
+        ],
+        [
+         "💀 敗北確率",
+         "GAMBLE_BLACKJACK_RATE_LOSE",
+         "敗北する確率",
+         null
+        ]
+       ],
+       "placeholder": "🎯 各当選確率(%)を個別に設定...",
+       "row": 1,
+       "type": "GambleRateSelect"
+      },
+      {
+       "custom_id": "admin_gamble_mul_select",
+       "disabled": false,
+       "max_values": 1,
+       "min_values": 1,
+       "options": [
+        [
+         "通常勝利配当倍率 (2.0倍)",
+         "GAMBLE_BLACKJACK_MUL_NORMAL",
+         null,
+         null
+        ],
+        [
+         "BJ勝利配当倍率 (2.5倍)",
+         "GAMBLE_BLACKJACK_MUL_BJ",
+         null,
+         null
+        ]
+       ],
+       "placeholder": "💰 各配当倍率を個別に設定...",
+       "row": 2,
+       "type": "GambleMultiplierSelect"
+      },
+      {
+       "disabled": false,
+       "label": "📊 戦績ボタン: 表示中 (ON)",
+       "row": 3,
+       "style": "ButtonStyle.success",
+       "type": "GambleToggleStatsButton"
+      },
+      {
+       "disabled": false,
+       "label": "🪧 このパネルを設置",
+       "row": 4,
+       "style": "ButtonStyle.primary",
+       "type": "GamblePanelSetupButton"
+      }
+     ],
+     "timeout": 300,
+     "type": "GambleGameSettingsView"
+    }
+   },
+   "chinchiro": {
+    "embed": {
+     "color": 10181046,
+     "description": "期待値から自動計算して一括設定するか、確率や倍率・戦績ボタン表示を設定してください。",
+     "fields": [
+      {
+       "inline": false,
+       "name": "📊 戦績ボタン表示",
+       "value": "🟢 **表示 (ON)**"
+      },
+      {
+       "inline": true,
+       "name": "🎯 ピンゾロ当選率",
+       "value": "`2.0%`"
+      },
+      {
+       "inline": true,
+       "name": "🎯 アラシ当選率",
+       "value": "`5.0%`"
+      },
+      {
+       "inline": true,
+       "name": "🎯 シゴロ当選率",
+       "value": "`8.0%`"
+      },
+      {
+       "inline": true,
+       "name": "🎯 通常出目当選率",
+       "value": "`29.5%`"
+      },
+      {
+       "inline": true,
+       "name": "💀 ヒフミ没収率",
+       "value": "`11.0%`"
+      },
+      {
+       "inline": true,
+       "name": "💀 敗北確率",
+       "value": "`44.5%`"
+      },
+      {
+       "inline": true,
+       "name": "📊 確率合計",
+       "value": "`100.0%`"
+      },
+      {
+       "inline": true,
+       "name": "💰 ピンゾロ配当",
+       "value": "`7.0倍`"
+      },
+      {
+       "inline": true,
+       "name": "💰 アラシ配当",
+       "value": "`3.0倍`"
+      },
+      {
+       "inline": true,
+       "name": "💰 シゴロ配当",
+       "value": "`2.0倍`"
+      },
+      {
+       "inline": true,
+       "name": "💰 通常出目配当",
+       "value": "`1.0倍`"
+      },
+      {
+       "inline": true,
+       "name": "💀 ヒフミ没収倍率",
+       "value": "`-2.0倍`"
+      }
+     ],
+     "flags": 0,
+     "title": "🎲 チンチロリン 詳細設定",
+     "type": "rich"
+    },
+    "view": {
+     "items": [
+      {
+       "disabled": false,
+       "emoji": "⬅️",
+       "label": "⬅️ ゲーム選択に戻る",
+       "row": 4,
+       "style": "ButtonStyle.secondary",
+       "type": "GambleSubSettingsBackButton"
+      },
+      {
+       "disabled": false,
+       "emoji": "📈",
+       "label": "📈 期待値から一括自動設定",
+       "row": 0,
+       "style": "ButtonStyle.success",
+       "type": "GambleExpectationButton"
+      },
+      {
+       "custom_id": "admin_gamble_rate_select",
+       "disabled": false,
+       "max_values": 1,
+       "min_values": 1,
+       "options": [
+        [
+         "🎲 ピンゾロ当選率",
+         "GAMBLE_CHINCHIRO_RATE_PINZORO",
+         "ピンゾロ(配当5倍)が出る確率",
+         null
+        ],
+        [
+         "🎲 アラシ当選率",
+         "GAMBLE_CHINCHIRO_RATE_ARASHI",
+         "アラシ(配当3倍)が出る確率",
+         null
+        ],
+        [
+         "🎲 シゴロ当選率",
+         "GAMBLE_CHINCHIRO_RATE_SHIGORO",
+         "シゴロ(配当2倍)が出る確率",
+         null
+        ],
+        [
+         "🎲 通常出目勝利確率",
+         "GAMBLE_CHINCHIRO_RATE_NORMAL_WIN",
+         "通常出目で勝利する確率",
+         null
+        ],
+        [
+         "💀 ヒフミ没収確率",
+         "GAMBLE_CHINCHIRO_RATE_HIFUMI",
+         "ヒフミ(2倍支払い)が出る確率",
+         null
+        ],
+        [
+         "💀 敗北確率",
+         "GAMBLE_CHINCHIRO_RATE_LOSE",
+         "その他の出目で敗北する確率",
+         null
+        ]
+       ],
+       "placeholder": "🎯 各当選確率(%)を個別に設定...",
+       "row": 1,
+       "type": "GambleRateSelect"
+      },
+      {
+       "custom_id": "admin_gamble_mul_select",
+       "disabled": false,
+       "max_values": 1,
+       "min_values": 1,
+       "options": [
+        [
+         "ピンゾロ配当倍率 (5.0倍)",
+         "GAMBLE_CHINCHIRO_MUL_PINZORO",
+         null,
+         null
+        ],
+        [
+         "アラシ配当倍率 (3.0倍)",
+         "GAMBLE_CHINCHIRO_MUL_ARASHI",
+         null,
+         null
+        ],
+        [
+         "シゴロ配当倍率 (2.0倍)",
+         "GAMBLE_CHINCHIRO_MUL_SHIGORO",
+         null,
+         null
+        ],
+        [
+         "通常出目配当倍率 (1.0倍)",
+         "GAMBLE_CHINCHIRO_MUL_NORMAL",
+         null,
+         null
+        ],
+        [
+         "ヒフミ没収倍率 (-2.0倍)",
+         "GAMBLE_CHINCHIRO_MUL_HIFUMI",
+         "負けた時にベットの何倍を没収されるか(通常は-2倍)",
+         null
+        ]
+       ],
+       "placeholder": "💰 各配当倍率を個別に設定...",
+       "row": 2,
+       "type": "GambleMultiplierSelect"
+      },
+      {
+       "disabled": false,
+       "label": "📊 戦績ボタン: 表示中 (ON)",
+       "row": 3,
+       "style": "ButtonStyle.success",
+       "type": "GambleToggleStatsButton"
+      },
+      {
+       "disabled": false,
+       "label": "🪧 このパネルを設置",
+       "row": 4,
+       "style": "ButtonStyle.primary",
+       "type": "GamblePanelSetupButton"
+      }
+     ],
+     "timeout": 300,
+     "type": "GambleGameSettingsView"
+    }
+   },
+   "coinflip": {
+    "embed": {
+     "color": 10181046,
+     "description": "期待値から自動計算して一括設定するか、確率や倍率・戦績ボタン表示を設定してください。",
+     "fields": [
+      {
+       "inline": false,
+       "name": "📊 戦績ボタン表示",
+       "value": "🟢 **表示 (ON)**"
+      },
+      {
+       "inline": true,
+       "name": "🎯 勝利確率 (的中)",
+       "value": "`40.0%`"
+      },
+      {
+       "inline": true,
+       "name": "💀 敗北確率",
+       "value": "`52.5%`"
+      },
+      {
+       "inline": true,
+       "name": "📊 確率合計",
+       "value": "`92.5%`"
+      },
+      {
+       "inline": true,
+       "name": "💰 配当倍率",
+       "value": "`2.0倍`"
+      }
+     ],
+     "flags": 0,
+     "title": "🪙 コイントス 詳細設定",
+     "type": "rich"
+    },
+    "view": {
+     "items": [
+      {
+       "disabled": false,
+       "emoji": "⬅️",
+       "label": "⬅️ ゲーム選択に戻る",
+       "row": 4,
+       "style": "ButtonStyle.secondary",
+       "type": "GambleSubSettingsBackButton"
+      },
+      {
+       "disabled": false,
+       "emoji": "📈",
+       "label": "📈 期待値から一括自動設定",
+       "row": 0,
+       "style": "ButtonStyle.success",
+       "type": "GambleExpectationButton"
+      },
+      {
+       "custom_id": "admin_gamble_rate_select",
+       "disabled": false,
+       "max_values": 1,
+       "min_values": 1,
+       "options": [
+        [
+         "🪙 勝利（的中）確率",
+         "GAMBLE_COINFLIP_RATE_WIN",
+         "コイントスで的中する確率",
+         null
+        ],
+        [
+         "💀 敗北確率",
+         "GAMBLE_COINFLIP_RATE_LOSE",
+         "コイントスではずれる確率",
+         null
+        ]
+       ],
+       "placeholder": "🎯 各当選確率(%)を個別に設定...",
+       "row": 1,
+       "type": "GambleRateSelect"
+      },
+      {
+       "custom_id": "admin_gamble_mul_select",
+       "disabled": false,
+       "max_values": 1,
+       "min_values": 1,
+       "options": [
+        [
+         "的中配当倍率 (2.0倍)",
+         "GAMBLE_COINFLIP_MUL",
+         null,
+         null
+        ]
+       ],
+       "placeholder": "💰 各配当倍率を個別に設定...",
+       "row": 2,
+       "type": "GambleMultiplierSelect"
+      },
+      {
+       "disabled": false,
+       "label": "📊 戦績ボタン: 表示中 (ON)",
+       "row": 3,
+       "style": "ButtonStyle.success",
+       "type": "GambleToggleStatsButton"
+      },
+      {
+       "disabled": false,
+       "label": "🪧 このパネルを設置",
+       "row": 4,
+       "style": "ButtonStyle.primary",
+       "type": "GamblePanelSetupButton"
+      }
+     ],
+     "timeout": 300,
+     "type": "GambleGameSettingsView"
+    }
+   },
+   "common": {
+    "embed": {
+     "color": 10181046,
+     "description": "期待値から自動計算して一括設定するか、確率や倍率・戦績ボタン表示を設定してください。",
+     "fields": [
+      {
+       "inline": false,
+       "name": "📅 1日のプレイ回数上限",
+       "value": "`0回` (無制限)"
+      },
+      {
+       "inline": false,
+       "name": "💰 1日の合計賭け金上限",
+       "value": "`0 ゴールド` (無制限)"
+      },
+      {
+       "inline": false,
+       "name": "💵 1回の最大賭け金上限",
+       "value": "`100,000 ゴールド`"
+      },
+      {
+       "inline": false,
+       "name": "💸 カジノ手数料徴収",
+       "value": "🟢 有効"
+      },
+      {
+       "inline": false,
+       "name": "📊 手数料の割合",
+       "value": "`5.0%`"
+      },
+      {
+       "inline": false,
+       "name": "📊 ギャンブル戦績ボタン共通表示",
+       "value": "🟢 有効 (表示)"
+      }
+     ],
+     "flags": 0,
+     "title": "⚙️ 制限値・手数料 詳細設定",
+     "type": "rich"
+    },
+    "view": {
+     "items": [
+      {
+       "disabled": false,
+       "emoji": "⬅️",
+       "label": "⬅️ ゲーム選択に戻る",
+       "row": 4,
+       "style": "ButtonStyle.secondary",
+       "type": "GambleSubSettingsBackButton"
+      },
+      {
+       "custom_id": "admin_gamble_common_select",
+       "disabled": false,
+       "max_values": 1,
+       "min_values": 1,
+       "options": [
+        [
+         "📅 1日のプレイ回数上限",
+         "GAMBLE_MAX_PLAYS",
+         null,
+         null
+        ],
+        [
+         "💰 1日の合計賭け金上限",
+         "GAMBLE_DAILY_LIMIT",
+         null,
+         null
+        ],
+        [
+         "💵 1回の最大賭け金上限",
+         "GAMBLE_MAX_BET",
+         null,
+         null
+        ],
+        [
+         "💸 カジノ手数料の有効化/無効化",
+         "GAMBLE_TAX_ENABLED",
+         null,
+         null
+        ],
+        [
+         "📊 カジノ手数料の割合設定",
+         "GAMBLE_TAX_RATE",
+         null,
+         null
+        ]
+       ],
+       "placeholder": "⚙️ 制限値・手数料項目を選択...",
+       "row": 0,
+       "type": "GambleCommonSelect"
+      }
+     ],
+     "timeout": 300,
+     "type": "GambleGameSettingsView"
+    }
+   },
+   "horse": {
+    "embed": {
+     "color": 10181046,
+     "description": "期待値から自動計算して一括設定するか、確率や倍率・戦績ボタン表示を設定してください。",
+     "fields": [
+      {
+       "inline": false,
+       "name": "📊 戦績ボタン表示",
+       "value": "🟢 **表示 (ON)**"
+      },
+      {
+       "inline": true,
+       "name": "🎯 単勝当選率 (1着)",
+       "value": "`20.0%`"
+      },
+      {
+       "inline": true,
+       "name": "🎯 複勝当選率 (1〜3着)",
+       "value": "`60.0%`"
+      },
+      {
+       "inline": true,
+       "name": "💰 単勝配当倍率",
+       "value": "`5.0倍`"
+      },
+      {
+       "inline": true,
+       "name": "💰 複勝配当倍率",
+       "value": "`1.5倍`"
+      }
+     ],
+     "flags": 0,
+     "title": "🏇 競馬 詳細設定",
+     "type": "rich"
+    },
+    "view": {
+     "items": [
+      {
+       "disabled": false,
+       "emoji": "⬅️",
+       "label": "⬅️ ゲーム選択に戻る",
+       "row": 4,
+       "style": "ButtonStyle.secondary",
+       "type": "GambleSubSettingsBackButton"
+      },
+      {
+       "disabled": false,
+       "emoji": "📈",
+       "label": "📈 期待値から一括自動設定",
+       "row": 0,
+       "style": "ButtonStyle.success",
+       "type": "GambleExpectationButton"
+      },
+      {
+       "custom_id": "admin_gamble_rate_select",
+       "disabled": false,
+       "max_values": 1,
+       "min_values": 1,
+       "options": [
+        [
+         "🥇 単勝当選率 (1着)",
+         "GAMBLE_HORSE_RATE_WIN_TAN",
+         "選んだ馬が1着になる確率",
+         null
+        ],
+        [
+         "🥉 複勝当選率 (1〜3着)",
+         "GAMBLE_HORSE_RATE_WIN_FUKU",
+         "選んだ馬が3着以内に入る確率",
+         null
+        ]
+       ],
+       "placeholder": "🎯 各当選確率(%)を個別に設定...",
+       "row": 1,
+       "type": "GambleRateSelect"
+      },
+      {
+       "custom_id": "admin_gamble_mul_select",
+       "disabled": false,
+       "max_values": 1,
+       "min_values": 1,
+       "options": [
+        [
+         "🥇 単勝配当倍率 (4.5倍)",
+         "GAMBLE_HORSE_MUL_TAN",
+         null,
+         null
+        ],
+        [
+         "🥉 複勝配当倍率 (1.5倍)",
+         "GAMBLE_HORSE_MUL_FUKU",
+         null,
+         null
+        ]
+       ],
+       "placeholder": "💰 各配当倍率を個別に設定...",
+       "row": 2,
+       "type": "GambleMultiplierSelect"
+      },
+      {
+       "disabled": false,
+       "label": "📊 戦績ボタン: 表示中 (ON)",
+       "row": 3,
+       "style": "ButtonStyle.success",
+       "type": "GambleToggleStatsButton"
+      },
+      {
+       "disabled": false,
+       "label": "🪧 このパネルを設置",
+       "row": 4,
+       "style": "ButtonStyle.primary",
+       "type": "GamblePanelSetupButton"
+      }
+     ],
+     "timeout": 300,
+     "type": "GambleGameSettingsView"
+    }
+   },
+   "roulette": {
+    "embed": {
+     "color": 10181046,
+     "description": "期待値から自動計算して一括設定するか、確率や倍率・戦績ボタン表示を設定してください。",
+     "fields": [
+      {
+       "inline": false,
+       "name": "📊 戦績ボタン表示",
+       "value": "🟢 **表示 (ON)**"
+      },
+      {
+       "inline": true,
+       "name": "🎯 2倍賭当選率 (赤黒等)",
+       "value": "`47.5%`"
+      },
+      {
+       "inline": true,
+       "name": "🎯 3倍賭当選率 (ダズン)",
+       "value": "`31.6%`"
+      },
+      {
+       "inline": true,
+       "name": "🎯 1点賭当選率 (数字)",
+       "value": "`2.64%`"
+      },
+      {
+       "inline": true,
+       "name": "💰 2倍賭配当倍率",
+       "value": "`2.0倍`"
+      },
+      {
+       "inline": true,
+       "name": "💰 3倍賭配当倍率",
+       "value": "`3.0倍`"
+      },
+      {
+       "inline": true,
+       "name": "💰 1点賭配当倍率",
+       "value": "`30.0倍`"
+      }
+     ],
+     "flags": 0,
+     "title": "🎡 ルーレット 詳細設定",
+     "type": "rich"
+    },
+    "view": {
+     "items": [
+      {
+       "disabled": false,
+       "emoji": "⬅️",
+       "label": "⬅️ ゲーム選択に戻る",
+       "row": 4,
+       "style": "ButtonStyle.secondary",
+       "type": "GambleSubSettingsBackButton"
+      },
+      {
+       "disabled": false,
+       "emoji": "📈",
+       "label": "📈 期待値から一括自動設定",
+       "row": 0,
+       "style": "ButtonStyle.success",
+       "type": "GambleExpectationButton"
+      },
+      {
+       "custom_id": "admin_gamble_rate_select",
+       "disabled": false,
+       "max_values": 1,
+       "min_values": 1,
+       "options": [
+        [
+         "🔴 2倍賭け当選率 (赤黒など)",
+         "GAMBLE_ROULETTE_WIN_RATE_2X",
+         "赤黒・偶奇・ローハイ等の当選率",
+         null
+        ],
+        [
+         "1️⃣ 3倍賭け当選率 (ダズン)",
+         "GAMBLE_ROULETTE_WIN_RATE_3X",
+         "12点賭け（ダズン）の当選率",
+         null
+        ],
+        [
+         "🎯 1点賭け当選率 (数字)",
+         "GAMBLE_ROULETTE_WIN_RATE_36X",
+         "数字1点賭けの当選率",
+         null
+        ]
+       ],
+       "placeholder": "🎯 各当選確率(%)を個別に設定...",
+       "row": 1,
+       "type": "GambleRateSelect"
+      },
+      {
+       "custom_id": "admin_gamble_mul_select",
+       "disabled": false,
+       "max_values": 1,
+       "min_values": 1,
+       "options": [
+        [
+         "2倍賭け配当倍率 (2.0倍)",
+         "GAMBLE_ROULETTE_MUL_2X",
+         null,
+         null
+        ],
+        [
+         "3倍賭け配当倍率 (3.0倍)",
+         "GAMBLE_ROULETTE_MUL_3X",
+         null,
+         null
+        ],
+        [
+         "36倍賭け配当倍率 (36.0倍)",
+         "GAMBLE_ROULETTE_MUL_36X",
+         null,
+         null
+        ]
+       ],
+       "placeholder": "💰 各配当倍率を個別に設定...",
+       "row": 2,
+       "type": "GambleMultiplierSelect"
+      },
+      {
+       "disabled": false,
+       "label": "📊 戦績ボタン: 表示中 (ON)",
+       "row": 3,
+       "style": "ButtonStyle.success",
+       "type": "GambleToggleStatsButton"
+      },
+      {
+       "disabled": false,
+       "label": "🪧 このパネルを設置",
+       "row": 4,
+       "style": "ButtonStyle.primary",
+       "type": "GamblePanelSetupButton"
+      }
+     ],
+     "timeout": 300,
+     "type": "GambleGameSettingsView"
+    }
+   },
+   "slot": {
+    "embed": {
+     "color": 10181046,
+     "description": "期待値から自動計算して一括設定するか、確率や倍率・戦績ボタン表示を設定してください。",
+     "fields": [
+      {
+       "inline": false,
+       "name": "📊 戦績ボタン表示",
+       "value": "🔴 **非表示 (OFF)**"
+      },
+      {
+       "inline": true,
+       "name": "🎯 7️⃣7️⃣7️⃣ 当選率",
+       "value": "`1.00%`"
+      },
+      {
+       "inline": true,
+       "name": "🎯 ⭐⭐⭐ 当選率",
+       "value": "`0.20%`"
+      },
+      {
+       "inline": true,
+       "name": "🎯 他絵柄3つ当選率",
+       "value": "`1.20%`"
+      },
+      {
+       "inline": true,
+       "name": "🎯 絵柄2つ当選率",
+       "value": "`32.8%`"
+      },
+      {
+       "inline": true,
+       "name": "💀 ハズレ確率",
+       "value": "`64.8%`"
+      },
+      {
+       "inline": true,
+       "name": "💰 7️⃣7️⃣7️⃣ 配当倍率",
+       "value": "`10.0倍`"
+      },
+      {
+       "inline": true,
+       "name": "💰 ⭐⭐⭐ 配当倍率",
+       "value": "`5.0倍`"
+      },
+      {
+       "inline": true,
+       "name": "💰 3つ揃い配当倍率",
+       "value": "`3.0倍`"
+      },
+      {
+       "inline": true,
+       "name": "💰 2つ揃い配当倍率",
+       "value": "`1.5倍`"
+      }
+     ],
+     "flags": 0,
+     "title": "🎰 スロット 詳細設定",
+     "type": "rich"
+    },
+    "view": {
+     "items": [
+      {
+       "disabled": false,
+       "emoji": "⬅️",
+       "label": "⬅️ ゲーム選択に戻る",
+       "row": 4,
+       "style": "ButtonStyle.secondary",
+       "type": "GambleSubSettingsBackButton"
+      },
+      {
+       "disabled": false,
+       "emoji": "📈",
+       "label": "📈 期待値から一括自動設定",
+       "row": 0,
+       "style": "ButtonStyle.success",
+       "type": "GambleExpectationButton"
+      },
+      {
+       "custom_id": "admin_gamble_rate_select",
+       "disabled": false,
+       "max_values": 1,
+       "min_values": 1,
+       "options": [
+        [
+         "7️⃣ 7揃い確率",
+         "GAMBLE_SLOT_RATE_7",
+         "スリーセブンの当選率",
+         null
+        ],
+        [
+         "⭐ 星揃い確率",
+         "GAMBLE_SLOT_RATE_STAR",
+         "スター揃いの当選率",
+         null
+        ],
+        [
+         "🍒 その他3つ揃い確率",
+         "GAMBLE_SLOT_RATE_THREE",
+         "7・星以外の3揃い当選率",
+         null
+        ],
+        [
+         "🍋 2つ揃い確率",
+         "GAMBLE_SLOT_RATE_TWO",
+         "同じ絵柄が2つ揃う当選率",
+         null
+        ]
+       ],
+       "placeholder": "🎯 各当選確率(%)を個別に設定...",
+       "row": 1,
+       "type": "GambleRateSelect"
+      },
+      {
+       "custom_id": "admin_gamble_mul_select",
+       "disabled": false,
+       "max_values": 1,
+       "min_values": 1,
+       "options": [
+        [
+         "777当選配当倍率 (10.0倍)",
+         "GAMBLE_SLOT_MUL_7",
+         null,
+         null
+        ],
+        [
+         "星当選配当倍率 (5.0倍)",
+         "GAMBLE_SLOT_MUL_STAR",
+         null,
+         null
+        ],
+        [
+         "3つ揃い配当倍率 (3.0倍)",
+         "GAMBLE_SLOT_MUL_THREE",
+         null,
+         null
+        ],
+        [
+         "2つ揃い配当倍率 (1.5倍)",
+         "GAMBLE_SLOT_MUL_TWO",
+         null,
+         null
+        ]
+       ],
+       "placeholder": "💰 各配当倍率を個別に設定...",
+       "row": 2,
+       "type": "GambleMultiplierSelect"
+      },
+      {
+       "disabled": false,
+       "label": "📊 戦績ボタン: 非表示中 (OFF)",
+       "row": 3,
+       "style": "ButtonStyle.secondary",
+       "type": "GambleToggleStatsButton"
+      },
+      {
+       "disabled": false,
+       "label": "🪧 このパネルを設置",
+       "row": 4,
+       "style": "ButtonStyle.primary",
+       "type": "GamblePanelSetupButton"
+      }
+     ],
+     "timeout": 300,
+     "type": "GambleGameSettingsView"
+    }
+   }
+  },
+  "limit_reset_view": {
+   "items": [
+    {
+     "custom_id": "gamble_limit_reset_user_select",
+     "disabled": false,
+     "max_values": 1,
+     "min_values": 1,
+     "placeholder": "制限解除するユーザーを選択...",
+     "row": null,
+     "type": "UserSelect"
+    },
+    {
+     "custom_id": "gamble_limit_reset_complete_btn",
+     "disabled": false,
+     "label": "完了",
+     "row": null,
+     "style": "ButtonStyle.success",
+     "type": "Button"
+    },
+    {
+     "custom_id": "gamble_limit_reset_back_btn",
+     "disabled": false,
+     "label": "⬅️ 戻る",
+     "row": null,
+     "style": "ButtonStyle.secondary",
+     "type": "Button"
+    }
+   ],
+   "timeout": 300,
+   "type": "GambleLimitResetView"
+  },
+  "modals": {
+   "auto:blackjack": {
+    "inputs": [
+     [
+      "設定する期待値 (0.0 〜 2.0 または 0% 〜 200%)",
+      "例: 0.95 または 95%",
+      15,
+      true
+     ]
+    ],
+    "title": "ブラックジャック 期待値自動計算設定",
+    "type": "GambleAutoExpectationModal"
+   },
+   "auto:chinchiro": {
+    "inputs": [
+     [
+      "設定する期待値 (0.0 〜 2.0 または 0% 〜 200%)",
+      "例: 0.95 または 95%",
+      15,
+      true
+     ]
+    ],
+    "title": "チンチロリン 期待値自動計算設定",
+    "type": "GambleAutoExpectationModal"
+   },
+   "auto:coinflip": {
+    "inputs": [
+     [
+      "設定する期待値 (0.0 〜 2.0 または 0% 〜 200%)",
+      "例: 0.95 または 95%",
+      15,
+      true
+     ]
+    ],
+    "title": "コイントス 期待値自動計算設定",
+    "type": "GambleAutoExpectationModal"
+   },
+   "auto:horse": {
+    "inputs": [
+     [
+      "設定する期待値 (0.0 〜 2.0 または 0% 〜 200%)",
+      "例: 0.95 または 95%",
+      15,
+      true
+     ]
+    ],
+    "title": "競馬 期待値自動計算設定",
+    "type": "GambleAutoExpectationModal"
+   },
+   "auto:roulette": {
+    "inputs": [
+     [
+      "設定する期待値 (0.0 〜 2.0 または 0% 〜 200%)",
+      "例: 0.95 または 95%",
+      15,
+      true
+     ]
+    ],
+    "title": "ルーレット 期待値自動計算設定",
+    "type": "GambleAutoExpectationModal"
+   },
+   "auto:slot": {
+    "inputs": [
+     [
+      "設定する期待値 (0.0 〜 2.0 または 0% 〜 200%)",
+      "例: 0.95 または 95%",
+      15,
+      true
+     ]
+    ],
+    "title": "スロット 期待値自動計算設定",
+    "type": "GambleAutoExpectationModal"
+   },
+   "detail:GAMBLE_BLACKJACK_MUL_BJ": {
+    "inputs": [
+     [
+      "配当倍率 (通常は正の実数、ヒフミは負の数も可)",
+      "例: 2.5 または -2",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_BLACKJACK_MUL_NORMAL": {
+    "inputs": [
+     [
+      "配当倍率 (通常は正の実数、ヒフミは負の数も可)",
+      "例: 2.5 または -2",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_BLACKJACK_RATE_BJ_WIN": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_BLACKJACK_RATE_DRAW": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_BLACKJACK_RATE_LOSE": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_BLACKJACK_RATE_NORMAL_WIN": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_CHINCHIRO_MUL_ARASHI": {
+    "inputs": [
+     [
+      "配当倍率 (通常は正の実数、ヒフミは負の数も可)",
+      "例: 2.5 または -2",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_CHINCHIRO_MUL_HIFUMI": {
+    "inputs": [
+     [
+      "配当倍率 (通常は正の実数、ヒフミは負の数も可)",
+      "例: 2.5 または -2",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_CHINCHIRO_MUL_NORMAL": {
+    "inputs": [
+     [
+      "配当倍率 (通常は正の実数、ヒフミは負の数も可)",
+      "例: 2.5 または -2",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_CHINCHIRO_MUL_PINZORO": {
+    "inputs": [
+     [
+      "配当倍率 (通常は正の実数、ヒフミは負の数も可)",
+      "例: 2.5 または -2",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_CHINCHIRO_MUL_SHIGORO": {
+    "inputs": [
+     [
+      "配当倍率 (通常は正の実数、ヒフミは負の数も可)",
+      "例: 2.5 または -2",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_CHINCHIRO_RATE_ARASHI": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_CHINCHIRO_RATE_HIFUMI": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_CHINCHIRO_RATE_LOSE": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_CHINCHIRO_RATE_NORMAL_WIN": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_CHINCHIRO_RATE_PINZORO": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_CHINCHIRO_RATE_SHIGORO": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_COINFLIP_MUL": {
+    "inputs": [
+     [
+      "配当倍率 (通常は正の実数、ヒフミは負の数も可)",
+      "例: 2.5 または -2",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_COINFLIP_RATE_LOSE": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_COINFLIP_RATE_WIN": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_DAILY_LIMIT": {
+    "inputs": [
+     [
+      "1日の合計賭け金上限 (0で無制限)",
+      "例: 100000",
+      15,
+      true
+     ]
+    ],
+    "title": "1日合計賭け上限設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_HORSE_MUL_FUKU": {
+    "inputs": [
+     [
+      "配当倍率 (通常は正の実数、ヒフミは負の数も可)",
+      "例: 2.5 または -2",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_HORSE_MUL_TAN": {
+    "inputs": [
+     [
+      "配当倍率 (通常は正の実数、ヒフミは負の数も可)",
+      "例: 2.5 または -2",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_HORSE_RATE_WIN_FUKU": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_HORSE_RATE_WIN_TAN": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_MAX_BET": {
+    "inputs": [
+     [
+      "1回の最大賭け金上限",
+      "例: 100000",
+      15,
+      true
+     ]
+    ],
+    "title": "1回最大賭け上限設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_MAX_PLAYS": {
+    "inputs": [
+     [
+      "1日のプレイ回数上限 (0で無制限)",
+      "例: 10",
+      15,
+      true
+     ]
+    ],
+    "title": "プレイ回数上限設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_ROULETTE_MUL_2X": {
+    "inputs": [
+     [
+      "配当倍率 (通常は正の実数、ヒフミは負の数も可)",
+      "例: 2.5 または -2",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_ROULETTE_MUL_36X": {
+    "inputs": [
+     [
+      "配当倍率 (通常は正の実数、ヒフミは負の数も可)",
+      "例: 2.5 または -2",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_ROULETTE_MUL_3X": {
+    "inputs": [
+     [
+      "配当倍率 (通常は正の実数、ヒフミは負の数も可)",
+      "例: 2.5 または -2",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_ROULETTE_WIN_RATE_2X": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_ROULETTE_WIN_RATE_36X": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_ROULETTE_WIN_RATE_3X": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_SLOT_MUL_7": {
+    "inputs": [
+     [
+      "配当倍率 (通常は正の実数、ヒフミは負の数も可)",
+      "例: 2.5 または -2",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_SLOT_MUL_STAR": {
+    "inputs": [
+     [
+      "配当倍率 (通常は正の実数、ヒフミは負の数も可)",
+      "例: 2.5 または -2",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_SLOT_MUL_THREE": {
+    "inputs": [
+     [
+      "配当倍率 (通常は正の実数、ヒフミは負の数も可)",
+      "例: 2.5 または -2",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_SLOT_MUL_TWO": {
+    "inputs": [
+     [
+      "配当倍率 (通常は正の実数、ヒフミは負の数も可)",
+      "例: 2.5 または -2",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_SLOT_RATE_7": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_SLOT_RATE_STAR": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_SLOT_RATE_THREE": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_SLOT_RATE_TWO": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "個別項目設定",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_TAX_ENABLED": {
+    "inputs": [
+     [
+      "手数料の有効化 (1: 有効, 0: 無効)",
+      "例: 1",
+      15,
+      true
+     ]
+    ],
+    "title": "カジノ手数料 有効/無効",
+    "type": "GambleDetailSettingsModal"
+   },
+   "detail:GAMBLE_TAX_RATE": {
+    "inputs": [
+     [
+      "当選確率 (0.0 〜 1.0 または 0% 〜 100%)",
+      "例: 0.45 または 45%",
+      15,
+      true
+     ]
+    ],
+    "title": "カジノ手数料 割合設定",
+    "type": "GambleDetailSettingsModal"
+   }
+  },
+  "panels": {
+   "blackjack": {
+    "buttons": [
+     "persistent_blackjack_btn",
+     "persistent_blackjack_stats_btn"
+    ],
+    "embed": {
+     "color": 3447003,
+     "description": "こちらのボタンからブラックジャックをプレイできます。\nディーラーと勝負して21に近づけてください。\n\n**【配当倍率】**\n- **通常勝利**: `2.0倍`\n- **ブラックジャック勝利**: `2.5倍`\n- **引き分け**: `1.0倍` (ベット額払い戻し)\n\n※ カジノ手数料設定が有効な場合、勝利配当から手数料が引かれます。\n※ 実際の倍率は設定によって異なる場合があります。",
+     "flags": 0,
+     "title": "🃏 ブラックジャック",
+     "type": "rich"
+    },
+    "reply": "✅ ブラックジャックパネルを設置しました。",
+    "view": "BlackjackView"
+   },
+   "chinchiro": {
+    "buttons": [
+     "persistent_chinchiro_btn",
+     "persistent_chinchiro_stats_btn"
+    ],
+    "embed": {
+     "color": 2067276,
+     "description": "こちらのボタンからチンチロリンをプレイできます。\n\n**【配当倍率】**\n- **ピンゾロ**: `5.0倍`\n- **アラシ**: `3.0倍`\n- **シゴロ**: `2.0倍`\n- **通常出目**: `1.0倍`\n- **ヒフミ**: `支払い2.0倍` (没収)\n\n※ カジノ手数料設定が有効な場合、勝利配当から手数料が引かれます。\n※ 実際の倍率は設定によって異なる場合があります。",
+     "flags": 0,
+     "title": "🎲 チンチロリン",
+     "type": "rich"
+    },
+    "reply": "✅ チンチロリンパネルを設置しました。",
+    "view": "ChinchiroView"
+   },
+   "coinflip": {
+    "buttons": [
+     "persistent_coinflip_btn",
+     "persistent_coinflip_stats_btn"
+    ],
+    "embed": {
+     "color": 3447003,
+     "description": "こちらのボタンからコイントスをプレイできます。\n表か裏かを当ててください。\n\n**【配当倍率】**\n- **的中**: `2.0倍`\n\n※ カジノ手数料設定が有効な場合、勝利配当から手数料が引かれます。\n※ 実際の倍率は設定によって異なる場合があります。",
+     "flags": 0,
+     "title": "🪙 コイントス",
+     "type": "rich"
+    },
+    "reply": "✅ コイントスパネルを設置しました。",
+    "view": "CoinflipView"
+   },
+   "horse": {
+    "buttons": [
+     "persistent_horse_racing_btn",
+     "persistent_horse_racing_stats_btn"
+    ],
+    "embed": {
+     "color": 1146986,
+     "description": "こちらのボタンから競馬をプレイできます。\n出走する5頭の馬から賭けたい馬と馬券を選択してください。\n\n**【出走馬】**\n- 1️⃣🟥 **1号馬: キタサンブラック**\n- 2️⃣🟦 **2号馬: ディープインパクト**\n- 3️⃣🟩 **3号馬: オルフェーヴル**\n- 4️⃣🟨 **4号馬: ゴールドシップ**\n- 5️⃣🟪 **5号馬: イクイノックス**\n\n**【配当倍率】**\n- 🥇 **単勝 (1着的中)**: `4.5倍`\n- 🥉 **複勝 (1〜3着以内的中)**: `1.5倍`\n\n※ カジノ手数料設定が有効な場合、勝利配当から手数料が引かれます。\n※ 実際の倍率は設定によって異なる場合があります。",
+     "flags": 0,
+     "title": "🏇 競馬（Horse Racing）",
+     "type": "rich"
+    },
+    "reply": "✅ 競馬パネルを設置しました。",
+    "view": "HorseRacingView"
+   },
+   "roulette": {
+    "buttons": [
+     "persistent_roulette_btn",
+     "persistent_roulette_stats_btn"
+    ],
+    "embed": {
+     "color": 15158332,
+     "description": "こちらのボタンからルーレットをプレイできます。\n玉がどの数字や色に落ちるかを予想します。\n\n**【配当倍率】**\n- **赤 / 黒 / 偶数 / 奇数 / ロー / ハイ**: `2.0倍`\n- **ダズン (1-12 / 13-24 / 25-36)**: `3.0倍`\n- **数字1点賭け (0-36)**: `36.0倍`\n\n※ カジノ手数料設定が有効な場合、勝利配当から手数料が引かれます。\n※ 実際の倍率は設定によって異なる場合があります。",
+     "flags": 0,
+     "title": "🎡 ルーレット",
+     "type": "rich"
+    },
+    "reply": "✅ ルーレットパネルを設置しました。",
+    "view": "RouletteView"
+   },
+   "slot": {
+    "buttons": [
+     "persistent_slot_btn"
+    ],
+    "embed": {
+     "color": 15844367,
+     "description": "こちらのボタンからスロットをプレイできます。\n\n**【配当倍率】**\n- **7️⃣7️⃣7️⃣**: `10.0倍`\n- **⭐⭐⭐**: `5.0倍`\n- **その他絵柄3つ揃い**: `3.0倍`\n- **絵柄2つ揃い**: `1.5倍`\n\n※ カジノ手数料設定が有効な場合、勝利配当から手数料が引かれます。\n※ 実際の倍率は設定によって異なる場合があります。",
+     "flags": 0,
+     "title": "🎰 スロット",
+     "type": "rich"
+    },
+    "reply": "✅ スロットパネルを設置しました。",
+    "view": "SlotView"
+   }
+  },
+  "settings_view": {
+   "admin": {
+    "embed": {
+     "color": 10181046,
+     "description": "各ゲームの倍率や当選確率を個別に設定できます。\n変更するゲームを下のセレクトメニューから選択してください。",
+     "fields": [
+      {
+       "inline": false,
+       "name": "🎲 チンチロリン設定",
+       "value": "🎯 **当選確率 (合計 100.0%)**:\n  ・ピンゾロ: `2.0%` / アラシ: `5.0%` / シゴロ: `8.0%` / 通常出目: `29.5%`\n  ・ヒフミ没収: `11.0%` / 敗北: `44.5%`\n💰 **配当倍率**: ピンゾロ: `7.0倍` / アラシ: `3.0倍` / シゴロ: `2.0倍` / 通常出目: `1.0倍` / ヒフミ没収: `-2.0倍`"
+      },
+      {
+       "inline": false,
+       "name": "🪙 コイントス設定",
+       "value": "🎯 **当選確率 (合計 92.5%)**: 勝利: `40.0%` / 敗北: `52.5%`\n💰 **配当倍率**: `2.0倍`"
+      },
+      {
+       "inline": false,
+       "name": "🎰 スロット設定",
+       "value": "🎯 **当選確率**: 7揃い: `1.00%` / ⭐揃い: `0.20%` / 3つ揃い: `1.20%` / 2つ揃い: `32.8%` (ハズレ: `64.8%`)\n💰 **配当倍率**: 7揃い: `10.0倍` / ⭐揃い: `5.0倍` / 3つ揃い: `3.0倍` / 2つ揃い: `1.5倍`"
+      },
+      {
+       "inline": false,
+       "name": "🃏 ブラックジャック設定",
+       "value": "🎯 **当選確率 (合計 101.0%)**:\n  ・通常勝利: `38.0%` / BJ勝利: `5.0%`\n  ・引き分け: `10.0%` / 敗北: `48.0%`\n💰 **配当倍率**: 通常勝利: `2.0倍` / BJ勝利: `2.5倍`"
+      },
+      {
+       "inline": false,
+       "name": "🎡 ルーレット設定",
+       "value": "🎯 **当選確率**: 2倍賭け: `47.5%` / 3倍賭け: `31.6%` / 1点賭け: `2.64%`\n💰 **配当倍率**: 2倍賭け: `2.0倍` / 3倍賭け: `3.0倍` / 1点賭け: `30.0倍`"
+      },
+      {
+       "inline": false,
+       "name": "🏇 競馬設定",
+       "value": "🎯 **当選確率**: 単勝: `20.0%` / 複勝: `60.0%`\n💰 **配当倍率**: 単勝: `5.0倍` / 複勝: `1.5倍`"
+      },
+      {
+       "inline": false,
+       "name": "⚙️ 制限・共通設定",
+       "value": "📅 **1日のプレイ回数上限**: `0回` (無制限)\n💰 **1日の合計賭け金上限**: `0 ゴールド` (無制限)\n💵 **1回の最大賭け金制限**: `100,000 ゴールド`\n💸 **カジノ手数料徴収**: `有効`\n📊 **手数料の割合**: `5.0%`"
+      }
+     ],
+     "flags": 0,
+     "title": "🎰 ギャンブル詳細設定パネル",
+     "type": "rich"
+    },
+    "view": {
+     "items": [
+      {
+       "custom_id": "admin_gamble_game_select_main",
+       "disabled": false,
+       "max_values": 1,
+       "min_values": 1,
+       "options": [
+        [
+         "🎲 チンチロリン設定",
+         "chinchiro",
+         null,
+         "🎲"
+        ],
+        [
+         "🪙 コイントス設定",
+         "coinflip",
+         null,
+         "🪙"
+        ],
+        [
+         "🎰 スロット設定",
+         "slot",
+         null,
+         "🎰"
+        ],
+        [
+         "🃏 ブラックジャック設定",
+         "blackjack",
+         null,
+         "🃏"
+        ],
+        [
+         "🎡 ルーレット設定",
+         "roulette",
+         null,
+         "🎡"
+        ],
+        [
+         "🏇 競馬設定",
+         "horse",
+         null,
+         "🏇"
+        ],
+        [
+         "⚙️ 制限値・手数料(共通)設定",
+         "common",
+         null,
+         "⚙️"
+        ]
+       ],
+       "placeholder": "編集するゲーム/項目を選択...",
+       "row": null,
+       "type": "GambleGameSelect"
+      },
+      {
+       "custom_id": "admin_gamble_back_btn_admin",
+       "disabled": false,
+       "label": "⬅️ 管理パネルに戻る",
+       "row": 4,
+       "style": "ButtonStyle.secondary",
+       "type": "GambleSettingsBackButton"
+      }
+     ],
+     "timeout": 300,
+     "type": "GambleSettingsView"
+    }
+   },
+   "employee": {
+    "embed": {
+     "color": 10181046,
+     "description": "各ゲームの倍率や当選確率を個別に設定できます。\n変更するゲームを下のセレクトメニューから選択してください。",
+     "fields": [
+      {
+       "inline": false,
+       "name": "🎲 チンチロリン設定",
+       "value": "🎯 **当選確率 (合計 100.0%)**:\n  ・ピンゾロ: `2.0%` / アラシ: `5.0%` / シゴロ: `8.0%` / 通常出目: `29.5%`\n  ・ヒフミ没収: `11.0%` / 敗北: `44.5%`\n💰 **配当倍率**: ピンゾロ: `7.0倍` / アラシ: `3.0倍` / シゴロ: `2.0倍` / 通常出目: `1.0倍` / ヒフミ没収: `-2.0倍`"
+      },
+      {
+       "inline": false,
+       "name": "🪙 コイントス設定",
+       "value": "🎯 **当選確率 (合計 92.5%)**: 勝利: `40.0%` / 敗北: `52.5%`\n💰 **配当倍率**: `2.0倍`"
+      },
+      {
+       "inline": false,
+       "name": "🎰 スロット設定",
+       "value": "🎯 **当選確率**: 7揃い: `1.00%` / ⭐揃い: `0.20%` / 3つ揃い: `1.20%` / 2つ揃い: `32.8%` (ハズレ: `64.8%`)\n💰 **配当倍率**: 7揃い: `10.0倍` / ⭐揃い: `5.0倍` / 3つ揃い: `3.0倍` / 2つ揃い: `1.5倍`"
+      },
+      {
+       "inline": false,
+       "name": "🃏 ブラックジャック設定",
+       "value": "🎯 **当選確率 (合計 101.0%)**:\n  ・通常勝利: `38.0%` / BJ勝利: `5.0%`\n  ・引き分け: `10.0%` / 敗北: `48.0%`\n💰 **配当倍率**: 通常勝利: `2.0倍` / BJ勝利: `2.5倍`"
+      },
+      {
+       "inline": false,
+       "name": "🎡 ルーレット設定",
+       "value": "🎯 **当選確率**: 2倍賭け: `47.5%` / 3倍賭け: `31.6%` / 1点賭け: `2.64%`\n💰 **配当倍率**: 2倍賭け: `2.0倍` / 3倍賭け: `3.0倍` / 1点賭け: `30.0倍`"
+      },
+      {
+       "inline": false,
+       "name": "🏇 競馬設定",
+       "value": "🎯 **当選確率**: 単勝: `20.0%` / 複勝: `60.0%`\n💰 **配当倍率**: 単勝: `5.0倍` / 複勝: `1.5倍`"
+      },
+      {
+       "inline": false,
+       "name": "⚙️ 制限・共通設定",
+       "value": "📅 **1日のプレイ回数上限**: `0回` (無制限)\n💰 **1日の合計賭け金上限**: `0 ゴールド` (無制限)\n💵 **1回の最大賭け金制限**: `100,000 ゴールド`\n💸 **カジノ手数料徴収**: `有効`\n📊 **手数料の割合**: `5.0%`"
+      }
+     ],
+     "flags": 0,
+     "title": "🎰 ギャンブル詳細設定パネル",
+     "type": "rich"
+    },
+    "view": {
+     "items": [
+      {
+       "custom_id": "admin_gamble_game_select_main",
+       "disabled": false,
+       "max_values": 1,
+       "min_values": 1,
+       "options": [
+        [
+         "🎲 チンチロリン設定",
+         "chinchiro",
+         null,
+         "🎲"
+        ],
+        [
+         "🪙 コイントス設定",
+         "coinflip",
+         null,
+         "🪙"
+        ],
+        [
+         "🎰 スロット設定",
+         "slot",
+         null,
+         "🎰"
+        ],
+        [
+         "🃏 ブラックジャック設定",
+         "blackjack",
+         null,
+         "🃏"
+        ],
+        [
+         "🎡 ルーレット設定",
+         "roulette",
+         null,
+         "🎡"
+        ],
+        [
+         "🏇 競馬設定",
+         "horse",
+         null,
+         "🏇"
+        ],
+        [
+         "⚙️ 制限値・手数料(共通)設定",
+         "common",
+         null,
+         "⚙️"
+        ]
+       ],
+       "placeholder": "編集するゲーム/項目を選択...",
+       "row": null,
+       "type": "GambleGameSelect"
+      },
+      {
+       "custom_id": "admin_gamble_back_btn_employee",
+       "disabled": false,
+       "label": "⬅️ 管理パネルに戻る",
+       "row": 4,
+       "style": "ButtonStyle.secondary",
+       "type": "GambleSettingsBackButton"
+      }
+     ],
+     "timeout": 300,
+     "type": "GambleSettingsView"
+    }
+   }
+  }
+ }
+}

@@ -5,6 +5,8 @@ import types
 class FakeResponse:
     def __init__(self):
         self.sent = []
+        self.edited = []
+        self.modals = []
         self._done = False
 
     def is_done(self):
@@ -21,13 +23,29 @@ class FakeResponse:
             raise RuntimeError("二重に応答した（本物の Discord なら InteractionResponded になる）")
         self._done = True
 
+    async def edit_message(self, **kwargs):
+        if self._done:
+            raise RuntimeError("二重に応答した（本物の Discord なら InteractionResponded になる）")
+        self._done = True
+        self.edited.append(kwargs)
+
+    async def send_modal(self, modal):
+        if self._done:
+            raise RuntimeError("二重に応答した（本物の Discord なら InteractionResponded になる）")
+        self._done = True
+        self.modals.append(modal)
+
 
 class FakeFollowup:
     def __init__(self):
         self.sent = []
+        self.edited = []
 
     async def send(self, content=None, **kwargs):
         self.sent.append((content, kwargs))
+
+    async def edit_message(self, message_id=None, **kwargs):
+        self.edited.append(kwargs)
 
 
 class FakeTree:
