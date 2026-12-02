@@ -1,0 +1,418 @@
+{
+ "names": {
+  "BlackjackBetModal": {
+   "bases": "Modal",
+   "methods": {
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "BlackjackGameView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, user, bet)",
+    "build_embed": "build_embed(self, title='🃏 ブラックジャック', color=3447003, description='', is_final=False)",
+    "check_initial_blackjack": "check_initial_blackjack(self)",
+    "determine_target_outcome": "determine_target_outcome(self)",
+    "format_hand": "format_hand(self, hand, hide_second=False)",
+    "get_visible_score": "get_visible_score(self, hand, hide_second=False)",
+    "hit": "hit(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "on_timeout": "on_timeout(self)",
+    "resolve_bust": "resolve_bust(self, interaction: discord.interactions.Interaction)",
+    "resolve_stand": "resolve_stand(self, interaction: discord.interactions.Interaction = None)",
+    "stand": "stand(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "BlackjackView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, show_stats: bool = True)",
+    "play": "play(self, it, btn)",
+    "stats_btn": "stats_btn(self, it, btn)"
+   }
+  },
+  "ChinchiroBetModal": {
+   "bases": "Modal",
+   "methods": {
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "ChinchiroGameView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, user, bet)",
+    "determine_target_hand": "determine_target_hand(self)",
+    "generate_force_hand": "generate_force_hand(self, hand_type)",
+    "generate_no_hand": "generate_no_hand(self)",
+    "get_rank_and_score": "get_rank_and_score(self, d)",
+    "roll": "roll(self, interaction, button)",
+    "run_npc_turn": "run_npc_turn(self, interaction)"
+   }
+  },
+  "ChinchiroView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, show_stats: bool = True)",
+    "play": "play(self, it, btn)",
+    "stats_btn": "stats_btn(self, it, btn)"
+   }
+  },
+  "CoinflipBetModal": {
+   "bases": "Modal",
+   "methods": {
+    "on_submit": "on_submit(self, it: discord.interactions.Interaction)"
+   }
+  },
+  "CoinflipGameView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, user, bet, count)",
+    "heads": "heads(self, it, btn)",
+    "process": "process(self, it, choice)",
+    "tails": "tails(self, it, btn)"
+   }
+  },
+  "CoinflipView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, show_stats: bool = True)",
+    "play": "play(self, it, btn)",
+    "stats_btn": "stats_btn(self, it, btn)"
+   }
+  },
+  "GambleAutoExpectationModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, game_key, back_to='admin')",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "GambleCommonSelect": {
+   "bases": "Select",
+   "methods": {
+    "__init__": "__init__(self)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "GambleDetailSettingsModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, key, game_key, back_to='admin')",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "GambleEmployeeGroup": {
+   "bases": "Group",
+   "methods": {
+    "__init__": "__init__(self, bot)"
+   }
+  },
+  "GambleEmployeePanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, user, bot)",
+    "build_embed": "build_embed(self)",
+    "gamble_config_btn": "gamble_config_btn(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "reset_limit_btn": "reset_limit_btn(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "GambleExpectationButton": {
+   "bases": "Button",
+   "methods": {
+    "__init__": "__init__(self)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "GambleGameSelect": {
+   "bases": "Select",
+   "methods": {
+    "__init__": "__init__(self)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "GambleGameSettingsView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, user, game_key, bot, back_to='admin')",
+    "build_embed": "build_embed(self, guild_id: int = None)",
+    "setup_items": "setup_items(self)"
+   }
+  },
+  "GambleLimitResetView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, user, bot)",
+    "back_callback": "back_callback(self, interaction: discord.interactions.Interaction)",
+    "complete_callback": "complete_callback(self, interaction: discord.interactions.Interaction)",
+    "user_select_callback": "user_select_callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "GambleMultiplierSelect": {
+   "bases": "Select",
+   "methods": {
+    "__init__": "__init__(self, game_key)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "GamblePanelSetupButton": {
+   "bases": "Button",
+   "methods": {
+    "__init__": "__init__(self, game_key)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "GambleRateSelect": {
+   "bases": "Select",
+   "methods": {
+    "__init__": "__init__(self, game_key)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "GambleSettingsBackButton": {
+   "bases": "Button",
+   "methods": {
+    "__init__": "__init__(self, back_to='admin')",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "GambleSettingsView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, user, back_to='admin')",
+    "build_embed": "build_embed(self, bot)"
+   }
+  },
+  "GambleSubSettingsBackButton": {
+   "bases": "Button",
+   "methods": {
+    "__init__": "__init__(self)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "GambleToggleStatsButton": {
+   "bases": "Button",
+   "methods": {
+    "__init__": "__init__(self, game_key, is_enabled)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "Gambling": {
+   "bases": "Cog",
+   "methods": {
+    "__init__": "__init__(self, bot)",
+    "cog_load": "cog_load(self)",
+    "cog_unload": "cog_unload(self)"
+   }
+  },
+  "HL_RANKS": "value",
+  "HL_SUITS": "value",
+  "HORSE_DATA": "value",
+  "HighLowBetModal": {
+   "bases": "Modal",
+   "methods": {
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "HighLowGameView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, user, bet, s, currency_name, guild)",
+    "build_embed": "build_embed(self, description: str, color=<Colour value=2067276>) -> discord.embeds.Embed",
+    "cashout_btn": "cashout_btn(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "current_amount": "current_amount(self) -> int",
+    "finish": "finish(self, interaction, reason: str, text: str)",
+    "guess": "guess(self, interaction: discord.interactions.Interaction, guess: str)",
+    "high_btn": "high_btn(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "low_btn": "low_btn(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "on_timeout": "on_timeout(self)"
+   }
+  },
+  "HighLowView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, show_stats: bool = True)",
+    "play": "play(self, it, btn)",
+    "stats_btn": "stats_btn(self, it, btn)"
+   }
+  },
+  "HorseRacingBetModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, horse_num: int, bet_type: str)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "HorseRacingBetTypeView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot)"
+   }
+  },
+  "HorseRacingSelect": {
+   "bases": "Select",
+   "methods": {
+    "__init__": "__init__(self, bot)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "HorseRacingView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, show_stats: bool = True)",
+    "play": "play(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "stats_btn": "stats_btn(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "JST": "value",
+  "RouletteBetModal": {
+   "bases": "Modal",
+   "methods": {
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "RouletteBetTypeView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, user, bet, count)",
+    "bet_number_btn": "bet_number_btn(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "RouletteNumberModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, bet, count, game_msg)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "RouletteTypeSelect": {
+   "bases": "Select",
+   "methods": {
+    "__init__": "__init__(self)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "RouletteView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, show_stats: bool = True)",
+    "play": "play(self, it, btn)",
+    "stats_btn": "stats_btn(self, it, btn)"
+   }
+  },
+  "SlotBetModal": {
+   "bases": "Modal",
+   "methods": {
+    "on_submit": "on_submit(self, it: discord.interactions.Interaction)"
+   }
+  },
+  "SlotView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, show_stats: bool = True)",
+    "play": "play(self, it, btn)",
+    "stats_btn": "stats_btn(self, it, btn)"
+   }
+  },
+  "_bot_instance": "value",
+  "active_horse_racers": "value",
+  "calculate_gamble_win_rates": "def(game_name: str, expectation: float)",
+  "execute_horse_race": "async def(interaction: discord.interactions.Interaction, user_horse_num: int, bet_type: str, bet: int, play_count: int, max_plays: int)",
+  "get_win_rate_str": "def(game_name: str, expectation: float)",
+  "highlow_next_card": "def(current: int, guess: str, s: dict, streak: int = 0)",
+  "highlow_rates": "def(s: dict, streak: int)",
+  "highlow_settings": "def(bot, guild_id)",
+  "highlow_total_mul": "def(s: dict, streak: int) -> float",
+  "hl_card_text": "def(card) -> str",
+  "parse_highlow_table": "def(raw, allow_zero: bool = False, upper: float = None) -> list",
+  "render_horse_track": "def(positions, horses=[{'num': 1, 'name': 'キタサンブラック', 'emoji': '🟥', 'icon': '1️⃣'}, {'num': 2, 'name': 'ディープインパクト', 'emoji': '🟦', 'icon': '2️⃣'}, {'num': 3, 'name': 'オルフェーヴル', 'emoji': '🟩', 'icon': '3️⃣'}, {'num': 4, 'name': 'ゴールドシップ', 'emoji': '🟨', 'icon': '4️⃣'}, {'num': 5, 'name': 'イクイノックス', 'emoji': '🟪', 'icon': '5️⃣'}], track_length=15)",
+  "run_roulette_game": "async def(interaction: discord.interactions.Interaction, user, bet, count, bet_type, target_num)",
+  "save_auto_expectation_rates": "async def(bot, interaction, game_key, E)",
+  "setup": "async def(bot)",
+  "show_user_game_stats": "async def(interaction: discord.interactions.Interaction, game_type: str)"
+ },
+ "persistent_views": {
+  "BlackjackView": [
+   [
+    "Button",
+    "persistent_blackjack_btn",
+    "🃏 ブラックジャックで遊ぶ"
+   ],
+   [
+    "Button",
+    "persistent_blackjack_stats_btn",
+    "📊 自分の戦績"
+   ]
+  ],
+  "ChinchiroView": [
+   [
+    "Button",
+    "persistent_chinchiro_btn",
+    "🎲 チンチロリンで遊ぶ"
+   ],
+   [
+    "Button",
+    "persistent_chinchiro_stats_btn",
+    "📊 自分の戦績"
+   ]
+  ],
+  "CoinflipView": [
+   [
+    "Button",
+    "persistent_coinflip_btn",
+    "🪙 コイントスで遊ぶ"
+   ],
+   [
+    "Button",
+    "persistent_coinflip_stats_btn",
+    "📊 自分の戦績"
+   ]
+  ],
+  "HighLowView": [
+   [
+    "Button",
+    "persistent_highlow_btn",
+    "🃏 High & Low で遊ぶ"
+   ],
+   [
+    "Button",
+    "persistent_highlow_stats_btn",
+    "📊 自分の戦績"
+   ]
+  ],
+  "HorseRacingView": [
+   [
+    "Button",
+    "persistent_horse_racing_btn",
+    "🏇 競馬で遊ぶ"
+   ],
+   [
+    "Button",
+    "persistent_horse_racing_stats_btn",
+    "📊 自分の戦績"
+   ]
+  ],
+  "RouletteView": [
+   [
+    "Button",
+    "persistent_roulette_btn",
+    "🎡 ルーレットで遊ぶ"
+   ],
+   [
+    "Button",
+    "persistent_roulette_stats_btn",
+    "📊 自分の戦績"
+   ]
+  ],
+  "SlotView": [
+   [
+    "Button",
+    "persistent_slot_btn",
+    "🎰 スロットで遊ぶ"
+   ],
+   [
+    "Button",
+    "persistent_slot_stats_btn",
+    "📊 自分の戦績"
+   ]
+  ]
+ }
+}

@@ -5,8 +5,12 @@ import types
 STATEFUL_NAMES = {"master_pool"}
 
 
-def describe_module(mod) -> dict:
-    """モジュール直下の名前ごとに、種類と引数を文字列で返す。import したライブラリは除く。"""
+def describe_module(mod, package: str = "database", with_methods: bool = False) -> dict:
+    """モジュール直下の名前ごとに、種類と引数を文字列で返す。import したライブラリは除く。
+
+    package: この名前で始まるモジュールで定義されたものだけを対象にする
+    with_methods: クラスについて、メソッド名と引数も記録する
+    """
     out = {}
     for name, obj in vars(mod).items():
         if name.startswith("__") or name in STATEFUL_NAMES:
@@ -14,11 +18,16 @@ def describe_module(mod) -> dict:
         if isinstance(obj, types.ModuleType):
             continue
         if inspect.isclass(obj):
-            if obj.__module__.split(".")[0] != "database":
+            if not obj.__module__.startswith(package):
                 continue
-            out[name] = "class"
+            if with_methods:
+                bases = ", ".join(b.__name__ for b in obj.__bases__)
+                methods = {k: f"{k}{inspect.signature(v)}" for k, v in vars(obj).items() if inspect.isfunction(v)}
+                out[name] = {"bases": bases, "methods": methods}
+            else:
+                out[name] = "class"
         elif inspect.isfunction(obj):
-            if obj.__module__.split(".")[0] != "database":
+            if not obj.__module__.startswith(package):
                 continue
             kind = "async def" if inspect.iscoroutinefunction(obj) else "def"
             out[name] = f"{kind}{inspect.signature(obj)}"
