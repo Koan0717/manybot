@@ -172,3 +172,99 @@ def test_doumori_commands_and_listeners_are_bound_to_the_cog():
     for c in cmds:
         assert c.binding is cog, c.name
     assert sorted(name for name, _ in cog.get_listeners()) == ["on_message", "on_voice_state_update"]
+
+
+# --- 評価（cogs.evaluation）・ショップ（cogs.shop） --------------------------------
+
+import cogs.evaluation as evaluation  # noqa: E402
+import cogs.shop as shop  # noqa: E402
+
+
+@pytest.mark.parametrize("mod", ["cogs.evaluation", "cogs.shop"])
+def test_evaluation_and_shop_names_are_unchanged(mod):
+    assert_same_as_snapshot(mod)
+
+
+@pytest.mark.parametrize("mod, obj", [("cogs.evaluation", evaluation), ("cogs.shop", shop)])
+def test_evaluation_and_shop_names_imported_by_the_bot_exist(mod, obj):
+    missing = sorted(n for n in names_imported_from(mod) if not hasattr(obj, n))
+    assert not missing
+
+
+@pytest.mark.parametrize("cfg, days", [
+    ({}, 14), ({"evaluation_duration_days": 7}, 7), ({"evaluation_duration_days": 0}, 14),
+    ({"evaluation_duration_days": -3}, 1), ({"evaluation_duration_days": "x"}, 14), ({"evaluation_duration_days": None}, 14),
+])
+def test_evaluation_period_duration(cfg, days):
+    assert evaluation.get_period_duration_days(cfg) == days
+
+
+def test_evaluation_period_embed():
+    import datetime
+    user = types.SimpleNamespace(mention="<@5>")
+    waiting = evaluation.build_period_embed(user, None, 10)
+    assert waiting.title == "📅 評価期間の開始待ち"
+    assert "**10日間**" in waiting.description
+    start = datetime.datetime(2024, 1, 1, 12, 0)
+    started = evaluation.build_period_embed(user, {"start_time": start, "end_time": start + datetime.timedelta(days=3)}, 3)
+    assert started.title == "📅 評価期間"
+    assert [f.name for f in started.fields] == ["開始", "終了予定"]
+
+
+def test_evaluation_period_start_button_keeps_user_in_custom_id():
+    view = evaluation.make_period_start_view(1234)
+    (item,) = view.children
+    assert item.custom_id == "eval_period_start:1234"
+    assert item.item.label == "評価期間開始" and not item.item.disabled
+    done = evaluation.EvalPeriodStartButton(1234, disabled=True)
+    assert done.item.label == "評価期間開始済み" and done.item.disabled
+
+
+def test_evaluation_period_targets_prefer_temporary_members(monkeypatch):
+    temp_role = types.SimpleNamespace(id=77)
+    # 関数が実際に参照する場所（定義されたファイル）を差し替える
+    g = evaluation.find_period_targets.__globals__
+    monkeypatch.setitem(g, "get_new_member_roles", lambda bot, guild: [temp_role])
+    monkeypatch.setitem(g, "has_evaluator_role", lambda bot, m: m.id == 3)
+
+    def member(i, roles=(), bot=False):
+        return types.SimpleNamespace(id=i, roles=list(roles), bot=bot)
+    temp, normal, evaluator, a_bot = member(1, [temp_role]), member(2), member(3), member(4, bot=True)
+    guild = types.SimpleNamespace(get_member=lambda i: {1: temp, 2: normal, 3: evaluator, 4: a_bot}.get(i))
+    ref = lambda m: types.SimpleNamespace(id=m.id)  # noqa: E731  メンションは Member でないこともある
+    assert evaluation.find_period_targets(None, guild, [ref(temp), ref(normal), ref(temp)]) == [temp]
+    assert evaluation.find_period_targets(None, guild, [ref(normal), ref(evaluator), ref(a_bot)]) == [normal]
+
+
+def test_shop_item_role_setup_view_ids():
+    view = shop.ShopItemRoleSetupView(FakeBot(), GID, 42)
+    assert [i.custom_id for i in view.children] == ["shop_item_target_42", "shop_item_reward_42", "shop_item_save_42"]
+    extend = shop.ShopItemRoleSetupView(FakeBot(), GID, 42, is_eval_extend=True)
+    assert [i.custom_id for i in extend.children] == ["shop_item_target_42", "shop_item_save_42"]
+
+
+def test_shop_employee_add_button_opens_add_modal():
+    from tests.fakes import fake_interaction
+    bot = FakeBot()
+    view = shop.ShopEmployeeView(bot, GID)
+    inter = fake_interaction(bot, GID)
+    run(view.add_item_btn.callback(inter))
+    (modal,) = inter.response.modals
+    assert type(modal) is shop.ShopItemAddModal
+
+
+@requires_db
+def test_shop_employee_edit_and_delete_list_items(db, guild_id):
+    from tests.fakes import fake_interaction
+    bot = FakeBot()
+    view = shop.ShopEmployeeView(bot, guild_id)
+    inter = fake_interaction(bot, guild_id)
+    run(view.edit_item_btn.callback(inter))
+    assert [c for c, _ in inter.followup.sent] == ["編集できる商品がありません。"]
+    run(db.add_shop_item(guild_id, "テスト商品", "説明", 100))
+    for btn, text in ((view.edit_item_btn, "編集する商品を選択してください:"), (view.delete_item_btn, "削除する商品を選択してください:")):
+        inter = fake_interaction(bot, guild_id)
+        run(btn.callback(inter))
+        (content, kwargs), = inter.followup.sent
+        assert content == text
+        assert type(kwargs["view"]) is shop.ShopItemSelectView

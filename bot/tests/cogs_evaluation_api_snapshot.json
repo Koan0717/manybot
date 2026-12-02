@@ -1,0 +1,58 @@
+{
+ "names": {
+  "EvalPeriodStartButton": {
+   "bases": "DynamicItem",
+   "methods": {
+    "__init__": "__init__(self, user_id: int, disabled: bool = False)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "Evaluation": {
+   "bases": "Cog",
+   "methods": {
+    "__init__": "__init__(self, bot)",
+    "before_check_evaluation_deadlines": "before_check_evaluation_deadlines(self)",
+    "cog_load": "cog_load(self)",
+    "cog_unload": "cog_unload(self)",
+    "on_guild_channel_delete": "on_guild_channel_delete(self, channel)",
+    "on_member_update": "on_member_update(self, before, after)",
+    "on_message": "on_message(self, message)",
+    "watch_period_sheets": "watch_period_sheets(self, message: discord.message.Message)"
+   }
+  },
+  "EvaluationGroup": {
+   "bases": "Group",
+   "methods": {
+    "__init__": "__init__(self, bot)",
+    "has_evaluator_permission": "has_evaluator_permission(self)"
+   }
+  },
+  "EvaluatorSheetGroup": {
+   "bases": "Group",
+   "methods": {
+    "__init__": "__init__(self, bot)"
+   }
+  },
+  "EvaluatorSheetSelect": {
+   "bases": "Select",
+   "methods": {
+    "__init__": "__init__(self, target_user, data)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "EvaluatorSheetSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, target_user, data)"
+   }
+  },
+  "JST": "value",
+  "build_period_embed": "def(user: discord.abc.User, period: dict | None, duration_days: int) -> discord.embeds.Embed",
+  "create_evaluation_thread_for_user": "async def(bot, guild: discord.guild.Guild, user: discord.member.Member, message_url: str = None, force: bool = False) -> tuple[bool, str]",
+  "find_period_targets": "def(bot, guild: discord.guild.Guild, mentions: list) -> list",
+  "get_period_duration_days": "def(cfg: dict) -> int",
+  "make_period_start_view": "def(user_id: int) -> discord.ui.view.View",
+  "setup": "async def(bot)"
+ },
+ "persistent_views": {}
+}

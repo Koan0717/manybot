@@ -1,0 +1,83 @@
+{
+ "names": {
+  "JST": "value",
+  "ShopCog": {
+   "bases": "Cog",
+   "methods": {
+    "__init__": "__init__(self, bot)",
+    "before_check_expired_roles": "before_check_expired_roles(self)",
+    "cog_unload": "cog_unload(self)"
+   }
+  },
+  "ShopEmployeeView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot, guild_id)",
+    "add_item_btn": "add_item_btn(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "delete_item_btn": "delete_item_btn(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "edit_item_btn": "edit_item_btn(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "ShopInquiryModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, bot)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "ShopItemAddModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, bot, guild_id)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "ShopItemDurationModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, bot, guild_id, item_id, target_role_ids, reward_role_ids, setup_view)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "ShopItemEditModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, item, bot, guild_id)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "ShopItemRoleSetupView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot, guild_id: int, item_id: int, is_eval_extend: bool = False)",
+    "reward_callback": "reward_callback(self, interaction: discord.interactions.Interaction)",
+    "save_callback": "save_callback(self, interaction: discord.interactions.Interaction)",
+    "target_callback": "target_callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "ShopItemSelect": {
+   "bases": "Select",
+   "methods": {
+    "__init__": "__init__(self, items, action, bot)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "ShopItemSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, items, action, bot)"
+   }
+  },
+  "ShopPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot)",
+    "employee_panel": "employee_panel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "open_shop": "open_shop(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "open_ticket": "open_ticket(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "setup": "async def(bot)"
+ },
+ "persistent_views": {}
+}
