@@ -2,7 +2,7 @@ import inspect
 import types
 
 # 状態を持つため、パッケージ直下から再エクスポートしない名前（値がコピーされて食い違うので）
-STATEFUL_NAMES = {"master_pool", "_bot_instance"}
+STATEFUL_NAMES = {"master_pool", "_bot_instance", "_bot"}
 
 
 def describe_module(mod, package: str = "database", with_methods: bool = False) -> dict:
