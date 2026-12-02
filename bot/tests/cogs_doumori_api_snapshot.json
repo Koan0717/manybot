@@ -1,0 +1,135 @@
+{
+ "names": {
+  "ALL_CREATURES": "value",
+  "ApproveMissionButton": {
+   "bases": "DynamicItem",
+   "methods": {
+    "__init__": "__init__(self, user_id: int, date_key: str, slot: int, label: str = '✅ 承認する')",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "BUG_LIST": "value",
+  "BookView": {
+   "bases": "OwnerView",
+   "methods": {
+    "__init__": "__init__(self, owner_id: int, pages: list[discord.embeds.Embed])",
+    "_sync": "_sync(self)",
+    "next": "next(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "prev": "prev(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "CATEGORY": "value",
+  "DEST_LABELS": "value",
+  "DISABLED_MESSAGE": "value",
+  "DiyModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, cog: 'Doumori')",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "Doumori": {
+   "bases": "Cog",
+   "methods": {
+    "__init__": "__init__(self, bot: discord.ext.commands.bot.Bot)",
+    "_grant": "_grant(self, interaction, kind: str, user: discord.member.Member, amount: int, reason: str | None, revoke: bool)",
+    "add_activity": "add_activity(self, member: discord.member.Member, seconds: int, channel=None, settings: dict = None)",
+    "approve_mission": "approve_mission(self, interaction: discord.interactions.Interaction, target_id: int, date_key: str, slot: int)",
+    "cog_load": "cog_load(self)",
+    "cog_unload": "cog_unload(self)",
+    "do_book": "do_book(self, interaction: discord.interactions.Interaction, category: str)",
+    "do_card": "do_card(self, interaction: discord.interactions.Interaction, target: discord.member.Member | None)",
+    "do_diy": "do_diy(self, interaction: discord.interactions.Interaction, title: str, details: str)",
+    "do_exchange": "do_exchange(self, interaction: discord.interactions.Interaction, amount: int | None)",
+    "do_gather": "do_gather(self, interaction: discord.interactions.Interaction, category: str, ephemeral: bool)",
+    "do_help": "do_help(self, interaction: discord.interactions.Interaction)",
+    "do_leaderboard": "do_leaderboard(self, interaction: discord.interactions.Interaction, ephemeral: bool)",
+    "do_miles": "do_miles(self, interaction: discord.interactions.Interaction)",
+    "do_mission": "do_mission(self, interaction: discord.interactions.Interaction)",
+    "do_profile": "do_profile(self, interaction: discord.interactions.Interaction, target: discord.member.Member | None)",
+    "do_rankup": "do_rankup(self, interaction: discord.interactions.Interaction, ephemeral: bool)",
+    "do_sell": "do_sell(self, interaction: discord.interactions.Interaction)",
+    "do_shop": "do_shop(self, interaction: discord.interactions.Interaction)",
+    "enabled": "enabled(self, guild_id: int, cached: bool = False) -> bool",
+    "exchange_embed": "exchange_embed(self, guild_id: int, user_id: int, rate: int, notice: str = '')",
+    "guard": "guard(self, interaction: discord.interactions.Interaction) -> bool",
+    "on_message": "on_message(self, message: discord.message.Message)",
+    "on_voice_state_update": "on_voice_state_update(self, member: discord.member.Member, before: discord.member.VoiceState, after: discord.member.VoiceState)",
+    "run_panel_action": "run_panel_action(self, interaction: discord.interactions.Interaction, key: str)",
+    "shop_prices": "shop_prices(self, guild_id: int) -> tuple[int, int, int]",
+    "shop_state": "shop_state(self, guild_id: int, user_id: int, notice: str = '')"
+   }
+  },
+  "DoumoriPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)"
+   }
+  },
+  "ExchangeView": {
+   "bases": "OwnerView",
+   "methods": {
+    "__init__": "__init__(self, cog: 'Doumori', owner_id: int, guild_id: int, rate: int, miles: int)",
+    "_make": "_make(self, count: int)",
+    "_sync": "_sync(self, miles: int)"
+   }
+  },
+  "FISH_LIST": "value",
+  "FOOTER": "value",
+  "OwnerView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, owner_id: int, timeout: float)",
+    "interaction_check": "interaction_check(self, interaction: discord.interactions.Interaction) -> bool",
+    "on_timeout": "on_timeout(self)"
+   }
+  },
+  "PANEL_BUTTONS": "value",
+  "PANEL_CUSTOM_ID": "value",
+  "RARITY_COLORS": "value",
+  "ROLE_SETTINGS": "value",
+  "SLOT_EMOJIS": "value",
+  "SettingsPanelView": {
+   "bases": "OwnerView",
+   "methods": {
+    "__init__": "__init__(self, owner_id: int, guild_id: int)",
+    "_back_button": "_back_button(self)",
+    "_on_category": "_on_category(self, interaction: discord.interactions.Interaction)",
+    "_render": "_render(self, interaction, embed, notice=None)",
+    "build_main": "build_main(self) -> discord.embeds.Embed",
+    "show_main": "show_main(self, interaction: discord.interactions.Interaction, notice: str = None)",
+    "show_notify": "show_notify(self, interaction: discord.interactions.Interaction, notice: str = None)"
+   }
+  },
+  "ShopView": {
+   "bases": "OwnerView",
+   "methods": {
+    "__init__": "__init__(self, cog: 'Doumori', owner_id: int, guild_id: int)",
+    "_buy_item": "_buy_item(self, interaction: discord.interactions.Interaction, item_id: str)",
+    "_buy_tickets": "_buy_tickets(self, interaction: discord.interactions.Interaction, count: int)",
+    "buy1": "buy1(self, interaction, button)",
+    "buy5": "buy5(self, interaction, button)",
+    "net": "net(self, interaction, button)",
+    "refresh": "refresh(self, interaction: discord.interactions.Interaction, notice: str = '')",
+    "rod": "rod(self, interaction, button)"
+   }
+  },
+  "_channel_text": "def(cid) -> str",
+  "_roles_text": "def(ids) -> str",
+  "_strip_symbols": "def(name: str) -> str",
+  "award_completion_role": "async def(guild: discord.guild.Guild, member, category: str, settings: dict) -> str | None",
+  "base_embed": "def(title: str, description: str = None, color: str = '#2ECC71') -> discord.embeds.Embed",
+  "build_panel_embed": "def(title: str, color: str) -> discord.embeds.Embed",
+  "check_permission": "async def(member, guild_id: int, perm_type: str = 'admin') -> bool",
+  "color_of": "def(hex_text: str, default: int = 3066993) -> discord.colour.Colour",
+  "currency_name": "def(bot, guild_id: int) -> str",
+  "defer": "async def(interaction: discord.interactions.Interaction, ephemeral: bool)",
+  "done_button": "def(label: str) -> discord.ui.view.View",
+  "progress_bar": "def(current: int, total: int, length: int = 10) -> str",
+  "resident_card_embed": "async def(guild: discord.guild.Guild, user: discord.abc.User, member=None) -> discord.embeds.Embed",
+  "resolve_rank": "def(member, default_level: int, ranks: list[dict]) -> dict",
+  "send": "async def(interaction: discord.interactions.Interaction, ephemeral: bool = False, **kwargs)",
+  "setup": "async def(bot)"
+ },
+ "persistent_views": {}
+}

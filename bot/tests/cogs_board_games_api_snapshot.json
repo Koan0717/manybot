@@ -1,0 +1,175 @@
+{
+ "names": {
+  "AI_BET_MIN_LEVEL": "value",
+  "BetModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, spec, next_callback, mult: float = 2.0, max_bet: int = 0)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "BoardGamesCog": {
+   "bases": "Cog",
+   "methods": {
+    "__init__": "__init__(self, bot)",
+    "_ensure_tables": "_ensure_tables(self, guild_id: int)",
+    "before_idle": "before_idle(self)",
+    "cog_load": "cog_load(self)",
+    "cog_unload": "cog_unload(self)",
+    "on_interaction": "on_interaction(self, interaction: discord.interactions.Interaction)",
+    "on_ready": "on_ready(self)",
+    "on_voice_state_update": "on_voice_state_update(self, member: discord.member.Member, before, after)"
+   }
+  },
+  "BoardSession": {
+   "bases": "object",
+   "methods": {
+    "__init__": "__init__(self, spec, first_id, second_id, channel_id, guild_id, bet=0, is_dm=False, is_ai=False, ai_level=1, ai_mult=2.0)",
+    "key": "key(self)",
+    "players": "players(self)"
+   }
+  },
+  "CHESS_NAMES": "value",
+  "CHESS_PROMO": "value",
+  "ChessPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, show_stats: bool = True)",
+    "ai": "ai(self, interaction, button)",
+    "pvp": "pvp(self, interaction, button)",
+    "stats": "stats(self, interaction, button)"
+   }
+  },
+  "ChessSpec": {
+   "bases": "object",
+   "methods": {
+    "ai": "ai(self, state, level)",
+    "apply": "apply(self, state, move)",
+    "dest_options": "dest_options(self, state, legal, piece_key)",
+    "finish_options": "finish_options(self, state, legal, piece_key, dest_key)",
+    "first_to_move": "first_to_move(self, state) -> bool",
+    "in_check": "in_check(self, state)",
+    "legal": "legal(self, state)",
+    "move_text": "move_text(self, state, move, legal)",
+    "new_state": "new_state(self)",
+    "piece_options": "piece_options(self, state, legal)",
+    "reason_text": "reason_text(self, reason)",
+    "render": "render(self, state, last_move, flip=False)",
+    "result": "result(self, state, legal)"
+   }
+  },
+  "ConfirmResignView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, session: cogs.board_games.BoardSession, user_id: int)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "confirm": "confirm(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "DifficultyView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, spec, initiator_id)",
+    "_make": "_make(self, level)"
+   }
+  },
+  "IDLE_LIMIT_SEC": "value",
+  "InvitationView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, spec, initiator_id, opponent_id, channel, guild_id, bet)",
+    "accept": "accept(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "decline": "decline(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "InviteBetModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, spec, next_callback)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "LEVEL_NAMES": "value",
+  "MoveRequestView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, session: cogs.board_games.BoardSession)",
+    "resign": "resign(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "select_move": "select_move(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "MoveSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, session: cogs.board_games.BoardSession)",
+    "_add_selects": "_add_selects(self, options, placeholder, callback)",
+    "_check": "_check(self, interaction)",
+    "_commit": "_commit(self, interaction: discord.interactions.Interaction, move)",
+    "_label_of_piece": "_label_of_piece(self)",
+    "_legal": "_legal(self)",
+    "_make_commit": "_make_commit(self, move)",
+    "_on_back": "_on_back(self, interaction: discord.interactions.Interaction)",
+    "_on_dest": "_on_dest(self, sel)",
+    "_on_piece": "_on_piece(self, sel)",
+    "build_dest_step": "build_dest_step(self)",
+    "build_piece_step": "build_piece_step(self)"
+   }
+  },
+  "OpponentSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, spec, initiator_id)",
+    "confirm": "confirm(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "user_select": "user_select(self, interaction: discord.interactions.Interaction, select: discord.ui.select.UserSelect)"
+   }
+  },
+  "SHOGI_NAMES": "value",
+  "SPECS": "value",
+  "ShogiPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, show_stats: bool = True)",
+    "ai": "ai(self, interaction, button)",
+    "pvp": "pvp(self, interaction, button)",
+    "stats": "stats(self, interaction, button)"
+   }
+  },
+  "ShogiSpec": {
+   "bases": "object",
+   "methods": {
+    "ai": "ai(self, state, level)",
+    "apply": "apply(self, state, move)",
+    "dest_options": "dest_options(self, state, legal, piece_key)",
+    "finish_options": "finish_options(self, state, legal, piece_key, dest_key)",
+    "first_to_move": "first_to_move(self, state) -> bool",
+    "in_check": "in_check(self, state)",
+    "legal": "legal(self, state)",
+    "move_text": "move_text(self, state, move, legal)",
+    "new_state": "new_state(self)",
+    "piece_options": "piece_options(self, state, legal)",
+    "reason_text": "reason_text(self, reason)",
+    "render": "render(self, state, last_move, flip=False)",
+    "result": "result(self, state, legal)"
+   }
+  },
+  "_currency": "def(guild_id)",
+  "_get_session": "def(game, guild_id, channel)",
+  "_panel_ai": "async def(interaction, game)",
+  "_panel_pvp": "async def(interaction, game)",
+  "_panel_stats": "async def(interaction, game)",
+  "_pick_game_channel": "async def(interaction: discord.interactions.Interaction, spec)",
+  "_reply": "async def(interaction, msg)",
+  "_send_invitation": "async def(interaction, spec, opponent, channel, bet: int = 0)",
+  "_start_ai": "async def(interaction: discord.interactions.Interaction, spec, level: int, bet: int)",
+  "_truthy": "def(v) -> bool",
+  "end_game": "async def(channel, session: cogs.board_games.BoardSession, winner, reason: str)",
+  "make_panel_view": "def(game: str, show_stats: bool = True)",
+  "panel_embed": "def(game: str) -> discord.embeds.Embed",
+  "play_move": "async def(channel, session: cogs.board_games.BoardSession, move, actor_text: str)",
+  "sessions": "value",
+  "setup": "async def(bot)",
+  "show_board": "async def(channel, session: cogs.board_games.BoardSession, note: str = None)",
+  "start_game": "async def(channel, session: cogs.board_games.BoardSession)"
+ },
+ "persistent_views": {}
+}

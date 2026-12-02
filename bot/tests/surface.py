@@ -22,6 +22,9 @@ PERSISTENT_VIEWS = {
                    "VCInvitePanelView", "MainInnPanelView", "MainLuxuryInnPanelView", "TempInnPanelView",
                    "LuxuryInnPanelView", "GameRoomPanelView", "GambleRoomPanelView"],
     "cogs.othello": ["OthelloPanelView"],
+    # 以下のパネルのボタンは tests/extensions_snapshot.json（全 Cog の登録内容）で確認している
+    "cogs.utility": [], "cogs.doumori": [], "cogs.poker": [], "cogs.board_games": [], "cogs.admin": [],
+    "server_template": [],
 }
 
 

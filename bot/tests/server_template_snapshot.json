@@ -1,0 +1,1865 @@
+{
+ "builtin": {
+  "deppa_sushi": {
+   "categories": [
+    {
+     "channels": [
+      {
+       "name": "🍣｜いらっしゃいませ",
+       "voice": false
+      },
+      {
+       "name": "📜｜店のきまり",
+       "voice": false
+      },
+      {
+       "name": "📢｜お知らせ",
+       "voice": false
+      },
+      {
+       "name": "🗒️｜役職一覧",
+       "voice": false
+      },
+      {
+       "name": "🔰｜入店手続き",
+       "voice": false
+      }
+     ],
+     "name": "🏮 ── のれん ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "💬｜面接待合室",
+       "voice": false
+      },
+      {
+       "name": "面接室",
+       "voice": true
+      }
+     ],
+     "name": "🚪 ── 面接 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📋｜評価の流れ",
+       "voice": false
+      },
+      {
+       "name": "🙋｜自己紹介",
+       "voice": false
+      },
+      {
+       "name": "💬｜評価雑談",
+       "voice": false
+      },
+      {
+       "name": "評価VC①",
+       "voice": true
+      },
+      {
+       "name": "評価VC②",
+       "voice": true
+      },
+      {
+       "name": "評価VC③",
+       "voice": true
+      }
+     ],
+     "name": "🍽️ ── カウンター（評価）──"
+    },
+    {
+     "channels": [
+      {
+       "name": "💬｜雑談",
+       "voice": false
+      },
+      {
+       "name": "📸｜画像・スクショ",
+       "voice": false
+      },
+      {
+       "name": "🤖｜コマンド",
+       "voice": false
+      },
+      {
+       "name": "📞｜通話募集",
+       "voice": false
+      },
+      {
+       "name": "🎉｜レベルアップ",
+       "voice": false
+      },
+      {
+       "name": "🏷️｜属性ロール",
+       "voice": false
+      },
+      {
+       "name": "🍣｜好きなネタ",
+       "voice": false
+      },
+      {
+       "name": "雑談VC",
+       "voice": true
+      },
+      {
+       "name": "➕ VC作成",
+       "voice": true
+      }
+     ],
+     "name": "🍣 ── 店内 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📢｜イベント告知",
+       "voice": false
+      },
+      {
+       "name": "💬｜イベント雑談",
+       "voice": false
+      },
+      {
+       "name": "💡｜イベント要望",
+       "voice": false
+      },
+      {
+       "name": "イベントVC",
+       "voice": true
+      }
+     ],
+     "name": "🎂 ── パティスリー（イベント）──"
+    },
+    {
+     "channels": [
+      {
+       "name": "🎰｜カジノ",
+       "voice": false
+      },
+      {
+       "name": "🎁｜ガチャ",
+       "voice": false
+      },
+      {
+       "name": "♟️｜ボードゲーム",
+       "voice": false
+      },
+      {
+       "name": "🃏｜ポーカー",
+       "voice": false
+      },
+      {
+       "name": "🛍️｜ショップ",
+       "voice": false
+      },
+      {
+       "name": "🎮｜ゲームvc作成",
+       "voice": false
+      },
+      {
+       "name": "ゲームVC",
+       "voice": true
+      }
+     ],
+     "name": "🎲 ── サイドメニュー（ゲーム）──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📜｜酒屋の案内",
+       "voice": false
+      },
+      {
+       "name": "🍶｜カウンター",
+       "voice": false
+      },
+      {
+       "name": "💌｜指名・予約",
+       "voice": false
+      },
+      {
+       "name": "酒屋VC①",
+       "voice": true
+      },
+      {
+       "name": "酒屋VC②",
+       "voice": true
+      }
+     ],
+     "name": "🍶 ── 夜の酒屋 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "🛏️｜宿・部屋作成",
+       "voice": false
+      }
+     ],
+     "name": "🛏️ ── 宿 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "🎫｜お問い合わせ",
+       "voice": false
+      },
+      {
+       "name": "🎭｜匿名チャット",
+       "voice": false
+      }
+     ],
+     "name": "🎫 ── 窓口 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📜｜スタンプの案内",
+       "voice": false
+      },
+      {
+       "name": "🎨｜スタンプ依頼",
+       "voice": false
+      },
+      {
+       "name": "🖼️｜スタンプ見本",
+       "voice": false
+      }
+     ],
+     "name": "🔥 ── 焼印屋（スタンプ）──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📜｜細客の案内",
+       "voice": false
+      },
+      {
+       "name": "📮｜再評価申請",
+       "voice": false
+      },
+      {
+       "name": "💬｜細客待機所",
+       "voice": false
+      },
+      {
+       "name": "細客VC",
+       "voice": true
+      }
+     ],
+     "name": "🐟 ── 鮮魚市場（再評価）──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📋｜評価会議",
+       "voice": false
+      },
+      {
+       "name": "📝｜評価記録",
+       "voice": false
+      },
+      {
+       "name": "📊｜評価対象一覧",
+       "voice": false
+      },
+      {
+       "name": "食べログ会議",
+       "voice": true
+      }
+     ],
+     "name": "📝 ── 食べログ本部 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "💬｜面接官連絡",
+       "voice": false
+      },
+      {
+       "name": "📝｜面接記録",
+       "voice": false
+      },
+      {
+       "name": "面接官会議",
+       "voice": true
+      }
+     ],
+     "name": "🚪 ── のれん番控室 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "💬｜イベンター連絡",
+       "voice": false
+      },
+      {
+       "name": "🗓️｜イベント企画",
+       "voice": false
+      },
+      {
+       "name": "イベンター会議",
+       "voice": true
+      }
+     ],
+     "name": "🎂 ── パティスリー厨房 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "💬｜ゲーム運営連絡",
+       "voice": false
+      },
+      {
+       "name": "🗓️｜ゲーム企画",
+       "voice": false
+      },
+      {
+       "name": "ゲーム運営会議",
+       "voice": true
+      }
+     ],
+     "name": "🎲 ── サイド参謀本部 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "💬｜鮮魚商連絡",
+       "voice": false
+      },
+      {
+       "name": "📝｜細客の記録",
+       "voice": false
+      },
+      {
+       "name": "鮮魚商会議",
+       "voice": true
+      }
+     ],
+     "name": "🐟 ── 鮮魚商控室 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "💬｜焼印職人連絡",
+       "voice": false
+      },
+      {
+       "name": "📋｜制作進捗",
+       "voice": false
+      },
+      {
+       "name": "📦｜納品記録",
+       "voice": false
+      },
+      {
+       "name": "焼印職人会議",
+       "voice": true
+      }
+     ],
+     "name": "🔥 ── 焼印工房 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "💬｜酒屋連絡",
+       "voice": false
+      },
+      {
+       "name": "📋｜シフト・指名表",
+       "voice": false
+      },
+      {
+       "name": "酒屋スタッフVC",
+       "voice": true
+      }
+     ],
+     "name": "🍶 ── 酒屋裏方 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "🔪｜運営連絡",
+       "voice": false
+      },
+      {
+       "name": "📌｜運営メモ",
+       "voice": false
+      },
+      {
+       "name": "👑｜統括会議",
+       "voice": false
+      },
+      {
+       "name": "運営会議",
+       "voice": true
+      }
+     ],
+     "name": "🔪 ── 板場（運営）──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📥｜入退室ログ",
+       "voice": false
+      },
+      {
+       "name": "✏️｜メッセージログ",
+       "voice": false
+      },
+      {
+       "name": "🔊｜vcログ",
+       "voice": false
+      },
+      {
+       "name": "🧾｜通貨ログ",
+       "voice": false
+      },
+      {
+       "name": "🛍️｜ショップ・ガチャログ",
+       "voice": false
+      },
+      {
+       "name": "🎰｜カジノログ",
+       "voice": false
+      },
+      {
+       "name": "📋｜評価・面接ログ",
+       "voice": false
+      },
+      {
+       "name": "🛡️｜荒らし対策ログ",
+       "voice": false
+      }
+     ],
+     "name": "📂 ── ログ ──"
+    }
+   ],
+   "description": "寿司屋モチーフの評価鯖",
+   "name": "でっぱ寿司",
+   "roles": [
+    {
+     "color": 12597547,
+     "name": "大将",
+     "settings": [
+      "ADMIN_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 15158332,
+     "name": "親方",
+     "settings": [
+      "ADMIN_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 16101441,
+     "name": "板前",
+     "settings": [
+      "ADMIN_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 9323693,
+     "name": "食べログ隊長",
+     "settings": [
+      "EVALUATOR_TIER3_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 10181046,
+     "name": "食べログ副隊長",
+     "settings": [
+      "EVALUATOR_TIER2_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 11500229,
+     "name": "食べログ民",
+     "settings": [
+      "EVALUATOR_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 2388387,
+     "name": "のれん番",
+     "settings": [
+      "INTERVIEWER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 3049153,
+     "name": "のれん番補佐",
+     "settings": [
+      "INTERVIEWER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 6139362,
+     "name": "のれん係",
+     "settings": [
+      "INTERVIEWER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 14162784,
+     "name": "パティスリー店長",
+     "settings": [
+      "EVENT_MANAGER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 15483002,
+     "name": "パティスリー副店長",
+     "settings": [
+      "EVENT_MANAGER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 16027569,
+     "name": "パティシエ",
+     "settings": []
+    },
+    {
+     "color": 1145445,
+     "name": "サイド大臣",
+     "settings": []
+    },
+    {
+     "color": 1482885,
+     "name": "サイド副大臣",
+     "settings": []
+    },
+    {
+     "color": 4770224,
+     "name": "サイド参謀",
+     "settings": []
+    },
+    {
+     "color": 2056589,
+     "name": "鮮魚商店長",
+     "settings": []
+    },
+    {
+     "color": 2651302,
+     "name": "鮮魚商副店長",
+     "settings": []
+    },
+    {
+     "color": 3447003,
+     "name": "鮮魚商",
+     "settings": []
+    },
+    {
+     "color": 12208640,
+     "name": "焼印職人頭",
+     "settings": [
+      "EMBLEM_MANAGER_ROLE_ID"
+     ]
+    },
+    {
+     "color": 15105570,
+     "name": "焼印職人",
+     "settings": [
+      "EMBLEM_MASTER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 5320287,
+     "name": "酒屋店長",
+     "settings": []
+    },
+    {
+     "color": 2899536,
+     "name": "酒屋店員",
+     "settings": []
+    },
+    {
+     "color": 7091331,
+     "name": "酒屋キャスト",
+     "settings": []
+    },
+    {
+     "color": 15844367,
+     "name": "太客",
+     "settings": [
+      "MAIN_SUB_MEMBER_ROLE_IDS",
+      "MAIN_MEMBER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 16303217,
+     "name": "常連",
+     "settings": [
+      "MAIN_SUB_MEMBER_ROLE_IDS",
+      "SUB_MEMBER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 12436423,
+     "name": "一見さん",
+     "settings": [
+      "NEW_MEMBER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 8359053,
+     "name": "細客",
+     "settings": [
+      "DOWNGRADE_ROLE_ID"
+     ]
+    },
+    {
+     "color": 15158332,
+     "name": "赤身",
+     "settings": []
+    },
+    {
+     "color": 15528177,
+     "name": "白身",
+     "settings": []
+    },
+    {
+     "color": 10502144,
+     "name": "貝類",
+     "settings": []
+    },
+    {
+     "color": 1845299,
+     "name": "軍艦",
+     "settings": []
+    },
+    {
+     "color": 5822093,
+     "name": "巻物",
+     "settings": []
+    },
+    {
+     "color": 0,
+     "name": "マグロ",
+     "settings": []
+    },
+    {
+     "color": 0,
+     "name": "中トロ",
+     "settings": []
+    },
+    {
+     "color": 0,
+     "name": "サーモン",
+     "settings": []
+    },
+    {
+     "color": 0,
+     "name": "ハマチ",
+     "settings": []
+    },
+    {
+     "color": 0,
+     "name": "タイ",
+     "settings": []
+    },
+    {
+     "color": 0,
+     "name": "エビ",
+     "settings": []
+    },
+    {
+     "color": 0,
+     "name": "イカ",
+     "settings": []
+    },
+    {
+     "color": 0,
+     "name": "タコ",
+     "settings": []
+    },
+    {
+     "color": 0,
+     "name": "ウニ",
+     "settings": []
+    },
+    {
+     "color": 0,
+     "name": "イクラ",
+     "settings": []
+    },
+    {
+     "color": 0,
+     "name": "穴子",
+     "settings": []
+    },
+    {
+     "color": 0,
+     "name": "玉子",
+     "settings": []
+    }
+   ],
+   "summary": "ロール 44 個・カテゴリー 20 個・チャンネル 83 個"
+  },
+  "zero_tengetsu": {
+   "categories": [
+    {
+     "channels": [
+      {
+       "name": "🌙｜ようこそ",
+       "voice": false
+      },
+      {
+       "name": "📜｜鯖ルール",
+       "voice": false
+      },
+      {
+       "name": "📖｜世界観・設定",
+       "voice": false
+      },
+      {
+       "name": "📢｜お知らせ",
+       "voice": false
+      },
+      {
+       "name": "🔰｜入界手続き",
+       "voice": false
+      }
+     ],
+     "name": "🌙 ── 天月への門 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "💬｜面接待合室",
+       "voice": false
+      },
+      {
+       "name": "面接室",
+       "voice": true
+      }
+     ],
+     "name": "🚪 ── 面接 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📋｜評価の流れ",
+       "voice": false
+      },
+      {
+       "name": "🙋｜自己紹介",
+       "voice": false
+      },
+      {
+       "name": "💬｜評価雑談",
+       "voice": false
+      },
+      {
+       "name": "評価VC①",
+       "voice": true
+      },
+      {
+       "name": "評価VC②",
+       "voice": true
+      },
+      {
+       "name": "評価VC③",
+       "voice": true
+      }
+     ],
+     "name": "🌑 ── 評価の間 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "💬｜雑談",
+       "voice": false
+      },
+      {
+       "name": "📸｜画像・スクショ",
+       "voice": false
+      },
+      {
+       "name": "🤖｜コマンド",
+       "voice": false
+      },
+      {
+       "name": "📞｜通話募集",
+       "voice": false
+      },
+      {
+       "name": "🏷️｜ロール選択",
+       "voice": false
+      },
+      {
+       "name": "🎉｜レベルアップ",
+       "voice": false
+      },
+      {
+       "name": "雑談VC",
+       "voice": true
+      },
+      {
+       "name": "➕ VC作成",
+       "voice": true
+      }
+     ],
+     "name": "🏰 ── 天月の街 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "🎫｜お問い合わせ",
+       "voice": false
+      },
+      {
+       "name": "🎭｜匿名チャット",
+       "voice": false
+      },
+      {
+       "name": "🎨｜スタンプ依頼",
+       "voice": false
+      }
+     ],
+     "name": "🎫 ── 窓口 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "🗺️｜鯖情報",
+       "voice": false
+      },
+      {
+       "name": "🔗｜連携方法",
+       "voice": false
+      },
+      {
+       "name": "📣｜鯖ステータス",
+       "voice": false
+      },
+      {
+       "name": "🟢｜入退出ログ",
+       "voice": false
+      },
+      {
+       "name": "💬｜マイクラ雑談",
+       "voice": false
+      },
+      {
+       "name": "🏗️｜建築報告",
+       "voice": false
+      },
+      {
+       "name": "🐛｜不具合報告",
+       "voice": false
+      },
+      {
+       "name": "マイクラVC",
+       "voice": true
+      }
+     ],
+     "name": "⛏️ ── マインクラフト ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📜｜取引ルール",
+       "voice": false
+      },
+      {
+       "name": "💹｜取引ログ",
+       "voice": false
+      },
+      {
+       "name": "🛒｜売ります",
+       "voice": false
+      },
+      {
+       "name": "🛍️｜買います",
+       "voice": false
+      },
+      {
+       "name": "🤝｜取引交渉",
+       "voice": false
+      },
+      {
+       "name": "📈｜相場情報",
+       "voice": false
+      },
+      {
+       "name": "📦｜依頼掲示板",
+       "voice": false
+      },
+      {
+       "name": "🏦｜銀行・送金",
+       "voice": false
+      },
+      {
+       "name": "⚖️｜取引トラブル相談",
+       "voice": false
+      },
+      {
+       "name": "商談VC",
+       "voice": true
+      }
+     ],
+     "name": "💰 ── 交易・経済 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📜｜pvpルール",
+       "voice": false
+      },
+      {
+       "name": "⚔️｜決闘申請",
+       "voice": false
+      },
+      {
+       "name": "🏰｜宣戦布告",
+       "voice": false
+      },
+      {
+       "name": "🕊️｜同盟・停戦",
+       "voice": false
+      },
+      {
+       "name": "📊｜戦績報告",
+       "voice": false
+      },
+      {
+       "name": "🚨｜pvp違反報告",
+       "voice": false
+      },
+      {
+       "name": "作戦会議VC①",
+       "voice": true
+      },
+      {
+       "name": "作戦会議VC②",
+       "voice": true
+      },
+      {
+       "name": "戦場VC",
+       "voice": true
+      }
+     ],
+     "name": "⚔️ ── PvP・戦争 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📖｜rpルール",
+       "voice": false
+      },
+      {
+       "name": "📰｜天月新聞",
+       "voice": false
+      },
+      {
+       "name": "🏛️｜国家・勢力",
+       "voice": false
+      },
+      {
+       "name": "🗺️｜土地申請",
+       "voice": false
+      },
+      {
+       "name": "🪪｜キャラシート",
+       "voice": false
+      },
+      {
+       "name": "🎭｜rp本編",
+       "voice": false
+      },
+      {
+       "name": "🗣️｜中の人雑談",
+       "voice": false
+      },
+      {
+       "name": "⚔️｜ギルド募集",
+       "voice": false
+      },
+      {
+       "name": "RP-VC",
+       "voice": true
+      }
+     ],
+     "name": "🎭 ── ロールプレイ ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "🛏️｜宿・部屋作成",
+       "voice": false
+      }
+     ],
+     "name": "🛏️ ── 宿 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📢｜イベント告知",
+       "voice": false
+      },
+      {
+       "name": "🙋｜参加受付",
+       "voice": false
+      },
+      {
+       "name": "🏆｜結果発表",
+       "voice": false
+      },
+      {
+       "name": "💬｜イベント雑談",
+       "voice": false
+      },
+      {
+       "name": "📝｜イベント企画",
+       "voice": false
+      },
+      {
+       "name": "イベントVC",
+       "voice": true
+      }
+     ],
+     "name": "🎉 ── イベント ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📜｜教会の案内",
+       "voice": false
+      },
+      {
+       "name": "⛪｜告解室",
+       "voice": false
+      },
+      {
+       "name": "📖｜教義・聖典",
+       "voice": false
+      },
+      {
+       "name": "🙏｜祈りの間",
+       "voice": false
+      },
+      {
+       "name": "📝｜司祭会議",
+       "voice": false
+      },
+      {
+       "name": "礼拝堂VC",
+       "voice": true
+      }
+     ],
+     "name": "⛪ ── 教会 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "🎰｜カジノ",
+       "voice": false
+      },
+      {
+       "name": "🎁｜ガチャ",
+       "voice": false
+      },
+      {
+       "name": "♟️｜ボードゲーム",
+       "voice": false
+      },
+      {
+       "name": "🃏｜ポーカー",
+       "voice": false
+      },
+      {
+       "name": "🛍️｜ショップ",
+       "voice": false
+      },
+      {
+       "name": "🎮｜ゲームvc作成",
+       "voice": false
+      }
+     ],
+     "name": "🎲 ── 娯楽 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📋｜評価会議",
+       "voice": false
+      },
+      {
+       "name": "📝｜評価記録",
+       "voice": false
+      },
+      {
+       "name": "📊｜評価対象一覧",
+       "voice": false
+      },
+      {
+       "name": "評価員会議",
+       "voice": true
+      }
+     ],
+     "name": "⚖️ ── 評価員室 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📜｜評価落ちの案内",
+       "voice": false
+      },
+      {
+       "name": "📮｜再評価申請",
+       "voice": false
+      },
+      {
+       "name": "💬｜評価落ち待機所",
+       "voice": false
+      },
+      {
+       "name": "評価落ちVC",
+       "voice": true
+      }
+     ],
+     "name": "⛓️ ── 再評価 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📜｜違反者の案内",
+       "voice": false
+      },
+      {
+       "name": "⚠️｜処分通知",
+       "voice": false
+      },
+      {
+       "name": "📝｜反省文",
+       "voice": false
+      },
+      {
+       "name": "📮｜異議申し立て",
+       "voice": false
+      },
+      {
+       "name": "違反者VC",
+       "voice": true
+      }
+     ],
+     "name": "🚫 ── 違反者 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "🛡️｜運営連絡",
+       "voice": false
+      },
+      {
+       "name": "📌｜運営メモ",
+       "voice": false
+      },
+      {
+       "name": "運営会議",
+       "voice": true
+      }
+     ],
+     "name": "🛡️ ── 運営 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📥｜入退室ログ",
+       "voice": false
+      },
+      {
+       "name": "✏️｜メッセージログ",
+       "voice": false
+      },
+      {
+       "name": "🔊｜vcログ",
+       "voice": false
+      },
+      {
+       "name": "🧾｜通貨ログ",
+       "voice": false
+      },
+      {
+       "name": "🛍️｜ショップ・ガチャログ",
+       "voice": false
+      },
+      {
+       "name": "🎰｜カジノログ",
+       "voice": false
+      },
+      {
+       "name": "📋｜評価・面接ログ",
+       "voice": false
+      },
+      {
+       "name": "🛡️｜荒らし対策ログ",
+       "voice": false
+      },
+      {
+       "name": "⛏️｜マイクラ管理ログ",
+       "voice": false
+      }
+     ],
+     "name": "📂 ── ログ ──"
+    }
+   ],
+   "description": "マイクラRP × 評価鯖",
+   "name": "零の天月鯖",
+   "roles": [
+    {
+     "color": 16111470,
+     "name": "🌙 天月主",
+     "settings": [
+      "ADMIN_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 15119394,
+     "name": "🌕 天月議会（運営）",
+     "settings": [
+      "ADMIN_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 10181046,
+     "name": "⚖️ 評価統括",
+     "settings": [
+      "EVALUATOR_TIER3_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 3049153,
+     "name": "🚪 面接統括",
+     "settings": [
+      "INTERVIEWER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 15105570,
+     "name": "🎉 イベント統括",
+     "settings": [
+      "EVENT_MANAGER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 14059792,
+     "name": "🎰 賭博統括",
+     "settings": [
+      "GAMBLE_MANAGER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 16243823,
+     "name": "⛪ 司祭統括",
+     "settings": [
+      "CONFESSION_PRIEST_ROLE_ID"
+     ]
+    },
+    {
+     "color": 6122878,
+     "name": "⛓️ 評価落ち統括",
+     "settings": []
+    },
+    {
+     "color": 9579297,
+     "name": "🚫 違反者統括",
+     "settings": []
+    },
+    {
+     "color": 11500229,
+     "name": "📋 評価員",
+     "settings": [
+      "EVALUATOR_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 6139362,
+     "name": "🚪 面接官",
+     "settings": [
+      "INTERVIEWER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 16577487,
+     "name": "🕯️ 司祭",
+     "settings": [
+      "PRIEST_ROLE_ID"
+     ]
+    },
+    {
+     "color": 4770224,
+     "name": "🏦 銀行員",
+     "settings": [
+      "BANKER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 15965202,
+     "name": "🎰 カジノ従業員",
+     "settings": [
+      "GAMBLE_EMPLOYEE_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 15495267,
+     "name": "🎭 RP進行役（GM）",
+     "settings": []
+    },
+    {
+     "color": 5822093,
+     "name": "⛏️ マイクラ管理",
+     "settings": []
+    },
+    {
+     "color": 8765929,
+     "name": "✦ 天月民（本住民）",
+     "settings": [
+      "MAIN_SUB_MEMBER_ROLE_IDS",
+      "MAIN_MEMBER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 11458289,
+     "name": "✧ 天月民（準住民）",
+     "settings": [
+      "MAIN_SUB_MEMBER_ROLE_IDS",
+      "SUB_MEMBER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 12436423,
+     "name": "🌑 仮住民（評価中）",
+     "settings": [
+      "NEW_MEMBER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 9807270,
+     "name": "🌫️ 入界待機",
+     "settings": [
+      "PENDING_MEMBER_ROLE_ID"
+     ]
+    },
+    {
+     "color": 8359053,
+     "name": "⛓️ 評価落ち",
+     "settings": [
+      "DOWNGRADE_ROLE_ID"
+     ]
+    },
+    {
+     "color": 6561302,
+     "name": "🚫 違反者",
+     "settings": [
+      "GAMBLE_VIOLATOR_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 12597547,
+     "name": "⚔️ 天月騎士団",
+     "settings": []
+    },
+    {
+     "color": 13937677,
+     "name": "🛒 商人ギルド",
+     "settings": []
+    },
+    {
+     "color": 8622482,
+     "name": "⛏️ 採掘ギルド",
+     "settings": []
+    },
+    {
+     "color": 8244896,
+     "name": "🌾 農耕ギルド",
+     "settings": []
+    },
+    {
+     "color": 14448179,
+     "name": "🔨 建築ギルド",
+     "settings": []
+    },
+    {
+     "color": 8207512,
+     "name": "📜 魔導書院",
+     "settings": []
+    },
+    {
+     "color": 11088422,
+     "name": "⚔️ PvP参加",
+     "settings": []
+    },
+    {
+     "color": 0,
+     "name": "🔔 お知らせ通知",
+     "settings": []
+    },
+    {
+     "color": 0,
+     "name": "🎉 イベント通知",
+     "settings": []
+    },
+    {
+     "color": 0,
+     "name": "🎮 マイクラ鯖通知",
+     "settings": []
+    }
+   ],
+   "summary": "ロール 32 個・カテゴリー 18 個・チャンネル 104 個"
+  }
+ },
+ "custom": {
+  "groups": {
+   "banker": [
+    "r2"
+   ],
+   "candidate": [
+    "r0"
+   ],
+   "casino_staff": [
+    "r1",
+    "r2"
+   ],
+   "eval_staff": [
+    "r1",
+    "r2",
+    "r3",
+    "r4",
+    "r5"
+   ],
+   "event_staff": [
+    "r0"
+   ],
+   "failed": [
+    "r2"
+   ],
+   "interviewer": [
+    "r6"
+   ],
+   "members": [
+    "r3",
+    "r4",
+    "r5"
+   ],
+   "pending": [
+    "r1"
+   ],
+   "priest": [
+    "r0",
+    "r1"
+   ],
+   "shop_staff": [
+    "r3",
+    "r4"
+   ],
+   "staff": [
+    "r0"
+   ],
+   "stamp_staff": [
+    "r5",
+    "r6"
+   ],
+   "violator": [
+    "r4"
+   ]
+  },
+  "preview": {
+   "categories": [
+    {
+     "channels": [
+      {
+       "name": "👋｜ようこそ",
+       "voice": false
+      },
+      {
+       "name": "📜｜ルール",
+       "voice": false
+      },
+      {
+       "name": "📢｜お知らせ",
+       "voice": false
+      },
+      {
+       "name": "🔰｜入界手続き",
+       "voice": false
+      }
+     ],
+     "name": "📢 ── 案内 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "💬｜面接待合室",
+       "voice": false
+      },
+      {
+       "name": "面接室",
+       "voice": true
+      }
+     ],
+     "name": "🚪 ── 面接 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📋｜評価の流れ",
+       "voice": false
+      },
+      {
+       "name": "🙋｜自己紹介",
+       "voice": false
+      },
+      {
+       "name": "💬｜評価雑談",
+       "voice": false
+      },
+      {
+       "name": "評価VC①",
+       "voice": true
+      },
+      {
+       "name": "評価VC②",
+       "voice": true
+      }
+     ],
+     "name": "📋 ── 評価 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "💬｜雑談",
+       "voice": false
+      },
+      {
+       "name": "📸｜画像・スクショ",
+       "voice": false
+      },
+      {
+       "name": "🤖｜コマンド",
+       "voice": false
+      },
+      {
+       "name": "📞｜通話募集",
+       "voice": false
+      },
+      {
+       "name": "🎉｜レベルアップ",
+       "voice": false
+      },
+      {
+       "name": "🏦｜銀行",
+       "voice": false
+      },
+      {
+       "name": "雑談VC",
+       "voice": true
+      },
+      {
+       "name": "➕ VC作成",
+       "voice": true
+      }
+     ],
+     "name": "💬 ── 交流 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "🎫｜お問い合わせ",
+       "voice": false
+      },
+      {
+       "name": "🎭｜匿名チャット",
+       "voice": false
+      },
+      {
+       "name": "🎨｜スタンプ依頼",
+       "voice": false
+      },
+      {
+       "name": "⛪｜告解室",
+       "voice": false
+      }
+     ],
+     "name": "🎫 ── 窓口 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "🎉｜イベント",
+       "voice": false
+      },
+      {
+       "name": "🎰｜カジノ",
+       "voice": false
+      },
+      {
+       "name": "🛍️｜ショップ",
+       "voice": false
+      },
+      {
+       "name": "🎁｜ガチャ",
+       "voice": false
+      },
+      {
+       "name": "♟️｜ボードゲーム",
+       "voice": false
+      },
+      {
+       "name": "🎮｜ゲームvc作成",
+       "voice": false
+      }
+     ],
+     "name": "🎲 ── 娯楽 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📋｜評価会議",
+       "voice": false
+      },
+      {
+       "name": "📝｜評価記録",
+       "voice": false
+      },
+      {
+       "name": "評価員会議",
+       "voice": true
+      }
+     ],
+     "name": "⚖️ ── 評価員室 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📜｜評価落ちの案内",
+       "voice": false
+      },
+      {
+       "name": "📮｜再評価申請",
+       "voice": false
+      },
+      {
+       "name": "💬｜評価落ち待機所",
+       "voice": false
+      }
+     ],
+     "name": "⛓️ ── 再評価 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📜｜違反者の案内",
+       "voice": false
+      },
+      {
+       "name": "📝｜反省文",
+       "voice": false
+      },
+      {
+       "name": "📮｜異議申し立て",
+       "voice": false
+      }
+     ],
+     "name": "🚫 ── 違反者 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "🛡️｜運営連絡",
+       "voice": false
+      },
+      {
+       "name": "📌｜運営メモ",
+       "voice": false
+      },
+      {
+       "name": "運営会議",
+       "voice": true
+      }
+     ],
+     "name": "🛡️ ── 運営 ──"
+    },
+    {
+     "channels": [
+      {
+       "name": "📥｜入退室ログ",
+       "voice": false
+      },
+      {
+       "name": "✏️｜メッセージログ",
+       "voice": false
+      },
+      {
+       "name": "🔊｜vcログ",
+       "voice": false
+      },
+      {
+       "name": "🧾｜通貨ログ",
+       "voice": false
+      },
+      {
+       "name": "🛍️｜ショップ・ガチャログ",
+       "voice": false
+      },
+      {
+       "name": "🎰｜カジノログ",
+       "voice": false
+      },
+      {
+       "name": "📋｜評価・面接ログ",
+       "voice": false
+      },
+      {
+       "name": "🛡️｜荒らし対策ログ",
+       "voice": false
+      }
+     ],
+     "name": "📂 ── ログ ──"
+    }
+   ],
+   "description": "ダッシュボードで作成",
+   "name": "自作",
+   "roles": [
+    {
+     "color": 15119394,
+     "name": "ロール0",
+     "settings": [
+      "ADMIN_ROLE_IDS",
+      "EVENT_MANAGER_ROLE_IDS",
+      "CONFESSION_PRIEST_ROLE_ID",
+      "NEW_MEMBER_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 9323693,
+     "name": "ロール1",
+     "settings": [
+      "EVALUATOR_TIER3_ROLE_IDS",
+      "GAMBLE_MANAGER_ROLE_IDS",
+      "PRIEST_ROLE_ID",
+      "PENDING_MEMBER_ROLE_ID"
+     ]
+    },
+    {
+     "color": 10181046,
+     "name": "ロール2",
+     "settings": [
+      "EVALUATOR_TIER2_ROLE_IDS",
+      "GAMBLE_EMPLOYEE_ROLE_IDS",
+      "BANKER_ROLE_IDS",
+      "DOWNGRADE_ROLE_ID"
+     ]
+    },
+    {
+     "color": 11500229,
+     "name": "ロール3",
+     "settings": [
+      "EVALUATOR_ROLE_IDS",
+      "SHOP_MANAGER_ROLE_ID",
+      "MAIN_SUB_MEMBER_ROLE_IDS",
+      "MINUS_TARGET_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 12292046,
+     "name": "ロール4",
+     "settings": [
+      "EVALUATOR_APPRENTICE_ROLE_IDS",
+      "SHOP_EMPLOYEE_ROLE_ID",
+      "MAIN_MEMBER_ROLE_IDS",
+      "GAMBLE_VIOLATOR_ROLE_IDS"
+     ]
+    },
+    {
+     "color": 13808862,
+     "name": "ロール5",
+     "settings": [
+      "EVALUATOR_MENTION_ROLE_IDS",
+      "EMBLEM_MANAGER_ROLE_ID",
+      "SUB_MEMBER_ROLE_IDS",
+      "MALE_ROLE_ID"
+     ]
+    },
+    {
+     "color": 6139362,
+     "name": "ロール6",
+     "settings": [
+      "INTERVIEWER_ROLE_IDS",
+      "EMBLEM_MASTER_ROLE_IDS",
+      "FREE_INN_ROLE_IDS",
+      "FEMALE_ROLE_ID"
+     ]
+    }
+   ],
+   "summary": "ロール 7 個・カテゴリー 11 個・チャンネル 49 個"
+  },
+  "role_settings": [
+   [
+    "ロール0",
+    [
+     "ADMIN_ROLE_IDS",
+     "EVENT_MANAGER_ROLE_IDS",
+     "CONFESSION_PRIEST_ROLE_ID",
+     "NEW_MEMBER_ROLE_IDS"
+    ]
+   ],
+   [
+    "ロール1",
+    [
+     "EVALUATOR_TIER3_ROLE_IDS",
+     "GAMBLE_MANAGER_ROLE_IDS",
+     "PRIEST_ROLE_ID",
+     "PENDING_MEMBER_ROLE_ID"
+    ]
+   ],
+   [
+    "ロール2",
+    [
+     "EVALUATOR_TIER2_ROLE_IDS",
+     "GAMBLE_EMPLOYEE_ROLE_IDS",
+     "BANKER_ROLE_IDS",
+     "DOWNGRADE_ROLE_ID"
+    ]
+   ],
+   [
+    "ロール3",
+    [
+     "EVALUATOR_ROLE_IDS",
+     "SHOP_MANAGER_ROLE_ID",
+     "MAIN_SUB_MEMBER_ROLE_IDS",
+     "MINUS_TARGET_ROLE_IDS"
+    ]
+   ],
+   [
+    "ロール4",
+    [
+     "EVALUATOR_APPRENTICE_ROLE_IDS",
+     "SHOP_EMPLOYEE_ROLE_ID",
+     "MAIN_MEMBER_ROLE_IDS",
+     "GAMBLE_VIOLATOR_ROLE_IDS"
+    ]
+   ],
+   [
+    "ロール5",
+    [
+     "EVALUATOR_MENTION_ROLE_IDS",
+     "EMBLEM_MANAGER_ROLE_ID",
+     "SUB_MEMBER_ROLE_IDS",
+     "MALE_ROLE_ID"
+    ]
+   ],
+   [
+    "ロール6",
+    [
+     "INTERVIEWER_ROLE_IDS",
+     "EMBLEM_MASTER_ROLE_IDS",
+     "FREE_INN_ROLE_IDS",
+     "FEMALE_ROLE_ID"
+    ]
+   ]
+  ]
+ }
+}

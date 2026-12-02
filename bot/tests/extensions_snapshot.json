@@ -1,0 +1,1230 @@
+{
+ "cogs.admin": {
+  "app_commands": {
+   "評価落ち": {
+    "group": {
+     "実行": {
+      "params": [
+       [
+        "target",
+        true
+       ],
+       [
+        "reason",
+        true
+       ]
+      ]
+     }
+    }
+   },
+   "運営": {
+    "group": {
+     "サーバー構築": {
+      "params": [
+       [
+        "template",
+        true
+       ],
+       [
+        "apply_settings",
+        false
+       ],
+       [
+        "sync_permissions",
+        false
+       ]
+      ]
+     },
+     "チャット消去": {
+      "params": [
+       [
+        "count",
+        true
+       ]
+      ]
+     },
+     "デバッグ用vc強制退室": {
+      "params": [
+       [
+        "user",
+        true
+       ]
+      ]
+     },
+     "データベース診断": {
+      "params": [
+       [
+        "refresh",
+        false
+       ]
+      ]
+     },
+     "ボット名変更": {
+      "params": [
+       [
+        "nickname",
+        false
+       ]
+      ]
+     },
+     "一括初期給与": {
+      "params": [
+       [
+        "preview",
+        false
+       ]
+      ]
+     },
+     "任意ロールパネル設置": {
+      "params": []
+     },
+     "固定テンプレート削除": {
+      "params": []
+     },
+     "固定テンプレート設定": {
+      "params": []
+     },
+     "手動付与": {
+      "params": [
+       [
+        "amount",
+        true
+       ],
+       [
+        "users",
+        false
+       ],
+       [
+        "role",
+        false
+       ]
+      ]
+     },
+     "手動没収": {
+      "params": [
+       [
+        "user",
+        true
+       ],
+       [
+        "amount",
+        true
+       ]
+      ]
+     }
+    }
+   },
+   "銀行員": {
+    "group": {
+     "付与": {
+      "params": [
+       [
+        "amount",
+        true
+       ],
+       [
+        "users",
+        false
+       ],
+       [
+        "role",
+        false
+       ]
+      ]
+     },
+     "没収": {
+      "params": [
+       [
+        "amount",
+        true
+       ],
+       [
+        "users",
+        false
+       ],
+       [
+        "role",
+        false
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "cogs": {
+   "Admin": [
+    "on_ready:on_ready"
+   ]
+  },
+  "persistent_views": [],
+  "prefix_commands": [
+   "db比較",
+   "db統合",
+   "db診断",
+   "sync"
+  ]
+ },
+ "cogs.api_notify": {
+  "app_commands": {},
+  "cogs": {
+   "ApiNotify": [
+    "on_message:on_message"
+   ]
+  },
+  "persistent_views": [],
+  "prefix_commands": []
+ },
+ "cogs.board_games": {
+  "app_commands": {},
+  "cogs": {
+   "BoardGamesCog": [
+    "on_interaction:on_interaction",
+    "on_ready:on_ready",
+    "on_voice_state_update:on_voice_state_update"
+   ]
+  },
+  "persistent_views": [
+   [
+    "ChessPanelView",
+    [
+     "chess_panel_ai",
+     "chess_panel_pvp",
+     "chess_panel_stats"
+    ]
+   ],
+   [
+    "ShogiPanelView",
+    [
+     "shogi_panel_ai",
+     "shogi_panel_pvp",
+     "shogi_panel_stats"
+    ]
+   ]
+  ],
+  "prefix_commands": [
+   "boardgame_end"
+  ]
+ },
+ "cogs.call_board": {
+  "app_commands": {},
+  "cogs": {
+   "CallBoard": [
+    "on_voice_state_update:on_voice_state_update"
+   ]
+  },
+  "persistent_views": [
+   [
+    "CallBoardJoinView",
+    [
+     "persistent_call_board_join_btn"
+    ]
+   ],
+   [
+    "CallBoardPanelView",
+    [
+     "persistent_call_board_panel_btn"
+    ]
+   ]
+  ],
+  "prefix_commands": []
+ },
+ "cogs.circle_report": {
+  "app_commands": {},
+  "cogs": {
+   "CircleReport": []
+  },
+  "persistent_views": [
+   [
+    "CircleReportPanelView",
+    [
+     "circle_report:write"
+    ]
+   ]
+  ],
+  "prefix_commands": []
+ },
+ "cogs.doumori": {
+  "app_commands": {
+   "diy作業台": {
+    "params": [
+     [
+      "title",
+      true
+     ],
+     [
+      "details",
+      true
+     ]
+    ]
+   },
+   "ショップ": {
+    "params": []
+   },
+   "チケット付与": {
+    "params": [
+     [
+      "user",
+      true
+     ],
+     [
+      "amount",
+      true
+     ],
+     [
+      "reason",
+      false
+     ]
+    ]
+   },
+   "チケット没収": {
+    "params": [
+     [
+      "user",
+      true
+     ],
+     [
+      "amount",
+      true
+     ],
+     [
+      "reason",
+      false
+     ]
+    ]
+   },
+   "デイリーミッション": {
+    "params": []
+   },
+   "パネル設置": {
+    "params": []
+   },
+   "プロフィール": {
+    "params": [
+     [
+      "user",
+      false
+     ]
+    ]
+   },
+   "ヘルプ": {
+    "params": []
+   },
+   "マイル": {
+    "params": []
+   },
+   "マイル付与": {
+    "params": [
+     [
+      "user",
+      true
+     ],
+     [
+      "amount",
+      true
+     ],
+     [
+      "reason",
+      false
+     ]
+    ]
+   },
+   "マイル残高": {
+    "params": [
+     [
+      "user",
+      false
+     ]
+    ]
+   },
+   "マイル没収": {
+    "params": [
+     [
+      "user",
+      true
+     ],
+     [
+      "amount",
+      true
+     ],
+     [
+      "reason",
+      false
+     ]
+    ]
+   },
+   "ミッション報告": {
+    "params": [
+     [
+      "screenshot",
+      true
+     ],
+     [
+      "slot",
+      false
+     ]
+    ]
+   },
+   "ランキング": {
+    "params": []
+   },
+   "ランクアップ": {
+    "params": []
+   },
+   "両替": {
+    "params": [
+     [
+      "amount",
+      false
+     ]
+    ]
+   },
+   "住民カード": {
+    "params": [
+     [
+      "user",
+      false
+     ]
+    ]
+   },
+   "売却": {
+    "params": []
+   },
+   "虫図鑑": {
+    "params": []
+   },
+   "虫捕り": {
+    "params": []
+   },
+   "設定パネル": {
+    "params": []
+   },
+   "釣り": {
+    "params": []
+   },
+   "魚図鑑": {
+    "params": []
+   }
+  },
+  "cogs": {
+   "Doumori": [
+    "on_message:on_message",
+    "on_voice_state_update:on_voice_state_update"
+   ]
+  },
+  "persistent_views": [
+   [
+    "DoumoriPanelView",
+    [
+     "doumori:panel:bug",
+     "doumori:panel:bugbook",
+     "doumori:panel:card",
+     "doumori:panel:diy",
+     "doumori:panel:exchange",
+     "doumori:panel:fish",
+     "doumori:panel:fishbook",
+     "doumori:panel:help",
+     "doumori:panel:leaderboard",
+     "doumori:panel:miles",
+     "doumori:panel:mission",
+     "doumori:panel:profile",
+     "doumori:panel:rankup",
+     "doumori:panel:sell",
+     "doumori:panel:shop"
+    ]
+   ]
+  ],
+  "prefix_commands": []
+ },
+ "cogs.economy": {
+  "app_commands": {
+   "balance": {
+    "params": [
+     [
+      "user",
+      false
+     ]
+    ]
+   },
+   "pay": {
+    "params": [
+     [
+      "targets",
+      true
+     ],
+     [
+      "amount",
+      true
+     ]
+    ]
+   },
+   "初期発行": {
+    "params": [
+     [
+      "users",
+      false
+     ],
+     [
+      "role",
+      false
+     ]
+    ]
+   }
+  },
+  "cogs": {
+   "Economy": [
+    "on_message:on_message"
+   ]
+  },
+  "persistent_views": [],
+  "prefix_commands": []
+ },
+ "cogs.eval_report": {
+  "app_commands": {},
+  "cogs": {
+   "EvalReport": []
+  },
+  "persistent_views": [
+   [
+    "LegacyEvalReportPanelView",
+    [
+     "eval_report:open"
+    ]
+   ]
+  ],
+  "prefix_commands": []
+ },
+ "cogs.evaluation": {
+  "app_commands": {
+   "評価シート": {
+    "group": {
+     "作成": {
+      "params": [
+       [
+        "user",
+        true
+       ]
+      ]
+     },
+     "登録": {
+      "params": [
+       [
+        "user",
+        true
+       ],
+       [
+        "score",
+        true
+       ],
+       [
+        "stamp_count",
+        true
+       ],
+       [
+        "comment",
+        false
+       ]
+      ]
+     }
+    }
+   },
+   "評価員": {
+    "group": {
+     "help": {
+      "params": []
+     },
+     "期間変更": {
+      "params": [
+       [
+        "user",
+        true
+       ],
+       [
+        "additional_days",
+        true
+       ]
+      ]
+     },
+     "確認": {
+      "params": [
+       [
+        "user",
+        true
+       ]
+      ]
+     },
+     "開始": {
+      "params": [
+       [
+        "user",
+        true
+       ],
+       [
+        "duration_days",
+        false
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "cogs": {
+   "Evaluation": [
+    "on_guild_channel_delete:on_guild_channel_delete",
+    "on_member_update:on_member_update",
+    "on_message:on_message",
+    "on_message:watch_period_sheets"
+   ]
+  },
+  "persistent_views": [],
+  "prefix_commands": []
+ },
+ "cogs.gacha": {
+  "app_commands": {
+   "ガチャ": {
+    "params": []
+   },
+   "福引パネル設置": {
+    "params": []
+   }
+  },
+  "cogs": {
+   "GachaCog": []
+  },
+  "persistent_views": [
+   [
+    "GachaPanelView",
+    [
+     "persistent_gacha_btn"
+    ]
+   ]
+  ],
+  "prefix_commands": []
+ },
+ "cogs.gambling": {
+  "app_commands": {
+   "賭博従業員": {
+    "group": {
+     "設定": {
+      "params": []
+     }
+    }
+   }
+  },
+  "cogs": {
+   "Gambling": []
+  },
+  "persistent_views": [
+   [
+    "BlackjackView",
+    [
+     "persistent_blackjack_btn",
+     "persistent_blackjack_stats_btn"
+    ]
+   ],
+   [
+    "ChinchiroView",
+    [
+     "persistent_chinchiro_btn",
+     "persistent_chinchiro_stats_btn"
+    ]
+   ],
+   [
+    "CoinflipView",
+    [
+     "persistent_coinflip_btn",
+     "persistent_coinflip_stats_btn"
+    ]
+   ],
+   [
+    "HighLowView",
+    [
+     "persistent_highlow_btn",
+     "persistent_highlow_stats_btn"
+    ]
+   ],
+   [
+    "HorseRacingView",
+    [
+     "persistent_horse_racing_btn",
+     "persistent_horse_racing_stats_btn"
+    ]
+   ],
+   [
+    "RouletteView",
+    [
+     "persistent_roulette_btn",
+     "persistent_roulette_stats_btn"
+    ]
+   ],
+   [
+    "SlotView",
+    [
+     "persistent_slot_btn",
+     "persistent_slot_stats_btn"
+    ]
+   ]
+  ],
+  "prefix_commands": []
+ },
+ "cogs.interview": {
+  "app_commands": {
+   "面接官": {
+    "group": {
+     "help": {
+      "params": []
+     },
+     "チャット削除": {
+      "params": [
+       [
+        "count",
+        true
+       ]
+      ]
+     },
+     "入界パネル": {
+      "params": []
+     },
+     "入界許可実行": {
+      "params": []
+     },
+     "告知パネル": {
+      "params": []
+     }
+    }
+   }
+  },
+  "cogs": {
+   "Interview": []
+  },
+  "persistent_views": [
+   [
+    "InterviewPanelView",
+    [
+     "persistent_interview_btn"
+    ]
+   ]
+  ],
+  "prefix_commands": []
+ },
+ "cogs.interview_announce": {
+  "app_commands": {},
+  "cogs": {
+   "InterviewAnnounce": []
+  },
+  "persistent_views": [],
+  "prefix_commands": []
+ },
+ "cogs.invite_link": {
+  "app_commands": {
+   "invite_panel": {
+    "params": [
+     [
+      "channel",
+      false
+     ]
+    ]
+   }
+  },
+  "cogs": {
+   "InviteLinkCog": []
+  },
+  "persistent_views": [
+   [
+    "InviteLinkPanelView",
+    [
+     "persistent_invite_link_btn"
+    ]
+   ]
+  ],
+  "prefix_commands": []
+ },
+ "cogs.ipc": {
+  "app_commands": {},
+  "cogs": {
+   "IPC": []
+  },
+  "persistent_views": [],
+  "prefix_commands": []
+ },
+ "cogs.leveling": {
+  "app_commands": {},
+  "cogs": {
+   "Leveling": []
+  },
+  "persistent_views": [],
+  "prefix_commands": []
+ },
+ "cogs.logging_cog": {
+  "app_commands": {},
+  "cogs": {
+   "Logging": [
+    "on_guild_channel_delete:on_guild_channel_delete",
+    "on_guild_join:on_guild_join",
+    "on_invite_create:on_invite_create",
+    "on_invite_delete:on_invite_delete",
+    "on_member_ban:on_member_ban",
+    "on_member_join:on_member_join",
+    "on_member_remove:on_member_remove",
+    "on_member_unban:on_member_unban",
+    "on_member_update:on_member_update",
+    "on_message:on_message",
+    "on_message_delete:on_message_delete",
+    "on_message_edit:on_message_edit",
+    "on_ready:on_ready",
+    "on_voice_state_update:on_voice_state_update"
+   ]
+  },
+  "persistent_views": [],
+  "prefix_commands": []
+ },
+ "cogs.othello": {
+  "app_commands": {},
+  "cogs": {
+   "OthelloCog": []
+  },
+  "persistent_views": [
+   [
+    "OthelloPanelView",
+    [
+     "othello_panel_ai",
+     "othello_panel_pvp",
+     "othello_panel_stats"
+    ]
+   ]
+  ],
+  "prefix_commands": [
+   "othello_end"
+  ]
+ },
+ "cogs.points": {
+  "app_commands": {
+   "ポイント": {
+    "group": {
+     "付与": {
+      "params": [
+       [
+        "users",
+        true
+       ],
+       [
+        "amount",
+        true
+       ]
+      ]
+     },
+     "残高": {
+      "params": [
+       [
+        "user",
+        false
+       ]
+      ]
+     },
+     "没収": {
+      "params": [
+       [
+        "users",
+        true
+       ],
+       [
+        "amount",
+        true
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "cogs": {
+   "Points": []
+  },
+  "persistent_views": [],
+  "prefix_commands": []
+ },
+ "cogs.poker": {
+  "app_commands": {},
+  "cogs": {
+   "PokerCog": []
+  },
+  "persistent_views": [
+   [
+    "PokerPanelView",
+    [
+     "poker_panel_ai",
+     "poker_panel_pvp",
+     "poker_panel_stats"
+    ]
+   ]
+  ],
+  "prefix_commands": [
+   "poker_end"
+  ]
+ },
+ "cogs.ranking": {
+  "app_commands": {
+   "rank": {
+    "group": {
+     "info": {
+      "params": [
+       [
+        "user",
+        false
+       ]
+      ]
+     },
+     "top": {
+      "group": {
+       "tc": {
+        "params": []
+       },
+       "vc": {
+        "params": []
+       }
+      }
+     }
+    }
+   }
+  },
+  "cogs": {
+   "Ranking": [
+    "on_member_join:on_member_join",
+    "on_member_remove:on_member_remove",
+    "on_message:on_message",
+    "on_voice_state_update:on_voice_state_update"
+   ]
+  },
+  "persistent_views": [],
+  "prefix_commands": []
+ },
+ "cogs.reaction_roles": {
+  "app_commands": {},
+  "cogs": {
+   "ReactionRoles": [
+    "on_raw_reaction_add:on_raw_reaction_add",
+    "on_raw_reaction_remove:on_raw_reaction_remove"
+   ]
+  },
+  "persistent_views": [],
+  "prefix_commands": []
+ },
+ "cogs.role_history": {
+  "app_commands": {},
+  "cogs": {
+   "RoleHistory": [
+    "on_member_update:on_member_update"
+   ]
+  },
+  "persistent_views": [],
+  "prefix_commands": []
+ },
+ "cogs.rooms": {
+  "app_commands": {},
+  "cogs": {
+   "Rooms": [
+    "on_guild_channel_delete:on_guild_channel_delete",
+    "on_voice_state_update:on_voice_state_update"
+   ]
+  },
+  "persistent_views": [
+   [
+    "CustomRoomControlView",
+    [
+     "custom_delete_btn",
+     "custom_extend_btn",
+     "custom_limit_btn",
+     "custom_manage_btn",
+     "custom_rename_btn"
+    ]
+   ],
+   [
+    "CustomRoomView",
+    [
+     "persistent_custom_room_btn"
+    ]
+   ],
+   [
+    "GambleRoomPanelView",
+    [
+     "persistent_gamble_vc_btn"
+    ]
+   ],
+   [
+    "GameRoomPanelView",
+    [
+     "persistent_game_vc_btn"
+    ]
+   ],
+   [
+    "InnCombinedView",
+    [
+     "persistent_combined_inn_btn",
+     "persistent_combined_luxury_inn_btn"
+    ]
+   ],
+   [
+    "InnControlView",
+    [
+     "inn_delete_btn",
+     "inn_extend_btn",
+     "inn_rename_btn"
+    ]
+   ],
+   [
+    "LegacyStreamButtonsView",
+    [
+     "inn_stream_allow_btn",
+     "inn_stream_deny_btn",
+     "persistent_stream_allow_btn",
+     "persistent_stream_deny_btn"
+    ]
+   ],
+   [
+    "LuxuryInnPanelView",
+    [
+     "persistent_luxury_inn_panel_btn"
+    ]
+   ],
+   [
+    "LuxuryRoomView",
+    [
+     "persistent_luxury_inn_btn"
+    ]
+   ],
+   [
+    "MainInnPanelView",
+    [
+     "persistent_inn_main_btn"
+    ]
+   ],
+   [
+    "MainLuxuryInnPanelView",
+    [
+     "persistent_main_luxury_inn_btn"
+    ]
+   ],
+   [
+    "RoomControlView",
+    [
+     "persistent_delete_btn",
+     "persistent_extend_btn",
+     "persistent_limit_btn",
+     "persistent_manage_btn",
+     "persistent_rename_btn"
+    ]
+   ],
+   [
+    "RoomView",
+    [
+     "persistent_inn_btn"
+    ]
+   ],
+   [
+    "TempInnPanelView",
+    [
+     "persistent_inn_temp_btn"
+    ]
+   ],
+   [
+    "VCInvitePanelView",
+    [
+     "persistent_vc_invite_panel_btn"
+    ]
+   ],
+   [
+    "VCRenamePanelView",
+    [
+     "persistent_vc_limit_panel_btn",
+     "persistent_vc_rename_panel_btn"
+    ]
+   ]
+  ],
+  "prefix_commands": []
+ },
+ "cogs.self_intro_roles": {
+  "app_commands": {},
+  "cogs": {
+   "SelfIntroRoles": [
+    "on_member_join:on_member_join",
+    "on_message:on_message",
+    "on_message_edit:on_message_edit",
+    "on_ready:on_ready"
+   ]
+  },
+  "persistent_views": [],
+  "prefix_commands": []
+ },
+ "cogs.shop": {
+  "app_commands": {},
+  "cogs": {
+   "ShopCog": []
+  },
+  "persistent_views": [
+   [
+    "ShopPanelView",
+    [
+     "shop_panel_employee_btn",
+     "shop_panel_open_btn",
+     "shop_panel_ticket_btn"
+    ]
+   ]
+  ],
+  "prefix_commands": [
+   "shop_panel"
+  ]
+ },
+ "cogs.survey": {
+  "app_commands": {},
+  "cogs": {
+   "Survey": []
+  },
+  "persistent_views": [],
+  "prefix_commands": []
+ },
+ "cogs.tickets": {
+  "app_commands": {},
+  "cogs": {
+   "Tickets": []
+  },
+  "persistent_views": [],
+  "prefix_commands": []
+ },
+ "cogs.utility": {
+  "app_commands": {
+   "help": {
+    "params": []
+   },
+   "イベント": {
+    "group": {
+     "help": {
+      "params": []
+     },
+     "一覧": {
+      "params": []
+     },
+     "修正": {
+      "params": [
+       [
+        "event_id",
+        true
+       ],
+       [
+        "name",
+        false
+       ],
+       [
+        "start_date",
+        false
+       ],
+       [
+        "end_date",
+        false
+       ],
+       [
+        "detail",
+        false
+       ],
+       [
+        "proposal_url",
+        false
+       ]
+      ]
+     },
+     "削除": {
+      "params": [
+       [
+        "event_id",
+        true
+       ]
+      ]
+     },
+     "登録": {
+      "params": [
+       [
+        "name",
+        true
+       ],
+       [
+        "start_date",
+        true
+       ],
+       [
+        "end_date",
+        false
+       ],
+       [
+        "detail",
+        false
+       ],
+       [
+        "proposal_url",
+        false
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "cogs": {
+   "Utility": [
+    "on_guild_channel_delete:on_guild_channel_delete",
+    "on_message:on_message"
+   ]
+  },
+  "persistent_views": [
+   [
+    "AnonymousChatPanelView",
+    [
+     "persistent_anon_chat_btn"
+    ]
+   ],
+   [
+    "ConfessionRequestPanelView",
+    [
+     "persistent_confession_req_btn"
+    ]
+   ],
+   [
+    "CustomTicketPanelView",
+    [
+     "persistent_custom_ticket_panel_btn"
+    ]
+   ],
+   [
+    "EmblemRequestPanelView",
+    [
+     "persistent_emblem_req_btn"
+    ]
+   ],
+   [
+    "InquiryRequestPanelView",
+    [
+     "persistent_inquiry_req_btn"
+    ]
+   ],
+   [
+    "TicketControlView",
+    [
+     "persistent_add_ticket_member_btn",
+     "persistent_close_ticket_btn"
+    ]
+   ],
+   [
+    "TicketDeleteView",
+    [
+     "persistent_delete_ticket_btn"
+    ]
+   ]
+  ],
+  "prefix_commands": []
+ },
+ "cogs.vc_float": {
+  "app_commands": {},
+  "cogs": {
+   "VCFloat": [
+    "on_voice_state_update:on_voice_state_update"
+   ]
+  },
+  "persistent_views": [],
+  "prefix_commands": []
+ }
+}

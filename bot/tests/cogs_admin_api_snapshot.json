@@ -1,0 +1,67 @@
+{
+ "names": {
+  "Admin": {
+   "bases": "Cog",
+   "methods": {
+    "__init__": "__init__(self, bot)",
+    "cog_load": "cog_load(self)",
+    "cog_unload": "cog_unload(self)",
+    "on_ready": "on_ready(self)"
+   }
+  },
+  "AdminGroup": {
+   "bases": "Group",
+   "methods": {
+    "__init__": "__init__(self, bot)"
+   }
+  },
+  "BankerGroup": {
+   "bases": "Group",
+   "methods": {
+    "__init__": "__init__(self, bot)",
+    "_resolve_targets": "_resolve_targets(self, guild: discord.guild.Guild, users: str, role: discord.role.Role) -> dict"
+   }
+  },
+  "CustomRolePanelSetupModal": {
+   "bases": "Modal",
+   "methods": {
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "DowngradeGroup": {
+   "bases": "Group",
+   "methods": {
+    "__init__": "__init__(self, bot)"
+   }
+  },
+  "ReactionRoleAdminView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, target_message: discord.message.Message, guild_id: int = None)",
+    "select_role": "select_role(self, interaction: discord.interactions.Interaction, select: discord.ui.select.RoleSelect)"
+   }
+  },
+  "ServerBuildConfirmView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot, author_id: int, template: dict, apply_settings: bool, sync_permissions: bool = False)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "confirm": "confirm(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "interaction_check": "interaction_check(self, interaction: discord.interactions.Interaction) -> bool"
+   }
+  },
+  "StickyTemplateModal": {
+   "bases": "Modal",
+   "methods": {
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "_fmt_totals": "def(t: dict) -> str",
+  "build_db_compare_embed": "async def(guild_id: int) -> discord.embeds.Embed",
+  "build_db_diagnosis_embed": "async def(guild_id: int, refresh: bool = False) -> discord.embeds.Embed",
+  "build_db_merge_embed": "async def(guild_id: int, strategy: str, dry_run: bool) -> discord.embeds.Embed",
+  "setup": "async def(bot)",
+  "trigger_evaluation_failure": "async def(guild, target, reason, executor, bot)"
+ },
+ "persistent_views": {}
+}

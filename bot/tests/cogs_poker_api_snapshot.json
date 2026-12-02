@@ -1,0 +1,145 @@
+{
+ "names": {
+  "AI_BET_MIN_LEVEL": "value",
+  "AI_MAX_LEVEL": "value",
+  "AI_THINK_SEC": "value",
+  "AI_UID": "value",
+  "BetModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, level: int, max_bet: int)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "COLOR": "value",
+  "ConfirmView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, game: cogs.poker.PokerGame, uid: int)",
+    "no": "no(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "yes": "yes(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "DifficultyView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, user_id: int)",
+    "_make": "_make(self, level)"
+   }
+  },
+  "InviteSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, lb: cogs.poker.Lobby)",
+    "pick": "pick(self, interaction: discord.interactions.Interaction, select: discord.ui.select.UserSelect)"
+   }
+  },
+  "LEVEL_NAMES": "value",
+  "LOBBY_LIMIT_SEC": "value",
+  "Lobby": {
+   "bases": "object",
+   "methods": {
+    "__init__": "__init__(self, guild_id, channel, host_id, buyin, cfg)",
+    "key": "key(self)"
+   }
+  },
+  "LobbyBuyinModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, max_buyin: int)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "LobbyView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, lb: cogs.poker.Lobby)",
+    "_update": "_update(self, interaction: discord.interactions.Interaction)",
+    "call_vc": "call_vc(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "disband": "disband(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "invite": "invite(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "join": "join(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "leave": "leave(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "start": "start(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "NEXT_HAND_DELAY": "value",
+  "PREFIX": "value",
+  "PokerCog": {
+   "bases": "Cog",
+   "methods": {
+    "__init__": "__init__(self, bot)",
+    "before_watch": "before_watch(self)",
+    "cog_load": "cog_load(self)",
+    "cog_unload": "cog_unload(self)"
+   }
+  },
+  "PokerGame": {
+   "bases": "object",
+   "methods": {
+    "__init__": "__init__(self, mode, guild_id, channel, players, cfg, buyin=0, host_id=None, ai_level=0)",
+    "human": "human(self)",
+    "key": "key(self)",
+    "player": "player(self, uid)"
+   }
+  },
+  "PokerPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, show_stats: bool = True)",
+    "ai": "ai(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "pvp": "pvp(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "stats": "stats(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "RaiseModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, game: cogs.poker.PokerGame, o: dict)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "TableView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, game: cogs.poker.PokerGame)",
+    "_act": "_act(self, action, amount=0)",
+    "_btn": "_btn(self, label, style, row, cb)",
+    "end_after_hand": "end_after_hand(self, interaction: discord.interactions.Interaction)",
+    "leave": "leave(self, interaction: discord.interactions.Interaction)",
+    "raise_custom": "raise_custom(self, interaction: discord.interactions.Interaction)",
+    "show_hand": "show_hand(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "_bot": "value",
+  "_currency": "def(guild_id)",
+  "_int_setting": "def(guild_id, key, default, lo, hi)",
+  "_name": "def(game, p)",
+  "_next_hand_later": "async def(game: cogs.poker.PokerGame)",
+  "_pick_channel": "def(interaction: discord.interactions.Interaction)",
+  "_player_line": "def(game: cogs.poker.PokerGame, idx: int, p: poker_engine.Player) -> str",
+  "_record": "async def(game: cogs.poker.PokerGame, uid, chips: int, payout: int)",
+  "_reply": "async def(interaction: discord.interactions.Interaction, msg: str, **kw)",
+  "_truthy": "def(v) -> bool",
+  "after_action": "async def(game: cogs.poker.PokerGame)",
+  "ai_turn": "async def(game: cogs.poker.PokerGame)",
+  "cash_out": "async def(game: cogs.poker.PokerGame, p: poker_engine.Player, note: str = '')",
+  "do_action": "async def(interaction: discord.interactions.Interaction, game: cogs.poker.PokerGame, action: str, amount: int = 0)",
+  "finish_game": "async def(game: cogs.poker.PokerGame, resigned: bool = False)",
+  "games": "value",
+  "hand_finished": "async def(game: cogs.poker.PokerGame)",
+  "interaction_host_can_end": "def(game: cogs.poker.PokerGame) -> bool",
+  "lobbies": "value",
+  "lobby_embed": "def(lb: cogs.poker.Lobby) -> discord.embeds.Embed",
+  "open_lobby": "async def(interaction: discord.interactions.Interaction, buyin: int)",
+  "panel_embed": "def() -> discord.embeds.Embed",
+  "refresh": "async def(game: cogs.poker.PokerGame)",
+  "result_embed": "def(game: cogs.poker.PokerGame) -> discord.embeds.Embed",
+  "setup": "async def(bot)",
+  "start_ai_game": "async def(interaction: discord.interactions.Interaction, level: int, bet: int)",
+  "start_pvp_game": "async def(lb: cogs.poker.Lobby)",
+  "table_config": "def(guild_id) -> dict",
+  "table_embed": "def(game: cogs.poker.PokerGame) -> discord.embeds.Embed"
+ },
+ "persistent_views": {}
+}
