@@ -138,6 +138,8 @@ mkdir -p ~/bedrock-server/config/default
 cp ~/manybot/minecraft-addon/bds-config/*.json ~/bedrock-server/config/default/
 ```
 
+> **APIキーはリポジトリの `bds-config/secrets.json` には書かないでください。** コピーした先（`~/bedrock-server/config/default/secrets.json`）だけを書き換えます。リポジトリ側はひな形のままにしておかないと、`git commit` でキーが GitHub に上がってしまいます。
+
 | ファイル | 内容 |
 |---|---|
 | `permissions.json` | `@minecraft/server-net`・`@minecraft/server-admin` などの利用を許可（そのままでOK） |
