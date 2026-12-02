@@ -27,6 +27,7 @@ PERSISTENT_VIEWS = {
     "server_template": [],
     "cogs.logging_cog": [],
     "cogs.evaluation": [],
+    "cogs.interview": ["InterviewPanelView"],
     "cogs.shop": [],  # ShopPanelView は bot を受け取るので、ボタン ID は extensions_snapshot.json で確認している
 }
 
