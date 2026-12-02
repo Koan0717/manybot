@@ -12,7 +12,6 @@ import json
 from dotenv import load_dotenv
 
 
-
 load_dotenv()
 
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -20,11 +19,9 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 JST = datetime.timezone(datetime.timedelta(hours=9))
 
 
-
 def get_now_naive() -> datetime.datetime:
 
     return datetime.datetime.now(JST).replace(tzinfo=None)
-
 
 
 # 謗･邯壹・繝ｼ繝ｫ繧剁E晁E縺吶E螟画焁E
@@ -45,7 +42,6 @@ master_pool = None
 import inspect
 
 
-
 class GuildDatabaseUnavailable(Exception):
     """専用DBが設定されているのに接続できない場合に送出する。
 
@@ -61,14 +57,12 @@ class GuildDatabaseUnavailable(Exception):
         )
 
 
-
 def invalidate_guild_db_cache(guild_id: int = None):
     """接続先のキャッシュを破棄する。guild_id 未指定で全件破棄。"""
     if guild_id is None:
         guild_to_db.clear()
     else:
         guild_to_db.pop(guild_id, None)
-
 
 
 async def get_master_pool():
@@ -80,7 +74,6 @@ async def get_master_pool():
         master_pool = await asyncpg.create_pool(DATABASE_URL, statement_cache_size=0, min_size=1, max_size=10)
 
     return master_pool
-
 
 
 async def get_all_configured_pools():
@@ -122,7 +115,6 @@ async def get_all_configured_pools():
         return [p]
 
 
-
 def _normalize_db_url(val):
     """空文字や空白だけのURLは「専用DB未設定」として扱う。
 
@@ -132,7 +124,6 @@ def _normalize_db_url(val):
         return None
     val = str(val).strip()
     return val or None
-
 
 
 async def get_guild_db_url(guild_id: int):
@@ -164,7 +155,6 @@ async def get_guild_db_url(guild_id: int):
         return None
 
 
-
 async def set_guild_db_url(guild_id: int, url: str):
 
     p = await get_master_pool()
@@ -190,7 +180,6 @@ async def set_guild_db_url(guild_id: int, url: str):
         await p.execute("DELETE FROM guild_databases WHERE guild_id = $1", guild_id)
 
         guild_to_db[guild_id] = (None, datetime.datetime.now())
-
 
 
 async def get_pool(guild_id: int = None):
@@ -266,7 +255,6 @@ async def get_pool(guild_id: int = None):
             pass
 
 
-
     if guild_id:
 
         url = await get_guild_db_url(guild_id)
@@ -291,7 +279,6 @@ async def get_pool(guild_id: int = None):
                 raise GuildDatabaseUnavailable(guild_id, e) from e
 
     return await get_master_pool()
-
 
 
 class _ResilientConn:
@@ -554,7 +541,6 @@ async def setup_db_schema(p):
             print(f"[Migration] inquiry_panels migration warning: {e}")
 
 
-
         try:
 
             await conn.execute('ALTER TABLE anonymous_chats ADD COLUMN IF NOT EXISTS panel_channel_id BIGINT')
@@ -573,7 +559,6 @@ async def setup_db_schema(p):
             print(f"[Migration] anonymous_chats migration warning: {e}")
 
 
-
         try:
 
             await conn.execute('ALTER TABLE rooms ADD COLUMN IF NOT EXISTS trigger_channel_id BIGINT')
@@ -581,7 +566,6 @@ async def setup_db_schema(p):
         except Exception as e:
 
             print(f"[Migration] rooms migration warning: {e}")
-
 
 
         try:
@@ -623,7 +607,6 @@ async def setup_db_schema(p):
             print(f"[Migration] deleted_user_data migration warning: {e}")
 
 
-
         try:
 
             # 複数ギルドが同一DBを共有する構成では guild_id が無いと
@@ -637,7 +620,6 @@ async def setup_db_schema(p):
             print(f"[Migration] rooms guild_id migration warning: {e}")
 
 
-
         try:
 
             await conn.execute('ALTER TABLE auto_vc_config ADD COLUMN IF NOT EXISTS show_panel BOOLEAN DEFAULT TRUE')
@@ -645,7 +627,6 @@ async def setup_db_schema(p):
         except Exception as e:
 
             print(f"[Migration] auto_vc_config migration warning: {e}")
-
 
 
         try:
@@ -728,11 +709,6 @@ async def setup_db_schema(p):
             print(f"[Migration] level_coin_rewards condition_role_id migration warning: {e}")
 
 
-
-
-
-
-
         await conn.execute('''
             CREATE TABLE IF NOT EXISTS call_board_settings (
                 guild_id BIGINT PRIMARY KEY,
@@ -813,7 +789,6 @@ async def setup_db_schema(p):
         ''')
 
 
-
         await conn.execute('''
 
             CREATE TABLE IF NOT EXISTS room_prices (
@@ -851,7 +826,6 @@ async def setup_db_schema(p):
         ''')
 
 
-
         await conn.execute('''
 
             INSERT INTO room_prices (room_type, duration, price) VALUES
@@ -885,7 +859,6 @@ async def setup_db_schema(p):
         )
 
 
-
         await conn.execute('''
 
             CREATE TABLE IF NOT EXISTS role_room_prices (
@@ -905,7 +878,6 @@ async def setup_db_schema(p):
         ''')
 
 
-
         await conn.execute('''
 
             CREATE TABLE IF NOT EXISTS anonymous_chats (
@@ -917,7 +889,6 @@ async def setup_db_schema(p):
             )
 
         ''')
-
 
 
         await conn.execute('''
@@ -963,7 +934,6 @@ async def setup_db_schema(p):
             print(f"[Migration] custom_ticket_panels migration warning: {e}")
 
 
-
         await conn.execute('''
 
             CREATE TABLE IF NOT EXISTS panel_requests (
@@ -981,7 +951,6 @@ async def setup_db_schema(p):
             )
 
         ''')
-
 
 
         await conn.execute('''
@@ -1143,7 +1112,6 @@ async def setup_db_schema(p):
             print(f"[Migration] rank_settings migration warning: {e}")
 
 
-
         await conn.execute('''
 
             CREATE TABLE IF NOT EXISTS vc_coins_settings (
@@ -1211,7 +1179,6 @@ async def setup_db_schema(p):
         ''')
 
 
-
         try:
 
             await conn.execute('ALTER TABLE users ADD COLUMN IF NOT EXISTS initial_issued BOOLEAN DEFAULT FALSE')
@@ -1221,7 +1188,6 @@ async def setup_db_schema(p):
             print(f"[Migration] users initial_issued migration warning: {e}")
 
 
-
         try:
 
             await conn.execute('ALTER TABLE users ADD COLUMN IF NOT EXISTS evaluation_vc_time INTEGER DEFAULT 0')
@@ -1229,7 +1195,6 @@ async def setup_db_schema(p):
         except Exception as e:
 
             print(f"[Migration] users evaluation_vc_time migration warning: {e}")
-
 
 
         await conn.execute('''
@@ -1251,7 +1216,6 @@ async def setup_db_schema(p):
         ''')
 
 
-
         await conn.execute('''
 
             CREATE TABLE IF NOT EXISTS interviewer_stats (
@@ -1267,7 +1231,6 @@ async def setup_db_schema(p):
             )
 
         ''')
-
 
 
         await conn.execute('''
@@ -1307,7 +1270,6 @@ async def setup_db_schema(p):
         ''')
 
 
-
         await conn.execute('''
 
             CREATE TABLE IF NOT EXISTS user_vc_durations (
@@ -1325,7 +1287,6 @@ async def setup_db_schema(p):
             )
 
         ''')
-
 
 
         await conn.execute('''
@@ -1374,9 +1335,6 @@ async def setup_db_schema(p):
             print(f"[Migration] sticky_templates channel_ids migration warning: {e}")
 
 
-
-
-
         await conn.execute('''
 
             CREATE TABLE IF NOT EXISTS shop_settings (
@@ -1394,7 +1352,6 @@ async def setup_db_schema(p):
             )
 
         ''')
-
 
 
         await conn.execute('''
@@ -1420,7 +1377,6 @@ async def setup_db_schema(p):
         ''')
 
         
-
         try:
 
             await conn.execute('ALTER TABLE shop_items ADD COLUMN IF NOT EXISTS target_role_id BIGINT')
@@ -1442,7 +1398,6 @@ async def setup_db_schema(p):
             print(f"[Migration] shop_items migration warning: {e}")
 
 
-
         try:
 
             await conn.execute('ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS inquiry_mention_role_id BIGINT')
@@ -1454,7 +1409,6 @@ async def setup_db_schema(p):
         except Exception as e:
 
             print(f"[Migration] shop_settings inquiry_mention_role_ids migration warning: {e}")
-
 
 
         await conn.execute('''
@@ -1482,7 +1436,6 @@ async def setup_db_schema(p):
         await conn.execute('ALTER TABLE user_items ADD COLUMN IF NOT EXISTS role_removed BOOLEAN DEFAULT FALSE')
 
 
-
         await conn.execute('''
 
             CREATE TABLE IF NOT EXISTS level_coin_rewards (
@@ -1504,7 +1457,6 @@ async def setup_db_schema(p):
         ''')
 
 
-
         try:
 
             await conn.execute('ALTER TABLE users ADD COLUMN IF NOT EXISTS event_points INTEGER DEFAULT 0')
@@ -1512,7 +1464,6 @@ async def setup_db_schema(p):
         except Exception as e:
 
             print(f"[Migration] users event_points migration warning: {e}")
-
 
 
         await conn.execute('''
@@ -1530,7 +1481,6 @@ async def setup_db_schema(p):
         ''')
 
 
-
         await conn.execute('''
 
             CREATE TABLE IF NOT EXISTS command_settings (
@@ -1546,7 +1496,6 @@ async def setup_db_schema(p):
             )
 
         ''')
-
 
 
         await conn.execute('''
@@ -1578,7 +1527,6 @@ async def setup_db_schema(p):
         await conn.execute("ALTER TABLE self_intro_role_settings ADD COLUMN IF NOT EXISTS channel_roles_enabled BOOLEAN DEFAULT FALSE")
 
         await conn.execute("ALTER TABLE self_intro_role_settings ADD COLUMN IF NOT EXISTS channel_roles JSONB DEFAULT '[]'::jsonb")
-
 
 
         await conn.execute('''
@@ -1662,8 +1610,6 @@ async def setup_db_schema(p):
             await conn.execute('ALTER TABLE gacha_settings ADD COLUMN IF NOT EXISTS panel_channel_id BIGINT DEFAULT NULL')
         except Exception as e:
             print(f"[Migration] gacha_settings panel_channel_id warning: {e}")
-
-
 
 
 def mask_db_url(url: str) -> str:
@@ -2032,7 +1978,6 @@ async def setup_db():
         await setup_db_schema(p)
 
 
-
 async def get_user(guild_id: int, user_id: int):
 
     p = await get_pool(guild_id)
@@ -2095,13 +2040,11 @@ async def get_user(guild_id: int, user_id: int):
             return {"balance": 0, "chinchiro_count": 0, "chinchiro_last_date": None, "tc_xp": 0, "tc_level": 1, "vc_xp": 0, "vc_level": 1, "evaluation_vc_time": 0, "initial_issued": False, "chinchiro_daily_bet": 0, "event_points": 0}
 
 
-
 async def get_balance(guild_id: int, user_id: int) -> int:
 
     user = await get_user(guild_id, user_id)
 
     return user["balance"]
-
 
 
 async def add_balance(guild_id: int, user_id: int, amount: int):
@@ -2117,7 +2060,6 @@ async def add_balance(guild_id: int, user_id: int, amount: int):
         return new_balance
 
 
-
 async def remove_balance(guild_id: int, user_id: int, amount: int, force: bool = False) -> bool:
 
     if amount < 0:
@@ -2125,7 +2067,6 @@ async def remove_balance(guild_id: int, user_id: int, amount: int, force: bool =
         return False
 
         
-
     p = await get_pool(guild_id)
 
     async with p.acquire() as conn:
@@ -2143,7 +2084,6 @@ async def remove_balance(guild_id: int, user_id: int, amount: int, force: bool =
             return status == "UPDATE 1"
 
 
-
 async def add_role_history(guild_id: int, user_id: int, role_id: int, role_name: str, action: str):
 
     p = await get_pool(guild_id)
@@ -2159,9 +2099,6 @@ async def add_role_history(guild_id: int, user_id: int, role_id: int, role_name:
         )
 
 
-
-
-
 async def transfer_balance(guild_id: int, sender_id: int, receiver_id: int, amount: int, source: str = 'pay') -> bool:
 
     if amount <= 0:
@@ -2173,13 +2110,11 @@ async def transfer_balance(guild_id: int, sender_id: int, receiver_id: int, amou
         return False
 
         
-
     await get_user(guild_id, receiver_id)
 
     await get_user(guild_id, sender_id)
 
     
-
     p = await get_pool(guild_id)
 
     async with p.acquire() as conn:
@@ -2209,7 +2144,6 @@ async def transfer_balance(guild_id: int, sender_id: int, receiver_id: int, amou
             return True
 
 
-
 async def log_transfer(guild_id: int, sender_id: int, receiver_id: int, amount: int, source: str) -> None:
     """残高の移動は済んでいて、送金履歴だけ残したいとき用（対局の賭けで負けた人→勝った人など）。失敗しても例外は出さない"""
     if not guild_id or not sender_id or not receiver_id or amount <= 0 or sender_id == receiver_id:
@@ -2230,7 +2164,6 @@ async def get_event_points(guild_id: int, user_id: int) -> int:
     return user.get("event_points", 0)
 
 
-
 async def add_event_points(guild_id: int, user_id: int, amount: int) -> int:
 
     await get_user(guild_id, user_id)
@@ -2242,7 +2175,6 @@ async def add_event_points(guild_id: int, user_id: int, amount: int) -> int:
         new_points = await conn.fetchval('UPDATE users SET event_points = event_points + $1 WHERE guild_id = $2 AND user_id = $3 RETURNING event_points', amount, guild_id, user_id)
 
         return new_points
-
 
 
 async def remove_event_points(guild_id: int, user_id: int, amount: int) -> int:
@@ -2258,9 +2190,6 @@ async def remove_event_points(guild_id: int, user_id: int, amount: int) -> int:
         return new_points
 
 
-
-
-
 async def reset_gambling_count(guild_id: int, user_id: int, date_str: str):
 
     p = await get_pool(guild_id)
@@ -2270,7 +2199,6 @@ async def reset_gambling_count(guild_id: int, user_id: int, date_str: str):
         await conn.execute('UPDATE users SET chinchiro_count = 0, chinchiro_daily_bet = 0, chinchiro_last_date = $1 WHERE guild_id = $2 AND user_id = $3', date_str, guild_id, user_id)
 
 
-
 async def increment_gambling_count(guild_id: int, user_id: int, amount: int = 0):
 
     p = await get_pool(guild_id)
@@ -2278,7 +2206,6 @@ async def increment_gambling_count(guild_id: int, user_id: int, amount: int = 0)
     async with p.acquire() as conn:
 
         await conn.execute('UPDATE users SET chinchiro_count = chinchiro_count + 1, chinchiro_daily_bet = chinchiro_daily_bet + $1 WHERE guild_id = $2 AND user_id = $3', amount, guild_id, user_id)
-
 
 
 async def record_game_result(
@@ -2407,11 +2334,9 @@ async def get_all_user_game_stats(guild_id: int, user_id: int):
     return await get_user_game_stats(guild_id, user_id, game_type=None)
 
 
-
 def get_next_level_xp(level: int) -> int:
 
     return int(100 * (level ** 1.2) + 100)
-
 
 
 async def add_xp(guild_id: int, user_id: int, amount: int, mode: str):
@@ -2423,7 +2348,6 @@ async def add_xp(guild_id: int, user_id: int, amount: int, mode: str):
     field_lv = "tc_level" if mode == "tc" else "vc_level"
 
     
-
     p = await get_pool(guild_id)
 
     async with p.acquire() as conn:
@@ -2459,7 +2383,6 @@ async def add_xp(guild_id: int, user_id: int, amount: int, mode: str):
         return new_lv if leveled_up else None
 
 
-
 async def add_room(channel_id: int, owner_id: int, room_type: str, expire_at: datetime.datetime, trigger_channel_id: int = None, guild_id: int = None):
 
     p = await get_pool(guild_id)
@@ -2475,7 +2398,6 @@ async def add_room(channel_id: int, owner_id: int, room_type: str, expire_at: da
 
             await conn.execute('INSERT INTO rooms (channel_id, owner_id, room_type, expire_at, trigger_channel_id) VALUES ($1, $2, $3, $4, $5)',
                              channel_id, owner_id, room_type, expire_at, trigger_channel_id)
-
 
 
 async def get_room(channel_id: int, guild_id: int = None):
@@ -2497,7 +2419,6 @@ async def get_room(channel_id: int, guild_id: int = None):
                 return {"owner_id": row['owner_id'], "room_type": row['room_type'], "expire_at": row['expire_at'], "trigger_channel_id": row['trigger_channel_id']}
 
     return None
-
 
 
 async def has_room_type(owner_id: int, room_types: list[str], guild_id: int = None) -> bool:
@@ -2526,7 +2447,6 @@ async def has_room_type(owner_id: int, room_types: list[str], guild_id: int = No
                 row = await conn.fetchrow('SELECT 1 FROM rooms WHERE owner_id = $1 AND room_type = ANY($2) LIMIT 1', owner_id, room_types)
 
         return row is not None
-
 
 
 async def get_owned_rooms(owner_id: int, room_types: list[str], guild_id: int = None) -> list[dict]:
@@ -2576,7 +2496,6 @@ async def get_owned_rooms(owner_id: int, room_types: list[str], guild_id: int = 
         return result
 
 
-
 async def set_room_guild(channel_id: int, guild_id: int):
     """guild_id が未設定の古いレコードに、実チャンネルから判明したギルドIDを補完する。"""
 
@@ -2593,13 +2512,11 @@ async def set_room_guild(channel_id: int, guild_id: int):
             pass
 
 
-
 async def remove_room(channel_id: int):
 
     for p in await get_all_configured_pools():
 
         await p.execute("DELETE FROM rooms WHERE channel_id = $1", channel_id)
-
 
 
 async def extend_room(channel_id: int, new_expire_at: datetime.datetime):
@@ -2626,8 +2543,6 @@ async def get_all_rooms_for_guild(guild_id: int):
         return [{"channel_id": r['channel_id'], "owner_id": r['owner_id'], "room_type": r['room_type'], "expire_at": r['expire_at']} for r in rows]
 
 
-
-
 async def get_expired_rooms():
 
     all_expired = []
@@ -2645,7 +2560,6 @@ async def get_expired_rooms():
             pass
 
     return all_expired
-
 
 
 async def save_room_panel(guild_id: int, channel_id: int, message_id: int, panel_type: str = 'inn'):
@@ -2667,7 +2581,6 @@ async def save_room_panel(guild_id: int, channel_id: int, message_id: int, panel
         ''', guild_id, channel_id, message_id, panel_type)
 
 
-
 async def get_room_panels(guild_id: int):
 
     p = await get_pool(guild_id)
@@ -2677,7 +2590,6 @@ async def get_room_panels(guild_id: int):
         rows = await conn.fetch('SELECT channel_id, message_id, panel_type, created_at FROM room_panels WHERE guild_id = $1', guild_id)
 
         return [dict(r) for r in rows]
-
 
 
 async def has_panel_type(guild_id: int, panel_type: str) -> bool:
@@ -2697,7 +2609,6 @@ async def has_panel_type(guild_id: int, panel_type: str) -> bool:
         return False
 
 
-
 async def delete_room_panel(guild_id: int, panel_type: str):
 
     p = await get_pool(guild_id)
@@ -2705,7 +2616,6 @@ async def delete_room_panel(guild_id: int, panel_type: str):
     async with p.acquire() as conn:
 
         await conn.execute('DELETE FROM room_panels WHERE guild_id = $1 AND panel_type = $2', guild_id, panel_type)
-
 
 
 async def reset_user_rank(guild_id: int, user_id: int):
@@ -2725,7 +2635,6 @@ async def reset_user_rank(guild_id: int, user_id: int):
         ''', guild_id, user_id)
 
 
-
 async def reset_user_balance(guild_id: int, user_id: int):
 
     p = await get_pool(guild_id)
@@ -2734,23 +2643,6 @@ async def reset_user_balance(guild_id: int, user_id: int):
 
         await conn.execute('UPDATE users SET balance = 0 WHERE guild_id = $1 AND user_id = $2', guild_id, user_id)
 
-
-
-# --- 隧穂ｾE譛滁E邂｡送EE畑髢E謨E ---
-
-async def add_evaluation_period(guild_id: int, user_id: int, start_time: datetime.datetime, end_time: datetime.datetime):
-
-    if start_time.tzinfo:
-
-        start_time = start_time.replace(tzinfo=None)
-
-    if end_time.tzinfo:
-
-        end_time = end_time.replace(tzinfo=None)
-
-        
-
-    p = await get_pool(guild_id)
 
 async def ensure_evaluation_periods_schema(conn):
     try:
@@ -2879,7 +2771,6 @@ async def update_evaluation_period_end(guild_id: int, user_id: int, new_end_time
                 raise e
 
 
-
 # --- VC菴懈E繝医Μ繧E繝ｼ邂｡送EE畑髢E謨E ---
 
 async def add_auto_vc_trigger(channel_id: int):
@@ -2891,7 +2782,6 @@ async def add_auto_vc_trigger(channel_id: int):
         await conn.execute('INSERT INTO auto_vc_triggers (channel_id) VALUES ($1) ON CONFLICT (channel_id) DO NOTHING', channel_id)
 
 
-
 async def remove_auto_vc_trigger(channel_id: int):
 
     p = await get_pool()
@@ -2899,7 +2789,6 @@ async def remove_auto_vc_trigger(channel_id: int):
     async with p.acquire() as conn:
 
         await conn.execute('DELETE FROM auto_vc_triggers WHERE channel_id = $1', channel_id)
-
 
 
 async def get_auto_vc_triggers() -> list[int]:
@@ -2923,7 +2812,6 @@ async def get_auto_vc_triggers() -> list[int]:
             print(f'[DB Error] Failed to fetch auto_vc_triggers: {e}')
 
     return all_triggers
-
 
 
 # --- VC菴懈E繝医Μ繧E繝ｼ險E螳夂ｮE送EE畑髢E謨E ---
@@ -2950,7 +2838,6 @@ async def save_auto_vc_config(channel_id: int, base_name: str, allow_rename: boo
                 base_name = $2, allow_rename = $3, include_owner_name = $4, use_numbering = $5, allow_limit_change = $6, show_panel = $7, is_invite_only = $8, invite_visible_role_ids = $9, allowed_role_ids = $10
 
         ''', channel_id, base_name, allow_rename, include_owner_name, use_numbering, allow_limit_change, show_panel, is_invite_only, invite_visible_role_ids, allowed_role_ids)
-
 
 
 async def get_auto_vc_config(channel_id: int) -> dict | None:
@@ -2990,7 +2877,6 @@ async def get_auto_vc_config(channel_id: int) -> dict | None:
         return None
 
 
-
 async def remove_auto_vc_config(channel_id: int):
 
     p = await get_pool()
@@ -2998,7 +2884,6 @@ async def remove_auto_vc_config(channel_id: int):
     async with p.acquire() as conn:
 
         await conn.execute('DELETE FROM auto_vc_config WHERE channel_id = $1', channel_id)
-
 
 
 async def get_all_auto_vc_configs() -> list[dict]:
@@ -3048,7 +2933,6 @@ async def get_all_auto_vc_configs() -> list[dict]:
     return all_configs
 
 
-
 # --- 縺雁撫縺・粋繧上○繝代ロ繝ｫ邂｡送EE畑髢E謨E ---
 
 async def add_inquiry_panel(channel_id: int, mention_role_ids: list[int]):
@@ -3068,7 +2952,6 @@ async def add_inquiry_panel(channel_id: int, mention_role_ids: list[int]):
             DO UPDATE SET mention_role_ids = $2
 
         ''', channel_id, mention_role_ids)
-
 
 
 async def get_inquiry_panel_roles(channel_id: int) -> list[int]:
@@ -3092,7 +2975,6 @@ async def get_inquiry_panel_roles(channel_id: int) -> list[int]:
         return []
 
 
-
 async def remove_inquiry_panel(channel_id: int):
 
     p = await get_pool()
@@ -3100,7 +2982,6 @@ async def remove_inquiry_panel(channel_id: int):
     async with p.acquire() as conn:
 
         await conn.execute('DELETE FROM inquiry_panels WHERE channel_id = $1', channel_id)
-
 
 
 # --- Bot險E螳壼€E邂｡送EE畑髢E謨E ---
@@ -3124,7 +3005,6 @@ async def save_setting(guild_id: int, key: str, value):
             DO UPDATE SET setting_value = $3
 
         ''', guild_id, key, val_json)
-
 
 
 async def get_setting_value(guild_id: int, key: str):
@@ -3184,7 +3064,6 @@ async def load_settings() -> dict:
     return settings
 
 
-
 async def add_level_role_reward(guild_id: int, level_type: str, level: int, role_id: int, condition_role_id: int = None):
 
     p = await get_pool(guild_id)
@@ -3200,7 +3079,6 @@ async def add_level_role_reward(guild_id: int, level_type: str, level: int, role
             ON CONFLICT (guild_id, level_type, level, role_id, condition_role_id) DO NOTHING
 
         ''', guild_id, level_type, level, role_id, condition_role_id)
-
 
 
 async def get_level_role_rewards(guild_id: int, level_type: str = None) -> list[dict]:
@@ -3240,7 +3118,6 @@ async def get_level_role_rewards(guild_id: int, level_type: str = None) -> list[
         return [{"level_type": r["level_type"], "level": r["level"], "role_id": r["role_id"], "condition_role_id": r["condition_role_id"]} for r in rows]
 
 
-
 async def remove_level_role_reward(guild_id: int, level_type: str, level: int, role_id: int, condition_role_id: int = None):
 
     p = await get_pool(guild_id)
@@ -3256,7 +3133,6 @@ async def remove_level_role_reward(guild_id: int, level_type: str, level: int, r
         ''', guild_id, level_type, level, role_id, condition_role_id)
 
 
-
 # --- 驛ｨ螻倶EE譬E邂｡送EE畑髢E謨E ---
 
 async def get_all_room_prices() -> list[dict]:
@@ -3268,7 +3144,6 @@ async def get_all_room_prices() -> list[dict]:
         rows = await conn.fetch('SELECT room_type, duration, price FROM room_prices ORDER BY room_type ASC, duration ASC')
 
         return [{"room_type": r["room_type"], "duration": r["duration"], "price": r["price"]} for r in rows]
-
 
 
 async def update_room_price(room_type: str, duration: int, price: int):
@@ -3290,7 +3165,6 @@ async def update_room_price(room_type: str, duration: int, price: int):
         ''', room_type, duration, price)
 
 
-
 async def get_all_role_room_prices() -> dict:
 
     results = {}
@@ -3298,7 +3172,6 @@ async def get_all_role_room_prices() -> dict:
     master = await get_master_pool()
 
     
-
     guild_urls = {}
 
     try:
@@ -3314,7 +3187,6 @@ async def get_all_role_room_prices() -> dict:
         pass
 
         
-
     for g_id, url in guild_urls.items():
 
         if url not in pools:
@@ -3336,7 +3208,6 @@ async def get_all_role_room_prices() -> dict:
             pass
 
             
-
     try:
 
         async with master.acquire() as conn:
@@ -3350,9 +3221,7 @@ async def get_all_role_room_prices() -> dict:
         pass
 
         
-
     return results
-
 
 
 async def save_role_room_price(role_key: str, room_type: str, duration: int, price: int):
@@ -3374,7 +3243,6 @@ async def save_role_room_price(role_key: str, room_type: str, duration: int, pri
         ''', role_key, room_type, duration, price)
 
 
-
 async def delete_role_room_price(role_key: str, room_type: str, duration: int):
 
     p = await get_pool()
@@ -3388,7 +3256,6 @@ async def delete_role_room_price(role_key: str, room_type: str, duration: int):
             WHERE role_key = $1 AND room_type = $2 AND duration = $3
 
         ''', role_key, room_type, duration)
-
 
 
 # --- 蛹E蜷阪メ繝｣繝Eヨ邂｡送EE畑髢E謨E ---
@@ -3412,7 +3279,6 @@ async def add_anonymous_chat(panel_channel_id: int, dest_channel_id: int):
         ''', panel_channel_id, dest_channel_id)
 
 
-
 async def get_anonymous_chat(panel_channel_id: int) -> int:
 
     p = await get_pool()
@@ -3424,7 +3290,6 @@ async def get_anonymous_chat(panel_channel_id: int) -> int:
         return row['dest_channel_id'] if row else None
 
 
-
 async def remove_anonymous_chat(channel_id: int):
 
     p = await get_pool()
@@ -3432,7 +3297,6 @@ async def remove_anonymous_chat(channel_id: int):
     async with p.acquire() as conn:
 
         await conn.execute('DELETE FROM anonymous_chats WHERE panel_channel_id = $1 OR dest_channel_id = $1', channel_id)
-
 
 
 async def get_panel_channel_by_dest(dest_channel_id: int) -> list[int]:
@@ -3444,7 +3308,6 @@ async def get_panel_channel_by_dest(dest_channel_id: int) -> list[int]:
         rows = await conn.fetch('SELECT panel_channel_id FROM anonymous_chats WHERE dest_channel_id = $1', dest_channel_id)
 
         return [r['panel_channel_id'] for r in rows]
-
 
 
 # --- 繧E繧E繧E繝繝Eこ繝Eヨ繝代ロ繝ｫ邂｡送EE畑髢E謨E ---
@@ -3597,7 +3460,6 @@ async def get_panel_requests(guild_ids: list[int] = None) -> list[dict]:
     return all_requests
 
 
-
 async def delete_panel_request(request_id: int, guild_id: int):
 
     pools = await get_all_configured_pools()
@@ -3613,7 +3475,6 @@ async def delete_panel_request(request_id: int, guild_id: int):
         except Exception:
 
             pass
-
 
 
 async def set_log_channel(guild_id: int, log_type: str, channel_id: int):
@@ -3635,11 +3496,9 @@ async def set_log_channel(guild_id: int, log_type: str, channel_id: int):
         ''', guild_id, log_type, channel_id)
 
 
-
 async def save_log_channel(guild_id: int, log_type: str, channel_id: int):
 
     await set_log_channel(guild_id, log_type, channel_id)
-
 
 
 async def get_log_channel(guild_id: int, log_type: str) -> int:
@@ -3657,7 +3516,6 @@ async def get_log_channel(guild_id: int, log_type: str) -> int:
         return None
 
 
-
 async def get_all_log_settings(guild_id: int) -> dict:
 
     p = await get_pool(guild_id)
@@ -3669,7 +3527,6 @@ async def get_all_log_settings(guild_id: int) -> dict:
         return {row['log_type']: row['channel_id'] for row in rows}
 
 
-
 async def remove_log_channel(guild_id: int, log_type: str):
 
     p = await get_pool(guild_id)
@@ -3677,11 +3534,6 @@ async def remove_log_channel(guild_id: int, log_type: str):
     async with p.acquire() as conn:
 
         await conn.execute('DELETE FROM log_settings WHERE guild_id = $1 AND log_type = $2', guild_id, log_type)
-
-
-
-
-
 
 
 # --- 閾E蟾E邏ｹ莉九E隧穂ｾE險E螳夂ｮE送EE畑髢E謨E ---
@@ -3721,7 +3573,6 @@ async def get_evaluation_settings(guild_id: int) -> dict:
         return None
 
 
-
 async def get_all_evaluation_settings() -> list[dict]:
 
     pools = await get_all_configured_pools()
@@ -3751,7 +3602,6 @@ async def get_all_evaluation_settings() -> list[dict]:
     return all_settings
 
 
-
 async def set_evaluation_settings(guild_id: int, forum_channel_ids: list[int], self_intro_channel_ids: list[int], period_channel_ids: list[int] | None = None):
     """チャンネル一覧だけを更新する（チャンネル削除時の掃除用）。他の設定は変えない。"""
 
@@ -3774,9 +3624,6 @@ async def set_evaluation_settings(guild_id: int, forum_channel_ids: list[int], s
         if period_channel_ids is not None:
 
             await conn.execute('UPDATE evaluation_settings SET period_channel_ids = $2 WHERE guild_id = $1', guild_id, period_channel_ids)
-
-
-
 
 
 # --- 繝ｩ繝ｳ繧E蟁E雎｡險E螳夂ｮE送EE畑髢E謨E ---
@@ -3856,7 +3703,6 @@ async def get_all_rank_settings() -> list[dict]:
     return all_settings
 
 
-
 async def set_rank_settings(guild_id: int, whitelist_ids: list[int], blacklist_ids: list[int], category_ids: list[int], blacklist_category_ids: list[int]):
 
     p = await get_pool(guild_id)
@@ -3874,9 +3720,6 @@ async def set_rank_settings(guild_id: int, whitelist_ids: list[int], blacklist_i
             DO UPDATE SET whitelist_channel_ids = $2, blacklist_channel_ids = $3, whitelist_category_ids = $4, blacklist_category_ids = $5
 
         ''', guild_id, whitelist_ids, blacklist_ids, category_ids, blacklist_category_ids, False, [])
-
-
-
 
 
 # --- VC繧E繧E繝ｳ蟁E雎｡險E螳夂ｮE送EE畑髢E謨E ---
@@ -3950,7 +3793,6 @@ async def get_vc_coins_settings(guild_id: int) -> dict:
             await conn.execute('INSERT INTO vc_coins_settings (guild_id, is_enabled, whitelist_channel_ids, blacklist_channel_ids, whitelist_category_ids, blacklist_category_ids, enable_exclude_rank_role, exclude_rank_role_ids) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (guild_id) DO NOTHING', guild_id, False, [], [], [], [], False, [])
 
             return {"is_enabled": False, "whitelist": [], "blacklist": [], "categories": [], "blacklist_categories": [], "enable_exclude_rank_role": False, "exclude_rank_role_ids": [], "use_common_reward": True, "role_scope_per_rule": False, "stack_multiple_roles": False, "common_reward_amount": 100, "common_reward_interval": 10, "role_rewards": []}
-
 
 
 async def get_all_vc_coins_settings() -> list[dict]:
@@ -4035,7 +3877,6 @@ async def get_all_vc_coins_settings() -> list[dict]:
     return all_settings
 
 
-
 async def set_vc_coins_settings(guild_id: int, whitelist_ids: list[int], blacklist_ids: list[int], category_ids: list[int], blacklist_category_ids: list[int]):
 
     p = await get_pool(guild_id)
@@ -4053,9 +3894,6 @@ async def set_vc_coins_settings(guild_id: int, whitelist_ids: list[int], blackli
             DO UPDATE SET whitelist_channel_ids = $2, blacklist_channel_ids = $3, whitelist_category_ids = $4, blacklist_category_ids = $5
 
         ''', guild_id, whitelist_ids, blacklist_ids, category_ids, blacklist_category_ids, False, [])
-
-
-
 
 
 # --- VC貊槫惠譎る俣邂｡送EE畑髢E謨E ---
@@ -4079,7 +3917,6 @@ async def add_vc_duration(guild_id: int, user_id: int, category_id: int, seconds
         ''', guild_id, user_id, category_id, seconds)
 
 
-
 async def get_vc_duration_for_categories(user_id: int, category_ids: list[int]) -> int:
 
     if not category_ids:
@@ -4099,7 +3936,6 @@ async def get_vc_duration_for_categories(user_id: int, category_ids: list[int]) 
         ''', user_id, category_ids)
 
         return row[0] if row and row[0] is not None else 0
-
 
 
 # --- 蟶E險E繝EΦ繝励Ξ繝ｼ繝ESticky Template)邂｡送EE畑髢E謨E ---
@@ -4129,7 +3965,6 @@ async def get_sticky_template(channel_id: int) -> dict:
         return None
 
 
-
 async def save_sticky_template(channel_id: int, content: str, title: str = None):
 
     p = await get_pool()
@@ -4149,7 +3984,6 @@ async def save_sticky_template(channel_id: int, content: str, title: str = None)
         ''', channel_id, title, content)
 
 
-
 async def update_sticky_last_message(channel_id: int, message_id: int, text_message_id: int = None):
 
     p = await get_pool()
@@ -4163,7 +3997,6 @@ async def update_sticky_last_message(channel_id: int, message_id: int, text_mess
         ''', channel_id, message_id, text_message_id)
 
 
-
 async def remove_sticky_template(channel_id: int):
 
     p = await get_pool()
@@ -4173,19 +4006,11 @@ async def remove_sticky_template(channel_id: int):
         await conn.execute('DELETE FROM sticky_templates WHERE channel_id = $1', channel_id)
 
 
-
-
-
-
-
-
-
 async def check_initial_issued(guild_id: int, user_id: int) -> bool:
 
     user = await get_user(guild_id, user_id)
 
     return user["initial_issued"]
-
 
 
 async def get_reaction_role(message_id: int, emoji: str, guild_id: int = None):
@@ -4217,7 +4042,6 @@ def normalize_reaction_emoji(emoji: str) -> str:
     return s.replace("️", "")
 
 
-
 async def add_evaluation_vc_time(guild_id: int, user_id: int, seconds: int):
 
     await get_user(guild_id, user_id)
@@ -4229,7 +4053,6 @@ async def add_evaluation_vc_time(guild_id: int, user_id: int, seconds: int):
         await conn.execute('UPDATE users SET evaluation_vc_time = evaluation_vc_time + $1 WHERE guild_id = $3 AND user_id = $2', seconds, user_id, guild_id)
 
 
-
 async def remove_reaction_role(message_id: int, emoji: str, guild_id: int = None):
 
     p = await get_pool(guild_id)
@@ -4237,15 +4060,6 @@ async def remove_reaction_role(message_id: int, emoji: str, guild_id: int = None
     async with p.acquire() as conn:
 
         await conn.execute('DELETE FROM reaction_roles WHERE message_id = $1 AND emoji = $2', message_id, emoji)
-
-
-
-
-
-
-
-
-
 
 
 async def add_reaction_role(message_id: int, emoji: str, role_id: int, guild_id: int = None):
@@ -4285,7 +4099,6 @@ async def get_user_evaluation_counts(target_user_id: int, guild_id: int = None) 
         return {r['result']: r['count'] for r in rows}
 
 
-
 async def add_user_evaluation(user_id: int, evaluator_id: int, evaluator_name: str, score: int, stamp_count: int, comment: str, guild_id: int = None):
 
     p = await get_pool(guild_id)
@@ -4299,7 +4112,6 @@ async def add_user_evaluation(user_id: int, evaluator_id: int, evaluator_name: s
             VALUES ($1, $2, $3, $4, $5, $6, $7)
 
         ''', user_id, evaluator_id, evaluator_name, score, stamp_count, comment, get_now_naive())
-
 
 
 async def get_user_evaluations(target_user_id: int, guild_id: int = None) -> list[dict]:
@@ -4323,7 +4135,6 @@ async def get_user_evaluations(target_user_id: int, guild_id: int = None) -> lis
         return [dict(r) for r in rows]
 
 
-
 async def set_initial_issued(guild_id: int, user_id: int):
 
     await get_user(guild_id, user_id)
@@ -4335,11 +4146,9 @@ async def set_initial_issued(guild_id: int, user_id: int):
         await conn.execute('UPDATE users SET initial_issued = TRUE WHERE guild_id = $2 AND user_id = $1', user_id, guild_id)
 
 
-
 async def mark_initial_issued(guild_id: int, user_id: int):
 
     await set_initial_issued(guild_id, user_id)
-
 
 
 async def add_interviewer_log(interviewer_id: int, target_user_id: int, guild_id: int):
@@ -4359,7 +4168,6 @@ async def add_interviewer_log(interviewer_id: int, target_user_id: int, guild_id
         ''', interviewer_id, target_user_id, guild_id)
 
 
-
 async def get_interviewer_count(interviewer_id: int, guild_id: int = None) -> int:
 
     p = await get_pool(guild_id)
@@ -4369,7 +4177,6 @@ async def get_interviewer_count(interviewer_id: int, guild_id: int = None) -> in
         val = await conn.fetchval('SELECT COUNT(*) FROM interviewer_logs WHERE interviewer_id = $1', interviewer_id)
 
         return val or 0
-
 
 
 # --- 闕EE縺怜ｯE遲冶EE螳夂ｮE送EE畑髢E謨E ---
@@ -4407,7 +4214,6 @@ async def get_antigrief_settings(guild_id: int) -> dict:
             await conn.execute('INSERT INTO antigrief_settings (guild_id, target_category_ids, target_channel_ids, exempt_role_ids) VALUES ($1, $2, $3, $4) ON CONFLICT (guild_id) DO NOTHING', guild_id, [], [], [])
 
             return {"categories": [], "channels": [], "exempt_roles": [], "admin_channel_id": None, "bot_guard_enabled": False, "bot_guard_action": "kick", "bot_guard_allowed_users": []}
-
 
 
 def _ng_rule_row_to_dict(r) -> dict:
@@ -4508,7 +4314,6 @@ async def get_all_antigrief_settings() -> list[dict]:
     return all_settings
 
 
-
 async def set_antigrief_settings(guild_id: int, category_ids: list[int], channel_ids: list[int], exempt_role_ids: list[int]):
 
     p = await get_pool(guild_id)
@@ -4526,7 +4331,6 @@ async def set_antigrief_settings(guild_id: int, category_ids: list[int], channel
             DO UPDATE SET target_category_ids = $2, target_channel_ids = $3, exempt_role_ids = $4
 
         ''', guild_id, category_ids, channel_ids, exempt_role_ids)
-
 
 
 async def update_antigrief_settings_list(guild_id: int, field_type: str, item_id: int, action: str):
@@ -4550,7 +4354,6 @@ async def update_antigrief_settings_list(guild_id: int, field_type: str, item_id
         return
 
 
-
     if action == "add":
 
         if item_id not in target:
@@ -4564,9 +4367,7 @@ async def update_antigrief_settings_list(guild_id: int, field_type: str, item_id
             target.remove(item_id)
 
 
-
     await set_antigrief_settings(guild_id, cfg["categories"], cfg["channels"], cfg["exempt_roles"])
-
 
 
 async def clear_antigrief_settings_field(guild_id: int, field_name: str):
@@ -4590,9 +4391,7 @@ async def clear_antigrief_settings_field(guild_id: int, field_name: str):
         return
 
 
-
     await set_antigrief_settings(guild_id, cfg["categories"], cfg["channels"], cfg["exempt_roles"])
-
 
 
 # --- 荳榊E蜷井ｿE豁E・壹Λ繝ｳ繧E蟁E雎｡險E螳壹・譖ｴ譁E逕ｨ髢E謨E ---
@@ -4622,7 +4421,6 @@ async def update_rank_settings_list(guild_id: int, field_type: str, item_id: int
             bl_cat = row["blacklist_category_ids"] or []
 
 
-
         if field_type == "whitelist_channels":
 
             target_list = wl_ch
@@ -4644,7 +4442,6 @@ async def update_rank_settings_list(guild_id: int, field_type: str, item_id: int
             return
 
 
-
         if action == "add":
 
             if item_id not in target_list:
@@ -4658,7 +4455,6 @@ async def update_rank_settings_list(guild_id: int, field_type: str, item_id: int
                 target_list.remove(item_id)
 
 
-
         await conn.execute('''
 
             UPDATE rank_settings
@@ -4670,7 +4466,6 @@ async def update_rank_settings_list(guild_id: int, field_type: str, item_id: int
         ''', guild_id, wl_ch, bl_ch, wl_cat, bl_cat)
 
 
-
 async def clear_rank_settings_field(guild_id: int, field_name: str):
 
     p = await get_pool(guild_id)
@@ -4680,9 +4475,6 @@ async def clear_rank_settings_field(guild_id: int, field_name: str):
         if field_name in ["whitelist_channel_ids", "blacklist_channel_ids", "whitelist_category_ids", "blacklist_category_ids"]:
 
             await conn.execute(f'UPDATE rank_settings SET {field_name} = $2 WHERE guild_id = $1', guild_id, [])
-
-
-
 
 
 async def update_vc_coins_settings_list(guild_id: int, field_type: str, item_id: int, action: str):
@@ -4710,7 +4502,6 @@ async def update_vc_coins_settings_list(guild_id: int, field_type: str, item_id:
             bl_cat = row["blacklist_category_ids"] or []
 
 
-
         if field_type == "whitelist_channels":
 
             target_list = wl_ch
@@ -4732,7 +4523,6 @@ async def update_vc_coins_settings_list(guild_id: int, field_type: str, item_id:
             return
 
 
-
         if action == "add":
 
             if item_id not in target_list:
@@ -4746,7 +4536,6 @@ async def update_vc_coins_settings_list(guild_id: int, field_type: str, item_id:
                 target_list.remove(item_id)
 
 
-
         await conn.execute('''
 
             UPDATE vc_coins_settings
@@ -4758,7 +4547,6 @@ async def update_vc_coins_settings_list(guild_id: int, field_type: str, item_id:
         ''', guild_id, wl_ch, bl_ch, wl_cat, bl_cat)
 
 
-
 async def clear_vc_coins_settings_field(guild_id: int, field_name: str):
 
     p = await get_pool(guild_id)
@@ -4768,11 +4556,6 @@ async def clear_vc_coins_settings_field(guild_id: int, field_name: str):
         if field_name in ["whitelist_channel_ids", "blacklist_channel_ids", "whitelist_category_ids", "blacklist_category_ids"]:
 
             await conn.execute(f'UPDATE vc_coins_settings SET {field_name} = $2 WHERE guild_id = $1', guild_id, [])
-
-
-
-
-
 
 
 # 繧E繝ｧ繝E・險E螳・
@@ -4824,7 +4607,6 @@ async def get_shop_settings(guild_id: int):
             return {"employee_role_id": None, "manager_role_id": None, "inquiry_mention_role_id": None, "inquiry_mention_role_ids": []}
 
 
-
 async def set_shop_settings(guild_id: int, employee_role_id: int, manager_role_id: int, inquiry_mention_role_id: int, inquiry_mention_role_ids: list):
 
     p = await get_pool(guild_id)
@@ -4850,7 +4632,6 @@ async def set_shop_settings(guild_id: int, employee_role_id: int, manager_role_i
         ''', guild_id, employee_role_id, manager_role_id, inquiry_mention_role_id, inquiry_mention_role_ids)
 
 
-
 # 繧E繝ｧ繝E・蝠・刀髢E騾E
 
 async def get_shop_items(guild_id: int):
@@ -4864,7 +4645,6 @@ async def get_shop_items(guild_id: int):
         return [dict(r) for r in rows]
 
 
-
 async def get_shop_item(item_id: int):
 
     p = await get_pool()
@@ -4874,215 +4654,6 @@ async def get_shop_item(item_id: int):
         row = await conn.fetchrow('SELECT item_id, guild_id, name, usage, price, target_role_ids, reward_role_ids, duration_days, is_eval_extend, extend_days FROM shop_items WHERE item_id = $1', item_id)
 
         return dict(row) if row else None
-
-
-
-async def add_shop_item(guild_id: int, name: str, usage: str, price: int, target_role_ids: list = None, reward_role_ids: list = None, duration_days: int = None, is_eval_extend: bool = False, extend_days: int = None):
-
-    if target_role_ids is None: target_role_ids = []
-
-    if reward_role_ids is None: reward_role_ids = []
-
-    p = await get_pool(guild_id)
-
-    async with p.acquire() as conn:
-
-        row = await conn.fetchrow('''
-
-            INSERT INTO shop_items (guild_id, name, usage, price, target_role_ids, reward_role_ids, duration_days, is_eval_extend, extend_days)
-
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-
-            RETURNING item_id
-
-        ''', guild_id, name, usage, price, target_role_ids, reward_role_ids, duration_days, is_eval_extend, extend_days)
-
-        return dict(row)["item_id"] if row else None
-
-
-
-async def update_shop_item(item_id: int, name: str, usage: str, price: int, target_role_ids: list = None, reward_role_ids: list = None, duration_days: int = None, is_eval_extend: bool = False, extend_days: int = None):
-
-    if target_role_ids is None: target_role_ids = []
-
-    if reward_role_ids is None: reward_role_ids = []
-
-    p = await get_pool()
-
-    async with p.acquire() as conn:
-
-        await conn.execute('''
-
-            UPDATE shop_items SET name = $1, usage = $2, price = $3, target_role_ids = $4, reward_role_ids = $5, duration_days = $6, is_eval_extend = $7, extend_days = $8 WHERE item_id = $9
-
-        ''', name, usage, price, target_role_ids, reward_role_ids, duration_days, is_eval_extend, extend_days, item_id)
-
-
-
-async def delete_shop_item(item_id: int):
-
-    p = await get_pool()
-
-    async with p.acquire() as conn:
-
-        await conn.execute('DELETE FROM shop_items WHERE item_id = $1', item_id)
-
-
-
-async def add_user_item(user_id: int, item_id: int, expire_at: datetime.datetime = None):
-
-    p = await get_pool()
-
-    async with p.acquire() as conn:
-
-        await conn.execute('''
-
-            INSERT INTO user_items (user_id, item_id, expire_at, role_removed) 
-
-            VALUES ($1, $2, $3, FALSE)
-
-        ''', user_id, item_id, expire_at)
-
-
-
-async def get_user_items(user_id: int):
-
-    p = await get_pool()
-
-    async with p.acquire() as conn:
-
-        rows = await conn.fetch('SELECT * FROM user_items WHERE user_id = $1', user_id)
-
-        return [dict(r) for r in rows]
-
-
-
-async def get_expired_user_items():
-
-    all_expired = []
-
-    for p in await get_all_configured_pools():
-
-        try:
-
-            # 期限切れロールの剥奪（cogs/shop.py の check_expired_roles）には guild_id と reward_role_ids が要るので商品と結合する
-
-            rows = await p.fetch("SELECT ui.id, ui.user_id, ui.item_id, si.guild_id, si.reward_role_ids FROM user_items ui JOIN shop_items si ON si.item_id = ui.item_id WHERE ui.expire_at < $1 AND COALESCE(ui.role_removed, FALSE) = FALSE", get_now_naive())
-
-            all_expired.extend([dict(row) for row in rows])
-
-        except Exception:
-
-            pass
-
-    return all_expired
-
-
-
-async def mark_user_item_role_removed(user_item_id: int):
-    for p in await get_all_configured_pools():
-        try:
-            await p.execute("UPDATE user_items SET role_removed = TRUE WHERE id = $1", user_item_id)
-        except Exception:
-            pass
-
-
-async def add_level_coin_reward(guild_id: int, level_type: str, level: int, coins: int, condition_role_id: int = None):
-    p = await get_pool(guild_id)
-    async with p.acquire() as conn:
-        await conn.execute('''
-            INSERT INTO level_coin_rewards (guild_id, level_type, level, coins, condition_role_id)
-            VALUES ($1, $2, $3, $4, $5)
-            ON CONFLICT (guild_id, level_type, level, condition_role_id)
-            DO UPDATE SET coins = EXCLUDED.coins
-        ''', guild_id, level_type, level, coins, condition_role_id)
-
-
-async def get_level_coin_rewards(guild_id: int, level_type: str = None) -> list[dict]:
-    p = await get_pool(guild_id)
-    async with p.acquire() as conn:
-        if level_type:
-            rows = await conn.fetch('''
-                SELECT level_type, level, coins, condition_role_id 
-                FROM level_coin_rewards 
-                WHERE guild_id = $1 AND level_type = $2 
-                ORDER BY level ASC
-            ''', guild_id, level_type)
-        else:
-            rows = await conn.fetch('''
-                SELECT level_type, level, coins, condition_role_id 
-                FROM level_coin_rewards 
-                WHERE guild_id = $1
-                ORDER BY level_type ASC, level ASC
-            ''', guild_id)
-        return [{"level_type": r["level_type"], "level": r["level"], "coins": r["coins"], "condition_role_id": r["condition_role_id"]} for r in rows]
-
-
-async def remove_level_coin_reward(guild_id: int, level_type: str, level: int, condition_role_id: int = None):
-    p = await get_pool(guild_id)
-    async with p.acquire() as conn:
-        await conn.execute('''
-            DELETE FROM level_coin_rewards 
-            WHERE guild_id = $1 AND level_type = $2 AND level = $3 AND condition_role_id IS NOT DISTINCT FROM $4
-        ''', guild_id, level_type, level, condition_role_id)
-        await conn.execute('''
-            INSERT INTO self_intro_welcome_messages (guild_id, user_id, message_id, channel_id)
-            VALUES ($1, $2, $3, $4)
-            ON CONFLICT (guild_id, user_id) DO UPDATE
-            SET message_id = $3, channel_id = $4
-        ''', guild_id, user_id, message_id, channel_id)
-
-
-
-async def get_self_intro_welcome_message(guild_id: int, user_id: int) -> dict:
-    pool = await get_pool(guild_id)
-    async with pool.acquire() as conn:
-        row = await conn.fetchrow(
-            'SELECT message_id, channel_id FROM self_intro_welcome_messages WHERE guild_id = $1 AND user_id = $2',
-            guild_id, user_id
-        )
-        if row:
-            return {"message_id": row['message_id'], "channel_id": row['channel_id']}
-        return None
-
-
-
-async def delete_self_intro_welcome_message(guild_id: int, user_id: int):
-    pool = await get_pool(guild_id)
-    async with pool.acquire() as conn:
-        await conn.execute(
-            'DELETE FROM self_intro_welcome_messages WHERE guild_id = $1 AND user_id = $2',
-            guild_id, user_id
-        )
-
-
-async def get_call_board_settings(guild_id: int) -> dict:
-    pool = await get_pool(guild_id)
-    async with pool.acquire() as conn:
-        row = await conn.fetchrow(
-            'SELECT panel_channel_id, board_channel_id, vc_category_id FROM call_board_settings WHERE guild_id = $1',
-            guild_id
-        )
-        if row:
-            return {
-                "panel_channel_id": str(row['panel_channel_id']) if row['panel_channel_id'] else "",
-                "board_channel_id": str(row['board_channel_id']) if row['board_channel_id'] else "",
-                "vc_category_id": str(row['vc_category_id']) if row['vc_category_id'] else ""
-            }
-        return {"panel_channel_id": "", "board_channel_id": "", "vc_category_id": ""}
-
-
-async def save_call_board_settings(guild_id: int, panel_channel_id: int, board_channel_id: int, vc_category_id: int):
-    pool = await get_pool(guild_id)
-    async with pool.acquire() as conn:
-        await conn.execute('''
-            INSERT INTO call_board_settings (guild_id, panel_channel_id, board_channel_id, vc_category_id)
-            VALUES ($1, $2, $3, $4)
-            ON CONFLICT (guild_id) DO UPDATE SET
-                panel_channel_id = $2,
-                board_channel_id = $3,
-                vc_category_id = $4
-        ''', guild_id, panel_channel_id, board_channel_id, vc_category_id)
 
 
 async def add_shop_item(guild_id: int, name: str, usage: str, price: int, target_role_ids: list = None, reward_role_ids: list = None, duration_days: int = None, is_eval_extend: bool = False, extend_days: int = None) -> int:
@@ -5106,7 +4677,6 @@ async def add_shop_item(guild_id: int, name: str, usage: str, price: int, target
         return dict(row)["item_id"] if row else None
 
 
-
 async def update_shop_item(item_id: int, name: str, usage: str, price: int, target_role_ids: list = None, reward_role_ids: list = None, duration_days: int = None, is_eval_extend: bool = False, extend_days: int = None):
 
     if target_role_ids is None: target_role_ids = []
@@ -5124,7 +4694,6 @@ async def update_shop_item(item_id: int, name: str, usage: str, price: int, targ
         ''', name, usage, price, target_role_ids, reward_role_ids, duration_days, is_eval_extend, extend_days, item_id)
 
 
-
 async def delete_shop_item(item_id: int):
 
     p = await get_pool()
@@ -5132,7 +4701,6 @@ async def delete_shop_item(item_id: int):
     async with p.acquire() as conn:
 
         await conn.execute('DELETE FROM shop_items WHERE item_id = $1', item_id)
-
 
 
 async def add_user_item(user_id: int, item_id: int, expire_at: datetime.datetime = None):
@@ -5150,7 +4718,6 @@ async def add_user_item(user_id: int, item_id: int, expire_at: datetime.datetime
         ''', user_id, item_id, expire_at)
 
 
-
 async def get_user_items(user_id: int):
 
     p = await get_pool()
@@ -5160,7 +4727,6 @@ async def get_user_items(user_id: int):
         rows = await conn.fetch('SELECT * FROM user_items WHERE user_id = $1', user_id)
 
         return [dict(r) for r in rows]
-
 
 
 async def get_expired_user_items():
@@ -5182,7 +4748,6 @@ async def get_expired_user_items():
             pass
 
     return all_expired
-
 
 
 async def mark_user_item_role_removed(user_item_id: int):
@@ -5233,18 +4798,6 @@ async def remove_level_coin_reward(guild_id: int, level_type: str, level: int, c
         ''', guild_id, level_type, level, condition_role_id)
 
 
-async def save_self_intro_welcome_message(guild_id: int, user_id: int, message_id: int, channel_id: int):
-    pool = await get_pool(guild_id)
-    async with pool.acquire() as conn:
-        await conn.execute('''
-            INSERT INTO self_intro_welcome_messages (guild_id, user_id, message_id, channel_id)
-            VALUES ($1, $2, $3, $4)
-            ON CONFLICT (guild_id, user_id) DO UPDATE
-            SET message_id = $3, channel_id = $4
-        ''', guild_id, user_id, message_id, channel_id)
-
-
-
 async def get_self_intro_welcome_message(guild_id: int, user_id: int) -> dict:
     pool = await get_pool(guild_id)
     async with pool.acquire() as conn:
@@ -5255,7 +4808,6 @@ async def get_self_intro_welcome_message(guild_id: int, user_id: int) -> dict:
         if row:
             return {"message_id": row['message_id'], "channel_id": row['channel_id']}
         return None
-
 
 
 async def delete_self_intro_welcome_message(guild_id: int, user_id: int):
