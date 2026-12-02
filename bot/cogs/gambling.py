@@ -38,9 +38,12 @@ class ChinchiroBetModal(discord.ui.Modal, title='チンチロリン：賭け金�
     bet_input = discord.ui.TextInput(label='賭ける金額', placeholder='例: 1000', max_length=10, required=True)
     async def on_submit(self, interaction: discord.Interaction):
         try:
+            bet = int(self.bet_input.value)
+        except ValueError:
+            return await interaction.response.send_message("数字を入力してください。", ephemeral=True)
+        try:
             bot = interaction.client
             max_bet = int(get_setting(bot, "GAMBLE_MAX_BET") or 100000)
-            bet = int(self.bet_input.value)
             currency_name = get_setting(bot, "CURRENCY_NAME") or "コイン"
             if bet <= 0 or bet > max_bet:
                 return await interaction.response.send_message(f"1〜{max_bet:,}の範囲で入力してください。", ephemeral=True)
@@ -68,8 +71,13 @@ class ChinchiroBetModal(discord.ui.Modal, title='チンチロリン：賭け金�
             await database.increment_gambling_count(interaction.guild.id, interaction.user.id, bet)
             view = ChinchiroGameView(interaction.user, bet)
             await interaction.followup.send(f"🎲 **チンチロリン開始！** (本日 {count+1}/{max_plays if max_plays > 0 else '無制限'}回目)\n賭け金: **{bet} {currency_name}**", view=view, ephemeral=True)
-        except:
-            await interaction.response.send_message("数字を入力してください。", ephemeral=True)
+        except Exception as e:
+            print(f"[ERROR] チンチロ開始: {e}")
+            msg = "エラーが発生しました。時間をおいてもう一度お試しください。"
+            if interaction.response.is_done():
+                await interaction.followup.send(msg, ephemeral=True)
+            else:
+                await interaction.response.send_message(msg, ephemeral=True)
 
 class ChinchiroGameView(discord.ui.View):
     def __init__(self, user, bet):
@@ -407,10 +415,13 @@ class CoinflipBetModal(discord.ui.Modal, title='コイントス：賭け金入�
     bet_input = discord.ui.TextInput(label='賭ける金額', placeholder='例: 1000', max_length=10, required=True)
     async def on_submit(self, it: discord.Interaction):
         try:
+            bet = int(self.bet_input.value)
+        except ValueError:
+            return await it.response.send_message("数字を入力してください。", ephemeral=True)
+        try:
             bot = it.client
             max_bet = int(get_setting(bot, "GAMBLE_MAX_BET") or 100000)
             max_plays = get_setting(bot, "GAMBLE_MAX_PLAYS") or 10
-            bet = int(self.bet_input.value)
             if bet <= 0 or bet > max_bet:
                 return await it.response.send_message(f"1〜{max_bet:,}の範囲で入力してください。", ephemeral=True)
             await it.response.defer(ephemeral=True)
@@ -433,8 +444,13 @@ class CoinflipBetModal(discord.ui.Modal, title='コイントス：賭け金入�
             if await database.get_balance(it.guild.id, it.user.id) < bet:
                 return await it.followup.send("残高不足です。", ephemeral=True)
             await it.followup.send(f"🪙 **コイントス！** (本日 {count+1}/{max_plays if max_plays > 0 else '無制限'}回目)\n「表」か「裏」か？", view=CoinflipGameView(it.user, bet, count), ephemeral=True)
-        except:
-            await it.response.send_message("数字を入力してください。", ephemeral=True)
+        except Exception as e:
+            print(f"[ERROR] コイントス開始: {e}")
+            msg = "エラーが発生しました。時間をおいてもう一度お試しください。"
+            if it.response.is_done():
+                await it.followup.send(msg, ephemeral=True)
+            else:
+                await it.response.send_message(msg, ephemeral=True)
 
 class CoinflipGameView(discord.ui.View):
     def __init__(self, user, bet, count):
@@ -662,7 +678,8 @@ class SlotBetModal(discord.ui.Modal, title='スロット：賭け金入力'):
                 )
             except Exception as e:
                 print(f"[ERROR] record_game_result (slot): {e}")
-        except:
+        except Exception as e:
+            print(f"[ERROR] スロット: {e}")
             if not it.response.is_done():
                 await it.response.send_message('エラー', ephemeral=True)
             else:
@@ -912,13 +929,13 @@ class BlackjackGameView(discord.ui.View):
         if getattr(self, 'processing', False):
             try:
                 await interaction.response.defer(ephemeral=True)
-            except:
+            except Exception:
                 pass
             return
         self.processing = True
         try:
             await interaction.response.defer(ephemeral=True)
-        except:
+        except Exception:
             pass
         
         self.player_hand.append(self.deck.pop())
@@ -944,13 +961,13 @@ class BlackjackGameView(discord.ui.View):
         if getattr(self, 'processing', False):
             try:
                 await interaction.response.defer(ephemeral=True)
-            except:
+            except Exception:
                 pass
             return
         self.processing = True
         try:
             await interaction.response.defer(ephemeral=True)
-        except:
+        except Exception:
             pass
         
         await self.resolve_stand(interaction)
@@ -3129,7 +3146,7 @@ class GambleSettingsBackButton(discord.ui.Button):
             await interaction.response.send_message("このパネルは無効になりました。メッセージを削除してください。", ephemeral=True)
             try:
                 await interaction.message.delete()
-            except:
+            except Exception:
                 pass
         elif self.back_to == "employee":
             await interaction.response.defer()

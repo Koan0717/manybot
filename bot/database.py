@@ -3051,7 +3051,7 @@ async def load_settings() -> dict:
 
                     settings[g_id][row['setting_key']] = val
 
-                except:
+                except (ValueError, TypeError):
 
                     settings[g_id][row['setting_key']] = row['setting_value']
 

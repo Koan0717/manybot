@@ -142,7 +142,7 @@ class ReactionRoleAdminView(discord.ui.View):
         except asyncio.TimeoutError:
             try:
                 await interaction.followup.send("⏳ タイムアウトしました。もう一度メニューからロールを選び直してください。", ephemeral=True)
-            except:
+            except Exception:
                 pass
             return
             
@@ -535,7 +535,7 @@ class AdminGroup(app_commands.Group):
             try:
                 old_msg = await interaction.channel.fetch_message(sticky_data["last_message_id"])
                 await old_msg.delete()
-            except:
+            except Exception:
                 pass
                 
         await database.remove_sticky_template(interaction.channel.id)

@@ -403,7 +403,7 @@ class ConfessionRequestModal(discord.ui.Modal, title='告解・相談依頼'):
                 try:
                     num = int(c.name.split("-")[1])
                     current_ticket_nums.append(num)
-                except:
+                except (ValueError, IndexError):
                     pass
         
         ticket_num = 1
@@ -540,7 +540,7 @@ class InquiryRequestModal(discord.ui.Modal, title="お問い合わせ"):
                 try:
                     num = int(c.name.split("-")[1])
                     current_ticket_nums.append(num)
-                except:
+                except (ValueError, IndexError):
                     pass
         
         ticket_num = 1
@@ -1432,7 +1432,7 @@ class Utility(commands.Cog):
                             try:
                                 file = await att.to_file()
                                 files.append(file)
-                            except:
+                            except Exception:
                                 pass
                                 
                     await panel_channel.send(embed=embed, files=files)

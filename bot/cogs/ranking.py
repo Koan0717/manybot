@@ -214,7 +214,7 @@ class Ranking(commands.Cog):
             print(f"[ERROR] rank info command: {e}")
             try:
                 await interaction.followup.send(f"❌ エラーが発生しました: `{e}`", ephemeral=True)
-            except:
+            except Exception:
                 pass
 
     # --- サブグループ top ---
@@ -272,7 +272,7 @@ class Ranking(commands.Cog):
             print(f"[ERROR] rank top command: {e}")
             try:
                 await interaction.followup.send(f"❌ エラーが発生しました: `{e}`", ephemeral=True)
-            except:
+            except Exception:
                 pass
 
     # --- リスナーとループ ---

@@ -133,7 +133,7 @@ class ReactionRoleAdminView(discord.ui.View):
         except asyncio.TimeoutError:
             try:
                 await interaction.followup.send("⏳ タイムアウトしました。もう一度メニューからロールを選び直してください。", ephemeral=True)
-            except:
+            except Exception:
                 pass
             return
             

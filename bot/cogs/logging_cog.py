@@ -51,7 +51,7 @@ class Logging(commands.Cog):
                                 try:
                                     file = await att.to_file()
                                     files.append(file)
-                                except:
+                                except Exception:
                                     pass
                                     
                         await panel_channel.send(embed=embed, files=files)
@@ -69,13 +69,13 @@ class Logging(commands.Cog):
                         try:
                             old_msg = message.channel.get_partial_message(sticky_data["last_message_id"])
                             await old_msg.delete()
-                        except:
+                        except Exception:
                             pass
                     if sticky_data.get("last_text_message_id"):
                         try:
                             old_text_msg = message.channel.get_partial_message(sticky_data["last_text_message_id"])
                             await old_text_msg.delete()
-                        except:
+                        except Exception:
                             pass
 
                     text_content = sticky_data['content']
@@ -417,7 +417,7 @@ class Logging(commands.Cog):
                 try:
                     vanity = await guild.vanity_invite()
                     self.bot.invite_cache[guild.id]["vanity"] = vanity.uses
-                except:
+                except Exception:
                     pass
         except Exception as e:
             print(f"[Invite Cache] Failed to update cache for guild {guild.id}: {e}")
@@ -449,7 +449,7 @@ class Logging(commands.Cog):
                                 uses = vanity.uses
                                 inviter = None
                             used_invite = VanityInvite()
-                    except:
+                    except Exception:
                         pass
                 
                 self.bot.invite_cache[guild.id] = new_invites
@@ -721,7 +721,7 @@ class AnonymousMessageModal(discord.ui.Modal, title="匿名メッセージ送信
         if not dest_channel:
             try:
                 dest_channel = await guild.fetch_channel(dest_channel_id)
-            except:
+            except Exception:
                 pass
         
         if not dest_channel:
@@ -809,10 +809,10 @@ class ConfirmAnonymousSetupButton(discord.ui.Button):
         
         if not panel_ch:
             try: panel_ch = await guild.fetch_channel(panel_ch_raw.id)
-            except: pass
+            except Exception: pass
         if not dest_ch:
             try: dest_ch = await guild.fetch_channel(dest_ch_raw.id)
-            except: pass
+            except Exception: pass
                 
         if not panel_ch or not dest_ch:
             return await interaction.followup.send("❌ 選択されたチャンネルが見つかりませんでした。", ephemeral=True)

@@ -1094,7 +1094,7 @@ async def send_log(bot, guild: discord.Guild, log_type: str, embed: discord.Embe
         if not channel:
             try:
                 channel = await guild.fetch_channel(channel_id)
-            except:
+            except Exception:
                 pass
         if channel:
             try:

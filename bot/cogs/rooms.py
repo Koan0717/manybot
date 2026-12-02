@@ -100,10 +100,14 @@ class LimitModal(discord.ui.Modal, title='人数制限の設定'):
     async def on_submit(self, interaction: discord.Interaction):
         try:
             limit = int(self.limit_input.value)
+        except ValueError:
+            return await interaction.response.send_message("数字を正しく入力してください。", ephemeral=True)
+        try:
             await (self.target or interaction.channel).edit(user_limit=limit)
-            await interaction.response.send_message(f"人数制限を {limit if limit > 0 else '無制限'} に変更しました！", ephemeral=True)
-        except:
-            await interaction.response.send_message("数字を正しく入力してください。", ephemeral=True)
+        except Exception as e:
+            print(f"[ERROR] 人数制限の変更: {e}")
+            return await interaction.response.send_message("人数制限を変更できませんでした。Botの権限や入力値（0〜99）を確認してください。", ephemeral=True)
+        await interaction.response.send_message(f"人数制限を {limit if limit > 0 else '無制限'} に変更しました！", ephemeral=True)
 
 # --- 時間制限ボタン適用ヘルパー ---
 def apply_duration_restrictions(view, bot, room_type: str = "宿", member=None, guild=None):
@@ -775,7 +779,7 @@ async def process_room_purchase(bot, interaction: discord.Interaction, room_type
         try:
             if not interaction.response.is_done():
                 await interaction.response.send_message("現在処理中です。少しお待ちください。", ephemeral=True)
-        except:
+        except Exception:
             pass
         return
     bot.processing_rooms.add(owner_id)
@@ -885,7 +889,7 @@ async def _process_room_purchase_inner(bot, interaction: discord.Interaction, ro
                         try:
                             cat = interaction.guild.get_channel(int(cat_id))
                             if cat: target_category = cat
-                        except:
+                        except (ValueError, TypeError):
                             pass
             # 画面共有（ダッシュボードの設定）。@everyone に許可/禁止を付ける（作成者も含めて全員に効く）
             stream_allowed = is_room_stream_allowed(bot, interaction.guild.id, room_type)
@@ -946,7 +950,7 @@ async def _process_room_purchase_inner(bot, interaction: discord.Interaction, ro
             if interaction.user.voice and interaction.user.voice.channel:
                 try:
                     await interaction.user.move_to(channel)
-                except:
+                except Exception:
                     pass
 
             # 通貨ログ送信
@@ -1485,7 +1489,7 @@ class Rooms(commands.Cog):
                             if not existing_channel:
                                 try:
                                     existing_channel = await self.bot.fetch_channel(existing_room["channel_id"])
-                                except:
+                                except Exception:
                                     pass
 
                             if existing_channel:
@@ -1598,7 +1602,7 @@ class Rooms(commands.Cog):
                     if member.voice and member.voice.channel and member.voice.channel.id == trigger_id:
                         try:
                             await member.move_to(new_channel)
-                        except:
+                        except Exception:
                             pass
 
                     if not cfg or cfg.get("show_panel", True):
@@ -1625,7 +1629,7 @@ class Rooms(commands.Cog):
                                 try:
                                     await member.move_to(new_channel)
                                     break
-                                except:
+                                except Exception:
                                     pass
                             else:
                                 break
