@@ -21,8 +21,14 @@ def describe_module(mod, package: str = "database", with_methods: bool = False) 
             if not obj.__module__.startswith(package):
                 continue
             if with_methods:
-                bases = ", ".join(b.__name__ for b in obj.__bases__)
-                methods = {k: f"{k}{inspect.signature(v)}" for k, v in vars(obj).items() if inspect.isfunction(v)}
+                # 機能ごとのファイルに分けた部品クラス（object だけを継承する mixin）のメソッドも、そのクラスのものとして数える
+                parts = [b for b in obj.__mro__[1:]
+                         if b.__module__.startswith(package) and b.__bases__ == (object,)]
+                bases = ", ".join(b.__name__ for b in obj.__bases__ if b not in parts)
+                methods = {}
+                for klass in reversed([obj] + parts):
+                    methods.update({k: f"{k}{inspect.signature(v)}" for k, v in vars(klass).items()
+                                    if inspect.isfunction(v)})
                 out[name] = {"bases": bases, "methods": methods}
             else:
                 out[name] = "class"

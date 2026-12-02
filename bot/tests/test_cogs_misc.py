@@ -111,3 +111,64 @@ def test_admin_db_diagnosis_embed_for_server_without_dedicated_db(db, guild_id):
     embed = run(admin.build_db_diagnosis_embed(guild_id))
     assert embed.title == "🗄️ データベース診断"
     assert embed.fields[0].value == "未設定（マスターDBを使用）"
+
+
+# --- どう森の Cog 本体 -----------------------------------------------------------
+
+@pytest.mark.parametrize("key, handler, args, kwargs", [
+    ("fish", "do_gather", ("fish",), {"ephemeral": True}),
+    ("bug", "do_gather", ("bug",), {"ephemeral": True}),
+    ("fishbook", "do_book", ("fish",), {}),
+    ("bugbook", "do_book", ("bug",), {}),
+    ("shop", "do_shop", (), {}),
+    ("miles", "do_miles", (), {}),
+    ("mission", "do_mission", (), {}),
+    ("rankup", "do_rankup", (), {"ephemeral": True}),
+    ("exchange", "do_exchange", (None,), {}),
+    ("sell", "do_sell", (), {}),
+    ("card", "do_card", (None,), {}),
+    ("profile", "do_profile", (None,), {}),
+    ("leaderboard", "do_leaderboard", (), {"ephemeral": True}),
+    ("help", "do_help", (), {}),
+])
+def test_doumori_panel_buttons_run_their_actions(monkeypatch, key, handler, args, kwargs):
+    cog = doumori.Doumori(FakeBot())
+    calls = []
+
+    async def allow(interaction):
+        return True
+
+    async def record(interaction, *a, **k):
+        calls.append((a, k))
+    monkeypatch.setattr(cog, "guard", allow)
+    monkeypatch.setattr(cog, handler, record)
+    run(cog.run_panel_action(object(), key))
+    assert calls == [(args, kwargs)]
+
+
+def test_doumori_panel_covers_every_button():
+    keys = {k for k, *_ in doumori.PANEL_BUTTONS}
+    assert keys == {"fish", "bug", "shop", "miles", "mission", "diy", "rankup", "fishbook", "bugbook",
+                    "exchange", "sell", "card", "profile", "leaderboard", "help"}
+
+
+def test_doumori_diy_button_opens_modal_bound_to_cog(monkeypatch):
+    cog = doumori.Doumori(FakeBot())
+
+    async def allow(interaction):
+        return True
+    monkeypatch.setattr(cog, "guard", allow)
+    from tests.fakes import fake_interaction
+    inter = fake_interaction(FakeBot(), GID)
+    run(cog.run_panel_action(inter, "diy"))
+    (modal,) = inter.response.modals
+    assert type(modal) is doumori.DiyModal
+
+
+def test_doumori_commands_and_listeners_are_bound_to_the_cog():
+    cog = doumori.Doumori(FakeBot())
+    cmds = cog.get_app_commands()
+    assert len(cmds) == 23
+    for c in cmds:
+        assert c.binding is cog, c.name
+    assert sorted(name for name, _ in cog.get_listeners()) == ["on_message", "on_voice_state_update"]
