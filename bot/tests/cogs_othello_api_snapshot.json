@@ -1,0 +1,167 @@
+{
+ "names": {
+  "AI_BET_MIN_LEVEL": "value",
+  "BetInputModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, next_callback, mult: float = 2.0, max_bet: int = 0)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "ConfirmResignView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, session: cogs.othello.OthelloSession, user_id: int)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "confirm_resign": "confirm_resign(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "DIRECTIONS": "value",
+  "DifficultySelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, initiator_id: int)",
+    "_handle_level": "_handle_level(self, interaction: discord.interactions.Interaction, level: int)",
+    "lv1": "lv1(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "lv2": "lv2(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "lv3": "lv3(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "lv4": "lv4(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "lv5": "lv5(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "lv6": "lv6(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "InvitationView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, initiator_id: int, opponent_id: int, game_channel, guild_id, bet: int)",
+    "accept": "accept(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "decline": "decline(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "on_timeout": "on_timeout(self)"
+   }
+  },
+  "InviteBetModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, next_callback)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "LEVEL6_TIME_LIMIT": "value",
+  "LEVEL_NAMES": "value",
+  "MoveRequestView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, session: cogs.othello.OthelloSession)",
+    "resign_button": "resign_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "select_move": "select_move(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "MoveSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, session: cogs.othello.OthelloSession, valid_moves: list)",
+    "_confirm_callback": "_confirm_callback(self, interaction: discord.interactions.Interaction)",
+    "_make_select_callback": "_make_select_callback(self, idx: int)",
+    "_resign_callback": "_resign_callback(self, interaction: discord.interactions.Interaction)",
+    "on_timeout": "on_timeout(self)"
+   }
+  },
+  "OpponentSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, initiator_id: int)",
+    "confirm": "confirm(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "user_select": "user_select(self, interaction: discord.interactions.Interaction, select: discord.ui.select.UserSelect)"
+   }
+  },
+  "OthelloAI": {
+   "bases": "object",
+   "methods": {
+    "__init__": "__init__(self, level: int)",
+    "_evaluate": "_evaluate(self, board: cogs.othello.OthelloBoard, ai_color: int, use_weight: bool) -> float",
+    "_greedy": "_greedy(self, board: cogs.othello.OthelloBoard, color: int, valid_moves: list) -> tuple",
+    "_minimax": "_minimax(self, board: cogs.othello.OthelloBoard, current_color: int, ai_color: int, depth: int, alpha: float, beta: float, is_maximizing: bool, use_alpha_beta: bool, use_weight: bool) -> float",
+    "_minimax_move": "_minimax_move(self, board: cogs.othello.OthelloBoard, color: int, depth: int, use_alpha_beta: bool, use_weight: bool) -> tuple",
+    "_random": "_random(self, valid_moves: list) -> tuple",
+    "get_move": "get_move(self, board: cogs.othello.OthelloBoard, color: int)"
+   }
+  },
+  "OthelloBoard": {
+   "bases": "object",
+   "methods": {
+    "__init__": "__init__(self)",
+    "_can_place": "_can_place(self, row: int, col: int, color: int) -> bool",
+    "apply_move": "apply_move(self, row: int, col: int, color: int) -> bool",
+    "copy": "copy(self) -> 'OthelloBoard'",
+    "count_stones": "count_stones(self) -> tuple",
+    "flip_stones": "flip_stones(self, row: int, col: int, color: int)",
+    "get_valid_moves": "get_valid_moves(self, color: int) -> list",
+    "get_winner": "get_winner(self) -> int",
+    "is_game_over": "is_game_over(self) -> bool"
+   }
+  },
+  "OthelloCog": {
+   "bases": "Cog",
+   "methods": {
+    "__init__": "__init__(self, bot: discord.ext.commands.bot.Bot)",
+    "cog_load": "cog_load(self)"
+   }
+  },
+  "OthelloPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, show_stats: bool = True)",
+    "ai_button": "ai_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "pvp_button": "pvp_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "stats_button": "stats_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "OthelloSession": {
+   "bases": "object",
+   "methods": {
+    "__init__": "__init__(self, black_id: int, white_id, channel_id: int, guild_id, bet: int = 0, is_dm: bool = False, is_ai: bool = False, ai_level: int = 1, ai_mult: float = 2.0)",
+    "session_key": "session_key(self)"
+   }
+  },
+  "VCCheckView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, initiator_id: int, opponent: discord.member.Member, in_vc: bool, auto_vc_enabled: bool, bet: int = 0)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction)",
+    "use_other_channel": "use_other_channel(self, interaction: discord.interactions.Interaction)",
+    "use_vc_channel": "use_vc_channel(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "WEIGHT_TABLE": "value",
+  "_send_pvp_invitation": "async def(interaction: discord.interactions.Interaction, opponent: discord.member.Member, game_channel, bet: int = 0)",
+  "_show_vc_check": "async def(interaction: discord.interactions.Interaction, initiator_id: int, opponent, bet: int)",
+  "_start_ai_game": "async def(interaction: discord.interactions.Interaction, ai_level: int, bet: int)",
+  "end_game": "async def(channel, session: cogs.othello.OthelloSession, winner: int)",
+  "game_sessions": "value",
+  "generate_board_image": "def(board: cogs.othello.OthelloBoard, valid_moves: list) -> discord.file.File",
+  "process_move": "async def(interaction: discord.interactions.Interaction, session: cogs.othello.OthelloSession, row: int, col: int)",
+  "process_turn": "async def(channel, session: cogs.othello.OthelloSession)",
+  "setup": "async def(bot: discord.ext.commands.bot.Bot)",
+  "show_game_board": "async def(channel, session: cogs.othello.OthelloSession)",
+  "start_game": "async def(channel, session: cogs.othello.OthelloSession)"
+ },
+ "persistent_views": {
+  "OthelloPanelView": [
+   [
+    "Button",
+    "othello_panel_pvp",
+    "👥 PvP対戦"
+   ],
+   [
+    "Button",
+    "othello_panel_ai",
+    "🤖 AI対戦"
+   ],
+   [
+    "Button",
+    "othello_panel_stats",
+    "📊 自分の戦績"
+   ]
+  ]
+ }
+}

@@ -65,3 +65,35 @@ def fake_interaction(bot, guild_id, user_id=1):
 def all_messages(interaction):
     """応答とフォローアップで送った文字列を順に返す。"""
     return [c for c, _ in interaction.response.sent] + [c for c, _ in interaction.followup.sent]
+
+
+class FakeRole:
+    def __init__(self, id, name="role"):
+        self.id = id
+        self.name = name
+
+
+def fake_member(guild_id, role_ids=(), role_names=(), admin=False, user_id=1, display_name="ユーザー"):
+    roles = [FakeRole(r) for r in role_ids] + [FakeRole(10_000 + i, n) for i, n in enumerate(role_names)]
+    return types.SimpleNamespace(
+        id=user_id, display_name=display_name, mention=f"<@{user_id}>", roles=roles,
+        guild=types.SimpleNamespace(id=guild_id),
+        guild_permissions=types.SimpleNamespace(administrator=admin),
+    )
+
+
+class FakeChannel:
+    def __init__(self, id=1):
+        self.id = id
+        self.sent = []
+
+    async def send(self, content=None, **kwargs):
+        self.sent.append((content, kwargs))
+        return types.SimpleNamespace(id=len(self.sent), delete=_noop)
+
+    async def fetch_message(self, message_id):
+        return types.SimpleNamespace(id=message_id, delete=_noop)
+
+
+async def _noop(*a, **k):
+    return None
