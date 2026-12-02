@@ -42,13 +42,17 @@ from .control import (  # noqa: F401
     VCInvitePanelView,
     VCRenamePanelView,
 )
-from .purchase import (  # noqa: F401
+from .access import (  # noqa: F401
     panel_denial_reason,
     check_panel_permission,
     resolve_room_channel,
     find_existing_room,
+)
+from .purchase import (  # noqa: F401
     process_room_purchase,
     _process_room_purchase_inner,
+)
+from .duration_views import (  # noqa: F401
     GameVCDurationSelectView,
     GambleVCDurationSelectView,
     GameVCHourlyModal,

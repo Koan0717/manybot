@@ -12,7 +12,9 @@ from helpers import (
 )
 
 from .control import apply_duration_restrictions
-from .purchase import CustomRoomConfirmView, InnDurationSelectView, LuxuryInnDurationSelectView, panel_denial_reason, process_room_purchase
+from .access import panel_denial_reason
+from .duration_views import CustomRoomConfirmView, InnDurationSelectView, LuxuryInnDurationSelectView
+from .purchase import process_room_purchase
 
 
 class RoomView(discord.ui.View):
