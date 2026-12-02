@@ -107,6 +107,8 @@ describe('マイクラ連携の設定', () => {
       未接続: { ...DATA, status: { ...st, online: false, last_heartbeat_at: null, addon_version: null } },
       オフライン: { ...DATA, status: { ...st, online: false, last_heartbeat_at: ago(90000) }, settings: { ...DATA.settings, join_leave_channel_id: 'zz' } },
       更新あり: { ...DATA, status: { ...st, addon_version: '1.3.0', last_heartbeat_at: ago(4000) }, settings: { ...DATA.settings, is_enabled: false } },
+      ちょうど1時間前: { ...DATA, status: { ...st, last_heartbeat_at: ago(3600) } },
+      '59分59秒前': { ...DATA, status: { ...st, last_heartbeat_at: ago(3599) } },
       ログ未設定: { ...DATA, status: { ...st, addon_info: {}, online_players: [], max_players: null }, settings: { ...DATA.settings, join_leave_channel_id: '' }, links: [] },
     };
     const out: Record<string, any> = {};
@@ -193,7 +195,7 @@ describe('マイクラ連携の設定', () => {
     await clickText('アイテムを追加');
     await change(items()[2], ' minecraft:emerald ');
     await change(screen.getAllByPlaceholderText('表示名（例: ダイヤモンド）')[2], ' エメ ');
-    await change(screen.getAllByPlaceholderText('価格')[2], '1a2');
+    await change(screen.getAllByPlaceholderText('価格')[2], '1a.2');
     await clickText('アイテムを追加');
     await act(async () => { fireEvent.click(screen.getAllByTitle('削除')[1]); });
     await clickText('設定を保存する');
