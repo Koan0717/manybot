@@ -44,3 +44,22 @@ def test_result_summary_counts_and_caps_errors():
     s = t.result_summary(r)
     assert (s["created_roles"], s["created_channels"], s["reused_channels"], s["logs"]) == (1, 2, 1, 0)
     assert len(s["errors"]) == 30
+
+
+def test_every_attribute_used_by_the_bot_exists():
+    """admin.py・ipc.py は `server_template.build(...)` のように使っている。その名前がすべてあること。"""
+    import os
+    import re
+    root = os.path.dirname(os.path.dirname(__file__))
+    used = set()
+    for fn in ["cogs/admin.py", "cogs/ipc.py"]:
+        path = os.path.join(root, fn)
+        if os.path.isdir(path[:-3]):
+            files = [os.path.join(path[:-3], f) for f in os.listdir(path[:-3]) if f.endswith(".py")]
+        else:
+            files = [path]
+        for p in files:
+            with open(p, encoding="utf-8") as f:
+                used |= set(re.findall(r"\bserver_template\.([A-Za-z_]\w*)", f.read()))
+    assert used, "参照が1つも見つからない（探し方がおかしい）"
+    assert sorted(n for n in used if not hasattr(t, n)) == []
