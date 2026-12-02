@@ -1,5 +1,4 @@
-"""
-どう森機能（doumori リポジトリの「どうぶつの森林 Bot」を ManyBot に移植したもの）
+"""どう森機能（doumori リポジトリの「どうぶつの森林 Bot」を ManyBot に移植したもの）
 
 浮上（VC・チャット）でチケット → ショップで道具 → 釣り・虫捕りで図鑑 → ダブりを売却して鯖内通貨、
 マイル・デイリーミッション・階級・住民カード・総合操作パネルなど。
@@ -7,559 +6,64 @@
 - データはサーバーごとのDB（database.get_pool）。テーブルは doumori/db.py が自動作成する
 - サーバーごとに「どう森機能」を ON にしたサーバーだけで動く（ダッシュボードの どう森BOT → 基本設定）
 - 売却で得られる通貨は ManyBot の鯖内通貨（users.balance）
+
+役割ごとにファイルを分けている。bot.py からは今までどおり "cogs.doumori" として読み込む。
 """
 import datetime
 import random
 import re
 import time
-
 import discord
 from discord import app_commands
 from discord.ext import commands
-
 import database
 from doumori import db
 from doumori.data import BUG_LIST, FISH_LIST
-from helpers import get_setting
 
-FOOTER = "🍃 どうぶつの森林"
-ALL_CREATURES = {c["id"]: c for c in FISH_LIST + BUG_LIST}
-CATEGORY = {
-    "fish": {"list": FISH_LIST, "name": "魚", "item": "fishing_rod", "item_name": "つりざお", "emoji": "🎣"},
-    "bug": {"list": BUG_LIST, "name": "虫", "item": "bug_net", "item_name": "虫取り網", "emoji": "🦋"},
-}
-RARITY_COLORS = {"RARE": "#3498DB", "SUPER_RARE": "#9B59B6", "LEGENDARY": "#F1C40F"}
-SLOT_EMOJIS = [
-    "1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟",
-    "⑪", "⑫", "⑬", "⑭", "⑮", "⑯", "⑰", "⑱", "⑲", "⑳",
-    "㉑", "㉒", "㉓", "㉔", "㉕", "㉖", "㉗", "㉘", "㉙", "㉚",
-]
-DISABLED_MESSAGE = (
-    "🍃 このサーバーではどう森機能が有効になっていません。\n"
-    "運営の方はダッシュボードの「どう森BOT」→ 基本設定で有効にしてください。"
+from .common import (  # noqa: F401
+    FOOTER,
+    ALL_CREATURES,
+    CATEGORY,
+    RARITY_COLORS,
+    SLOT_EMOJIS,
+    DISABLED_MESSAGE,
+    color_of,
+    base_embed,
+    progress_bar,
+    currency_name,
+    _strip_symbols,
+    resolve_rank,
+    check_permission,
+    defer,
+    send,
+    resident_card_embed,
+    award_completion_role,
+)
+from .panel import (  # noqa: F401
+    PANEL_BUTTONS,
+    PANEL_CUSTOM_ID,
+    DoumoriPanelView,
+    build_panel_embed,
+)
+from .views import (  # noqa: F401
+    ApproveMissionButton,
+    done_button,
+    OwnerView,
+    BookView,
+    ShopView,
+    ExchangeView,
+    DiyModal,
+)
+from .settings_ui import (  # noqa: F401
+    _roles_text,
+    _channel_text,
+    DEST_LABELS,
+    ROLE_SETTINGS,
+    SettingsPanelView,
 )
 
 
-# ───────────────────────── 共通ヘルパー ─────────────────────────
-
-def color_of(hex_text: str, default: int = 0x2ECC71) -> discord.Color:
-    try:
-        return discord.Color(int(str(hex_text).lstrip("#"), 16))
-    except (TypeError, ValueError):
-        return discord.Color(default)
-
-
-def base_embed(title: str, description: str = None, color: str = "#2ECC71") -> discord.Embed:
-    embed = discord.Embed(title=title, description=description, color=color_of(color))
-    embed.set_footer(text=FOOTER)
-    embed.timestamp = discord.utils.utcnow()
-    return embed
-
-
-def progress_bar(current: int, total: int, length: int = 10) -> str:
-    total = max(1, total)
-    percent = max(0, min(100, current * 100 // total))
-    filled = max(0, min(length, round(length * current / total)))
-    return f"`[{'█' * filled}{'░' * (length - filled)}]` **{percent}%** ({current}/{total})"
-
-
-def currency_name(bot, guild_id: int) -> str:
-    try:
-        return get_setting(bot, "CURRENCY_NAME", guild_id) or "コイン"
-    except Exception:
-        return "コイン"
-
-
-def _strip_symbols(name: str) -> str:
-    return re.sub(r"^[^\w]+", "", name.strip())
-
-
-def resolve_rank(member, default_level: int, ranks: list[dict]) -> dict:
-    """メンバーの「新規住人 / 住人 / 常連住人 / 人気住人」ロールから階級を判定する（ロールが無ければ DB の階級）"""
-    if isinstance(member, discord.Member):
-        names = [r.name for r in member.roles]
-
-        def find(pred):
-            return next((n for n in names if pred(n)), None)
-
-        hit = find(lambda n: "人気住人" in n or "人気住民" in n)
-        if hit:
-            return {"level": 4, "name": "🌟 人気住人", "color": "#FFD700"}
-        hit = find(lambda n: "常連住人" in n or "常連住民" in n)
-        if hit:
-            return {"level": 3, "name": "☕ 常連住人", "color": "#E67E22"}
-        hit = find(lambda n: "新規住人" in n or "新規住民" in n)
-        if hit:
-            return {"level": 1, "name": "🌱 新規住人", "color": "#A8E6CF"}
-
-        def is_citizen(n):
-            if any(k in n for k in ("新規", "常連", "人気")) or ("住人" not in n and "住民" not in n):
-                return False
-            return _strip_symbols(n) in ("住人", "住民", "住人ロール", "住民ロール")
-
-        if find(is_citizen):
-            return {"level": 2, "name": "🏠 住人", "color": "#3498DB"}
-
-    rank = next((r for r in ranks if r["level"] == default_level), ranks[0] if ranks else None)
-    if not rank:
-        return {"level": 1, "name": "🌱 新規住人", "color": "#A8E6CF"}
-    return {"level": rank["level"], "name": rank["name"], "color": rank["color"]}
-
-
-async def check_permission(member, guild_id: int, perm_type: str = "admin") -> bool:
-    """サーバー管理者・管理者ロール、または機能ごとの担当ロールを持っているか"""
-    if not isinstance(member, discord.Member):
-        return False
-    perms = member.guild_permissions
-    if perms.administrator or perms.manage_guild:
-        return True
-    if perm_type == "mission_staff" and perms.manage_messages:
-        return True
-    settings = await db.get_settings(guild_id)
-    role_ids = {str(r.id) for r in member.roles}
-
-    def has(key):
-        values = settings.get(key) or []
-        return isinstance(values, list) and any(str(v) in role_ids for v in values)
-
-    if has("admin_role_ids"):
-        return True
-    key = {"mile_grant": "mile_grant_role_ids", "ticket_grant": "ticket_grant_role_ids",
-           "mission_staff": "mission_staff_role_ids"}.get(perm_type)
-    return bool(key and has(key))
-
-
-async def defer(interaction: discord.Interaction, ephemeral: bool):
-    if not interaction.response.is_done():
-        await interaction.response.defer(ephemeral=ephemeral, thinking=True)
-
-
-async def send(interaction: discord.Interaction, ephemeral: bool = False, **kwargs):
-    if interaction.response.is_done():
-        return await interaction.followup.send(ephemeral=ephemeral, wait=True, **kwargs)
-    await interaction.response.send_message(ephemeral=ephemeral, **kwargs)
-    return await interaction.original_response()
-
-
-async def resident_card_embed(guild: discord.Guild, user: discord.abc.User, member=None) -> discord.Embed:
-    miles = await db.get_user_miles(guild.id, user.id)
-    ranks = await db.get_ranks(guild.id)
-    rank = resolve_rank(member, miles["rank_level"] or 1, ranks)
-    embed = base_embed("🃏 住民カード", "━━━━━━━━━━━━━━━━━━", rank["color"])
-    embed.set_thumbnail(url=user.display_avatar.url)
-    embed.add_field(name="👤 名前", value=f"**{user.display_name}**", inline=True)
-    embed.add_field(name="⭐ 階級", value=f"**{rank['name']}**", inline=True)
-    embed.add_field(name="📈 ミッション達成", value=f"**＋{miles['mission_count'] or 0}** 回", inline=True)
-    embed.add_field(name="💰 ポイント (マイル)", value=f"**{(miles['miles'] or 0):,}** pt", inline=True)
-    embed.add_field(name="🏆 累計ミッション", value=f"**{miles['total_mission_count'] or 0}** 回", inline=True)
-    embed.set_footer(text=f"ステップアップ住民証 | 住民ID: {user.id}")
-    return embed
-
-
-async def award_completion_role(guild: discord.Guild, member, category: str, settings: dict) -> str | None:
-    """図鑑を全種そろえたら限定ロールを作成・付与する。付与したロール名を返す"""
-    if not isinstance(member, discord.Member):
-        return None
-    caught = {c["creature_id"] for c in await db.get_collection(guild.id, member.id, category)}
-    if len(caught) < len(CATEGORY[category]["list"]):
-        return None
-    name = str(settings.get(f"{category}_completion_role_name") or db.DEFAULT_SETTINGS[f"{category}_completion_role_name"])
-    try:
-        role = discord.utils.get(guild.roles, name=name)
-        if role is None:
-            role = await guild.create_role(
-                name=name, color=color_of(settings.get(f"{category}_completion_role_color"), 0xFFD700),
-                hoist=True, reason=f"図鑑コンプリート自動報酬ロール ({category})",
-            )
-        if role not in member.roles:
-            await member.add_roles(role, reason="図鑑コンプリート")
-            return name
-    except discord.HTTPException as e:
-        print(f"[Doumori] completion role failed ({category}): {e}")
-    return None
-
-
-# ───────────────────────── 操作パネル・承認ボタン ─────────────────────────
-
-PANEL_BUTTONS = [
-    # (key, label, style, row)
-    ("fish", "🎣 魚を釣る", discord.ButtonStyle.primary, 0),
-    ("bug", "🦋 虫を捕まえる", discord.ButtonStyle.success, 0),
-    ("shop", "🏪 タヌキショップ", discord.ButtonStyle.secondary, 0),
-    ("miles", "🌟 マイル確認", discord.ButtonStyle.primary, 1),
-    ("mission", "📅 ミッション", discord.ButtonStyle.success, 1),
-    ("diy", "🛠️ DIY作業台", discord.ButtonStyle.secondary, 1),
-    ("rankup", "⬆️ 階級アップ", discord.ButtonStyle.danger, 1),
-    ("fishbook", "📖 魚図鑑", discord.ButtonStyle.primary, 2),
-    ("bugbook", "📖 虫図鑑", discord.ButtonStyle.success, 2),
-    ("exchange", "🔀 両替", discord.ButtonStyle.secondary, 2),
-    ("sell", "💰 ダブり売却", discord.ButtonStyle.danger, 2),
-    ("card", "🃏 住民カード", discord.ButtonStyle.primary, 3),
-    ("profile", "📊 プロフィール", discord.ButtonStyle.secondary, 3),
-    ("leaderboard", "🏆 ランキング", discord.ButtonStyle.secondary, 3),
-    ("help", "❓ ヘルプ", discord.ButtonStyle.secondary, 3),
-]
-PANEL_CUSTOM_ID = "doumori:panel:{}"
-
-
-class DoumoriPanelView(discord.ui.View):
-    """総合操作パネル。Bot が再起動してもボタンが動くよう custom_id を固定する"""
-
-    def __init__(self):
-        super().__init__(timeout=None)
-        for key, label, style, row in PANEL_BUTTONS:
-            button = discord.ui.Button(label=label, style=style, row=row, custom_id=PANEL_CUSTOM_ID.format(key))
-            button.callback = self._make_callback(key)
-            self.add_item(button)
-
-    @staticmethod
-    def _make_callback(key: str):
-        async def callback(interaction: discord.Interaction):
-            cog = interaction.client.get_cog("Doumori")
-            if cog:
-                await cog.run_panel_action(interaction, key)
-        return callback
-
-
-def build_panel_embed(title: str, color: str) -> discord.Embed:
-    embed = base_embed(
-        title or db.DEFAULT_SETTINGS["panel_title"],
-        "下のボタンを押すだけで、採集・図鑑・マイルポイント・ランクアップなどの全機能が手軽に使えます！",
-        color or "#2ECC71",
-    )
-    embed.add_field(name="🎣 🦋 採集＆ショップ", value=(
-        "・**【魚を釣る】**: つりざおを消費して釣る\n"
-        "・**【虫を捕まえる】**: 虫取り網を消費して捕まえる\n"
-        "・**【タヌキショップ】**: マイルでチケット購入＆道具交換"), inline=False)
-    embed.add_field(name="🌟 📅 🛠️ ⬆️ マイル＆階級ステップアップ", value=(
-        "・**【マイル確認】**: 現在のマイルと階級状態を確認\n"
-        "・**【ミッション】**: 今日の階級別デイリーミッションを確認\n"
-        "・**【DIY作業台】**: 週1回のイベント開催告知でマイル獲得\n"
-        "・**【階級アップ】**: マイルを消費して次の階級に昇格！"), inline=False)
-    embed.add_field(name="📖 🔀 💰 図鑑・両替・売却", value=(
-        "・**【魚図鑑】/【虫図鑑】**: 各図鑑と完成率を確認\n"
-        "・**【両替】**: マイルを図鑑チケットに両替\n"
-        "・**【ダブり売却】**: 重複した生き物をまとめて鯖内通貨に換金"), inline=False)
-    embed.add_field(name="🃏 📊 🏆 ❓ 住民カード・プロフ・ランキング・ヘルプ", value=(
-        "・**【住民カード】**: 階級・ミッション達成回数・ポイント証を表示\n"
-        "・**【プロフィール】**: 自分の持ち物や図鑑完成率を確認\n"
-        "・**【ランキング】**: サーバー内完成率 Top 10\n"
-        "・**【ヘルプ】**: 遊び方ガイドを表示"), inline=False)
-    return embed
-
-
-class ApproveMissionButton(discord.ui.DynamicItem[discord.ui.Button], template=r"doumori:approve:(?P<uid>\d+):(?P<date>\d{4}-\d{2}-\d{2}):(?P<slot>\d+)"):
-    """ミッション報告の承認ボタン。Bot が再起動しても押せるよう、対象を custom_id に持たせる"""
-
-    def __init__(self, user_id: int, date_key: str, slot: int, label: str = "✅ 承認する"):
-        super().__init__(discord.ui.Button(
-            label=label, style=discord.ButtonStyle.success,
-            custom_id=f"doumori:approve:{user_id}:{date_key}:{slot}",
-        ))
-        self.user_id, self.date_key, self.slot = user_id, date_key, slot
-
-    @classmethod
-    async def from_custom_id(cls, interaction, item, match: re.Match):
-        return cls(int(match["uid"]), match["date"], int(match["slot"]))
-
-    async def callback(self, interaction: discord.Interaction):
-        cog = interaction.client.get_cog("Doumori")
-        if cog:
-            await cog.approve_mission(interaction, self.user_id, self.date_key, self.slot)
-
-
-def done_button(label: str) -> discord.ui.View:
-    view = discord.ui.View()
-    view.add_item(discord.ui.Button(label=label, style=discord.ButtonStyle.secondary, disabled=True))
-    return view
-
-
-# ───────────────────────── 本人だけが押せるビュー ─────────────────────────
-
-class OwnerView(discord.ui.View):
-    def __init__(self, owner_id: int, timeout: float):
-        super().__init__(timeout=timeout)
-        self.owner_id = owner_id
-        self.message: discord.Message | None = None
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.owner_id:
-            await interaction.response.send_message("⚠️ コマンドを実行した本人だけが操作できます。", ephemeral=True)
-            return False
-        return True
-
-    async def on_timeout(self):
-        for item in self.children:
-            item.disabled = True
-        if self.message:
-            try:
-                await self.message.edit(view=self)
-            except discord.HTTPException:
-                pass
-
-
-class BookView(OwnerView):
-    def __init__(self, owner_id: int, pages: list[discord.Embed]):
-        super().__init__(owner_id, timeout=120)
-        self.pages, self.page = pages, 0
-        self._sync()
-
-    def _sync(self):
-        self.prev.disabled = self.page == 0
-        self.next.disabled = self.page >= len(self.pages) - 1
-
-    @discord.ui.button(label="◀️ 前のページ", style=discord.ButtonStyle.secondary)
-    async def prev(self, interaction: discord.Interaction, button: discord.ui.Button):
-        self.page = max(0, self.page - 1)
-        self._sync()
-        await interaction.response.edit_message(embed=self.pages[self.page], view=self)
-
-    @discord.ui.button(label="次のページ ▶️", style=discord.ButtonStyle.secondary)
-    async def next(self, interaction: discord.Interaction, button: discord.ui.Button):
-        self.page = min(len(self.pages) - 1, self.page + 1)
-        self._sync()
-        await interaction.response.edit_message(embed=self.pages[self.page], view=self)
-
-
-class ShopView(OwnerView):
-    def __init__(self, cog: "Doumori", owner_id: int, guild_id: int):
-        super().__init__(owner_id, timeout=60)
-        self.cog, self.guild_id = cog, guild_id
-
-    async def refresh(self, interaction: discord.Interaction, notice: str = ""):
-        embed, state = await self.cog.shop_state(self.guild_id, self.owner_id, notice)
-        rate, rod_price, net_price = state["rate"], state["rod_price"], state["net_price"]
-        self.buy1.label = f"🎫 チケット×1購入 ({rate}pt)"
-        self.buy5.label = f"🎫 チケット×5購入 ({rate * 5}pt)"
-        self.rod.label = f"🐟 つりざおを交換 ({rod_price}枚)"
-        self.net.label = f"🦋 虫取り網を交換 ({net_price}枚)"
-        self.buy1.disabled = state["miles"] < rate
-        self.buy5.disabled = state["miles"] < rate * 5
-        self.rod.disabled = state["tickets"] < rod_price
-        self.net.disabled = state["tickets"] < net_price
-        if interaction.response.is_done():
-            await interaction.edit_original_response(embed=embed, view=self)
-        else:
-            await interaction.response.edit_message(embed=embed, view=self)
-        return embed
-
-    async def _buy_tickets(self, interaction: discord.Interaction, count: int):
-        rate = (await self.cog.shop_prices(self.guild_id))[0]
-        result = await db.buy_tickets_with_miles(self.guild_id, self.owner_id, count, rate)
-        if not result["success"]:
-            await interaction.response.send_message(
-                f"⚠️ マイルポイントが不足しています！（必要: {result['needed']}pt / 所持: {result['current']}pt）", ephemeral=True)
-            return
-        await self.refresh(interaction, f"✅ **{result['spent']}** pt を消費して **図鑑チケット ×{result['count']}** を購入しました！")
-
-    async def _buy_item(self, interaction: discord.Interaction, item_id: str):
-        _, rod_price, net_price = await self.cog.shop_prices(self.guild_id)
-        price = rod_price if item_id == "fishing_rod" else net_price
-        if await db.spend_tickets(self.guild_id, self.owner_id, price) is None:
-            await interaction.response.send_message("⚠️ 図鑑チケットが不足しています！", ephemeral=True)
-            return
-        await db.add_item(self.guild_id, self.owner_id, item_id, 1)
-        name = "🐟 つりざお" if item_id == "fishing_rod" else "🦋 虫取り網"
-        await self.refresh(interaction, f"✅ **{name}** を1つ交換しました！")
-
-    @discord.ui.button(label="🎫 チケット×1購入", style=discord.ButtonStyle.secondary, row=0)
-    async def buy1(self, interaction, button):
-        await self._buy_tickets(interaction, 1)
-
-    @discord.ui.button(label="🎫 チケット×5購入", style=discord.ButtonStyle.secondary, row=0)
-    async def buy5(self, interaction, button):
-        await self._buy_tickets(interaction, 5)
-
-    @discord.ui.button(label="🐟 つりざおを交換", style=discord.ButtonStyle.primary, row=1)
-    async def rod(self, interaction, button):
-        await self._buy_item(interaction, "fishing_rod")
-
-    @discord.ui.button(label="🦋 虫取り網を交換", style=discord.ButtonStyle.success, row=1)
-    async def net(self, interaction, button):
-        await self._buy_item(interaction, "bug_net")
-
-
-class ExchangeView(OwnerView):
-    def __init__(self, cog: "Doumori", owner_id: int, guild_id: int, rate: int, miles: int):
-        super().__init__(owner_id, timeout=60)
-        self.cog, self.guild_id, self.rate = cog, guild_id, rate
-        for count, style in ((1, discord.ButtonStyle.primary), (5, discord.ButtonStyle.primary), (10, discord.ButtonStyle.secondary)):
-            button = discord.ui.Button(label=f"🎫 チケット×{count}に両替 ({rate * count:,}pt)", style=style)
-            button.callback = self._make(count)
-            self.add_item(button)
-        self._sync(miles)
-
-    def _sync(self, miles: int):
-        for button, count in zip(self.children, (1, 5, 10)):
-            button.disabled = miles < self.rate * count
-
-    def _make(self, count: int):
-        async def callback(interaction: discord.Interaction):
-            result = await db.buy_tickets_with_miles(self.guild_id, self.owner_id, count, self.rate)
-            if result["success"]:
-                notice = f"✅ **{result['spent']:,}** pt を両替して **図鑑チケット ×{result['count']}** を入手しました！"
-            else:
-                notice = f"⚠️ **マイルが不足しています**（必要: {result['needed']:,}pt / 所持: {result['current']:,}pt）"
-            embed, miles = await self.cog.exchange_embed(self.guild_id, self.owner_id, self.rate, notice)
-            self._sync(miles)
-            await interaction.response.edit_message(embed=embed, view=self)
-        return callback
-
-
-class DiyModal(discord.ui.Modal, title="🛠️ DIY作業台 - イベント開催"):
-    event_title = discord.ui.TextInput(label="イベントのタイトル", max_length=100)
-    details = discord.ui.TextInput(label="開催日時・ルール・内容", style=discord.TextStyle.paragraph, max_length=1500)
-
-    def __init__(self, cog: "Doumori"):
-        super().__init__()
-        self.cog = cog
-
-    async def on_submit(self, interaction: discord.Interaction):
-        await self.cog.do_diy(interaction, str(self.event_title), str(self.details))
-
-
-# ───────────────────────── 設定パネル（/設定パネル） ─────────────────────────
-
-def _roles_text(ids) -> str:
-    if not isinstance(ids, list) or not ids:
-        return "*(未設定 - サーバー管理者のみ許可)*"
-    return " ".join(f"<@&{i}>" for i in ids)
-
-
-def _channel_text(cid) -> str:
-    return f"<#{cid}>" if cid else "*(未設定)*"
-
-
-DEST_LABELS = {"dm": "📩 メンバーのDM", "channel": "📢 指定チャンネル", "last_channel": "💬 最後に発言したチャンネル"}
-ROLE_SETTINGS = {
-    "admin_role_ids": ("👑 管理者ロール", "Botのすべての権限（設定変更、全コマンド操作）を持つロール"),
-    "mile_grant_role_ids": ("🌟 マイル付与ロール", "`/マイル付与` `/マイル没収` を実行できるスタッフロール"),
-    "ticket_grant_role_ids": ("🎫 チケット付与ロール", "`/チケット付与` `/チケット没収` を実行できるスタッフロール"),
-    "mission_staff_role_ids": ("📸 ミッション承認スタッフロール", "ミッション報告の承認ボタンを押せるロール"),
-}
-
-
-class SettingsPanelView(OwnerView):
-    def __init__(self, owner_id: int, guild_id: int):
-        super().__init__(owner_id, timeout=900)
-        self.guild_id = guild_id
-
-    async def show_main(self, interaction: discord.Interaction, notice: str = None):
-        await self._render(interaction, await self.build_main(), notice)
-
-    async def build_main(self) -> discord.Embed:
-        """メイン画面の表示内容とメニューを用意する"""
-        s = await db.get_settings(self.guild_id)
-        notify = "🔔 有効 (ON)" if db.as_bool(s.get("ticket_notify_enabled")) else "🔕 無効 (OFF)"
-        dest = s.get("ticket_notify_destination") or "last_channel"
-        dest_text = DEST_LABELS.get(dest, DEST_LABELS["last_channel"])
-        if dest == "channel":
-            dest_text += f" ({_channel_text(s.get('ticket_notify_channel_id'))})"
-        embed = base_embed(
-            "⚙️ どうぶつの森林 - サーバー設定パネル",
-            "Botの各種ロール権限や浮上通知先を設定できます。下のメニューから設定したい項目を選んでください。\n"
-            "*(※デイリーミッション枠数などはダッシュボードから設定できます)*",
-        )
-        for key, (label, _) in ROLE_SETTINGS.items():
-            embed.add_field(name=label, value=_roles_text(s.get(key)), inline=False)
-        embed.add_field(name="🎫 浮上特典通知設定", value=f"状態: **{notify}**\n送信先: **{dest_text}**", inline=True)
-        embed.add_field(name="📸 ミッション報告受付チャンネル", value=_channel_text(s.get("mission_report_channel_id")), inline=True)
-
-        self.clear_items()
-        select = discord.ui.Select(placeholder="⚙️ 設定する項目を選択してください", options=[
-            *(discord.SelectOption(label=label, value=key, description=desc[:100]) for key, (label, desc) in ROLE_SETTINGS.items()),
-            discord.SelectOption(label="📢 通知・報告チャンネル設定", value="notify", description="チケット獲得通知やミッション報告のチャンネル"),
-        ])
-        select.callback = self._on_category
-        self.add_item(select)
-        return embed
-
-    async def _render(self, interaction, embed, notice=None):
-        if interaction.response.is_done():
-            await interaction.edit_original_response(content=notice, embed=embed, view=self)
-        else:
-            await interaction.response.edit_message(content=notice, embed=embed, view=self)
-
-    def _back_button(self):
-        back = discord.ui.Button(label="🔙 メイン設定に戻る", style=discord.ButtonStyle.secondary, row=4)
-
-        async def go_back(interaction):
-            await self.show_main(interaction)
-        back.callback = go_back
-        return back
-
-    async def _on_category(self, interaction: discord.Interaction):
-        value = interaction.data["values"][0]
-        if value == "notify":
-            await self.show_notify(interaction)
-            return
-        s = await db.get_settings(self.guild_id)
-        label, desc = ROLE_SETTINGS[value]
-        embed = base_embed(label + "設定", f"**{desc}を設定します。**\n\n現在のロール: {_roles_text(s.get(value))}\n\n"
-                           "※ 下のメニューから選んでください（すべて外すと未設定になります）。", "#F1C40F")
-        self.clear_items()
-        select = discord.ui.RoleSelect(placeholder=f"{label}を選択（複数選択可）", min_values=0, max_values=25)
-
-        async def on_roles(i: discord.Interaction):
-            await db.save_settings(self.guild_id, {value: [str(r.id) for r in select.values]})
-            await self.show_main(i, "✅ **ロール設定を保存しました！**")
-        select.callback = on_roles
-        self.add_item(select)
-        self.add_item(self._back_button())
-        await self._render(interaction, embed)
-
-    async def show_notify(self, interaction: discord.Interaction, notice: str = None):
-        s = await db.get_settings(self.guild_id)
-        enabled = db.as_bool(s.get("ticket_notify_enabled"))
-        dest = s.get("ticket_notify_destination") or "last_channel"
-        embed = base_embed(
-            "📢 浮上通知＆報告チャンネル設定",
-            "**浮上特典（図鑑チケット）の獲得通知やミッション報告チャンネルを設定します。**\n\n"
-            f"・**通知の送信状態**: **{'🔔 有効' if enabled else '🔕 無効'}**\n"
-            f"・**通知メッセージの送信先**: **{DEST_LABELS.get(dest, DEST_LABELS['last_channel'])}**"
-            f"{' (' + _channel_text(s.get('ticket_notify_channel_id')) + ')' if dest == 'channel' else ''}\n"
-            f"・**ミッション報告受付チャンネル**: {_channel_text(s.get('mission_report_channel_id'))}",
-            "#34495E",
-        )
-        self.clear_items()
-
-        toggle = discord.ui.Button(label="🔕 通知をOFFにする" if enabled else "🔔 通知をONにする",
-                                   style=discord.ButtonStyle.danger if enabled else discord.ButtonStyle.success, row=0)
-
-        async def on_toggle(i):
-            await db.save_settings(self.guild_id, {"ticket_notify_enabled": not enabled})
-            await self.show_notify(i, f"✅ **浮上特典通知を {'【無効 (OFF)】' if enabled else '【有効 (ON)】'} に変更しました！**")
-        toggle.callback = on_toggle
-        self.add_item(toggle)
-        back = self._back_button()
-        back.row = 0
-        self.add_item(back)
-
-        dest_select = discord.ui.Select(row=1, placeholder="送信先を選択", options=[
-            discord.SelectOption(label=label, value=key, default=(key == dest)) for key, label in DEST_LABELS.items()
-        ])
-
-        async def on_dest(i):
-            await db.save_settings(self.guild_id, {"ticket_notify_destination": i.data["values"][0]})
-            await self.show_notify(i, "✅ **通知の送信先を更新しました！**")
-        dest_select.callback = on_dest
-        self.add_item(dest_select)
-
-        types = [discord.ChannelType.text, discord.ChannelType.news]
-        for row, key, placeholder in ((2, "ticket_notify_channel_id", "🎫 チケット獲得通知チャンネル（指定チャンネル用）"),
-                                      (3, "mission_report_channel_id", "📸 ミッション報告受付チャンネル")):
-            ch = discord.ui.ChannelSelect(row=row, placeholder=placeholder, channel_types=types)
-
-            async def on_channel(i, ch=ch, key=key):
-                await db.save_settings(self.guild_id, {key: str(ch.values[0].id)})
-                await self.show_notify(i, "✅ **チャンネル設定を保存しました！**")
-            ch.callback = on_channel
-            self.add_item(ch)
-        await self._render(interaction, embed, notice)
-
-
 # ───────────────────────── Cog ─────────────────────────
-
 class Doumori(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
