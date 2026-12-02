@@ -1,6 +1,5 @@
 {
  "names": {
-  "JST": "value",
   "ShopCog": {
    "bases": "Cog",
    "methods": {
