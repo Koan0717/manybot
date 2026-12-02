@@ -1,0 +1,35 @@
+{
+ "names": {
+  "Logging": {
+   "bases": "Cog",
+   "methods": {
+    "__init__": "__init__(self, bot)",
+    "check_manual_join": "check_manual_join(self, before, after, human_role)",
+    "cog_load": "cog_load(self)",
+    "find_used_invite": "find_used_invite(self, guild: discord.guild.Guild)",
+    "format_absolute_time": "format_absolute_time(self, dt: datetime.datetime) -> str",
+    "format_footer_time": "format_footer_time(self, dt: datetime.datetime) -> str",
+    "format_relative_time": "format_relative_time(self, dt: datetime.datetime) -> str",
+    "on_guild_channel_delete": "on_guild_channel_delete(self, channel)",
+    "on_guild_join": "on_guild_join(self, guild)",
+    "on_invite_create": "on_invite_create(self, invite)",
+    "on_invite_delete": "on_invite_delete(self, invite)",
+    "on_member_ban": "on_member_ban(self, guild, user)",
+    "on_member_join": "on_member_join(self, member: discord.member.Member)",
+    "on_member_remove": "on_member_remove(self, member: discord.member.Member)",
+    "on_member_unban": "on_member_unban(self, guild, user)",
+    "on_member_update": "on_member_update(self, before, after)",
+    "on_message": "on_message(self, message)",
+    "on_message_delete": "on_message_delete(self, message: discord.message.Message)",
+    "on_message_edit": "on_message_edit(self, before: discord.message.Message, after: discord.message.Message)",
+    "on_ready": "on_ready(self)",
+    "on_voice_state_update": "on_voice_state_update(self, member, before, after)",
+    "resolve_panel_issuer": "resolve_panel_issuer(self, guild: discord.guild.Guild, code: str) -> str",
+    "send_invite_create_log": "send_invite_create_log(self, invite)",
+    "update_invite_cache": "update_invite_cache(self, guild: discord.guild.Guild)"
+   }
+  },
+  "setup": "async def(bot)"
+ },
+ "persistent_views": {}
+}
