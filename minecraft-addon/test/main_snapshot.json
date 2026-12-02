@@ -1,0 +1,5765 @@
+{
+ "起動": [
+  [
+   "登録されたイベント",
+   [
+    "entityHurt",
+    "itemUse",
+    "playerLeave",
+    "playerSpawn",
+    "scriptEventReceive",
+    "startup"
+   ]
+  ],
+  [
+   "コマンド登録",
+   {
+    "name": "manybot:link",
+    "description": "Discord（ManyBot）とアカウントを連携するコードを表示します",
+    "permissionLevel": 0
+   }
+  ],
+  [
+   "コマンド登録",
+   {
+    "name": "manybot:balance",
+    "description": "所持金（Discordサーバーと共通の通貨）を表示します",
+    "permissionLevel": 0
+   }
+  ],
+  [
+   "コマンド登録",
+   {
+    "name": "manybot:pay",
+    "description": "連携済みのプレイヤーに通貨を送金します",
+    "permissionLevel": 0,
+    "mandatoryParameters": [
+     {
+      "name": "player",
+      "type": "String"
+     },
+     {
+      "name": "amount",
+      "type": "Integer"
+     }
+    ]
+   }
+  ],
+  [
+   "コマンド登録",
+   {
+    "name": "manybot:sell",
+    "description": "手に持ったアイテムをサーバーに即売りします（個数省略で全部）",
+    "permissionLevel": 0,
+    "optionalParameters": [
+     {
+      "name": "count",
+      "type": "Integer"
+     }
+    ]
+   }
+  ],
+  [
+   "コマンド登録",
+   {
+    "name": "manybot:shop",
+    "description": "ショップのメニューを開きます（売却・買取・自分の出品・サーバーに即売り）",
+    "permissionLevel": 0
+   }
+  ],
+  [
+   "コマンド登録",
+   {
+    "name": "manybot:shopsell",
+    "description": "売却: アイテムを出品します（何を・何個・1個いくらで売るか）",
+    "permissionLevel": 0
+   }
+  ],
+  [
+   "コマンド登録",
+   {
+    "name": "manybot:shopbuy",
+    "description": "買取: 出品しているプレイヤーを選んで、アイテムを買います",
+    "permissionLevel": 0
+   }
+  ],
+  [
+   "コマンド登録",
+   {
+    "name": "manybot:terminal",
+    "description": "情報端末（プロフィール・ショップ・ロビーへ）をもらいます",
+    "permissionLevel": 0
+   }
+  ],
+  [
+   "コマンド登録",
+   {
+    "name": "manybot:shopitem",
+    "description": "情報端末（プロフィール・ショップ・ロビーへ）をもらいます",
+    "permissionLevel": 0
+   }
+  ],
+  [
+   "コマンド登録",
+   {
+    "name": "manybot:menu",
+    "description": "情報端末のメニューを開きます",
+    "permissionLevel": 0
+   }
+  ],
+  [
+   "コマンド登録",
+   {
+    "name": "manybot:profile",
+    "description": "プロフィール（Discordとの連携・所持金・ロール）を表示します",
+    "permissionLevel": 0
+   }
+  ],
+  [
+   "コマンド登録",
+   {
+    "name": "manybot:lobby",
+    "description": "ロビーにテレポートします",
+    "permissionLevel": 0
+   }
+  ],
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/heartbeat",
+   {
+    "addon_version": "1.3.2",
+    "server_name": "テスト鯖",
+    "players": [
+     "Steve",
+     "Alex"
+    ],
+    "info": {
+     "server_net": true,
+     "server_admin": true,
+     "script_api": "2.0.0"
+    }
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "runInterval",
+   1200
+  ],
+  [
+   "console.info",
+   "[ManyBot] Bridge v1.3.2 started (https://dash.example)"
+  ],
+  "Steve: setOp(true)",
+  "Steve: manybot:op_granted = true",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/op",
+   {
+    "player": "Steve",
+    "status": "granted"
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Alex: commandPermissionLevel = 0",
+  "Alex: manybot:op_granted = false",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/op",
+   {
+    "player": "Alex",
+    "status": "revoked"
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve へ: §a[ManyBot]§r §6運営ロールを確認したので、OP権限を付与しました",
+  "Alex へ: §a[ManyBot]§r §7運営ロールが外れたため、OP権限を外しました"
+ ],
+ "ハートビート": [
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/heartbeat",
+   {
+    "addon_version": "1.3.2",
+    "server_name": "テスト鯖",
+    "players": [
+     "Steve",
+     "Alex"
+    ],
+    "info": {
+     "server_net": true,
+     "server_admin": true,
+     "script_api": "2.0.0"
+    }
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "console.warn",
+   "[ManyBot] heartbeat failed: 止まっています"
+  ],
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/heartbeat",
+   {
+    "addon_version": "1.3.2",
+    "server_name": "テスト鯖",
+    "players": [
+     "Steve",
+     "Alex"
+    ],
+    "info": {
+     "server_net": true,
+     "server_admin": true,
+     "script_api": "2.0.0"
+    }
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "console.warn",
+   "[ManyBot] heartbeat failed: ダッシュボードに接続できませんでした (Error: connection refused)"
+  ],
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/heartbeat",
+   {
+    "addon_version": "1.3.2",
+    "server_name": "テスト鯖",
+    "players": [
+     "Steve",
+     "Alex"
+    ],
+    "info": {
+     "server_net": true,
+     "server_admin": true,
+     "script_api": "2.0.0"
+    }
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "ロビーなし"
+  ],
+  [
+   "/manybot:lobby"
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:lobby",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r §cロビーが設定されていません（ダッシュボードの「ロビー設定」）",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/heartbeat",
+   {
+    "addon_version": "1.3.2",
+    "server_name": "テスト鯖",
+    "players": [
+     "Steve",
+     "Alex"
+    ],
+    "info": {
+     "server_net": true,
+     "server_admin": true,
+     "script_api": "2.0.0"
+    }
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ]
+ ],
+ "参加と退出": [
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/events",
+   {
+    "type": "join",
+    "player": "Steve",
+    "online": [
+     "Steve",
+     "Alex",
+     "Bob"
+    ]
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve へ: §a[ManyBot]§r おかえりなさい！ 所持金: §e1,234,567 ゴールド",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/events",
+   {
+    "type": "join",
+    "player": "Bob",
+    "online": [
+     "Steve",
+     "Alex",
+     "Bob"
+    ]
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Bob へ: §a[ManyBot]§r §7Discordと連携すると、サーバーの通貨をマイクラ内で使えます → §b/manybot:link",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/events",
+   {
+    "type": "join",
+    "player": "Bob",
+    "online": [
+     "Steve",
+     "Alex",
+     "Bob"
+    ]
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/events",
+   {
+    "type": "leave",
+    "player": "Bob",
+    "online": [
+     "Steve",
+     "Alex"
+    ]
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ]
+ ],
+ "連携_残高_送金": [
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/link",
+   {
+    "player": "Steve"
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:link",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r 連携コード: §e§l123456§r\n§7Webのメンバー画面（プロフィール → マイクラ連携）にこのコードを入力してください（5分間有効）\n§7※すでに連携済みです。入力すると連携先が置き換わります",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/link",
+   {
+    "player": "Steve"
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:link",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r 連携コード: §e§l654321§r\n§7Webのメンバー画面（プロフィール → マイクラ連携）にこのコードを入力してください（10分間有効）",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/link",
+   {
+    "player": "Steve"
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:link",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r §c少し待ってください",
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:balance",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r §cまだDiscordと連携していません → /manybot:link",
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:balance",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r 所持金: §e9,876 ゴールド",
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:balance",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r §cHTTP 500",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/pay",
+   {
+    "from": "Steve",
+    "to": "alex",
+    "amount": 300
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:pay",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r §balex§r に §e300 ゴールド§r を送金しました（残高 700）",
+  "Alex へ: §a[ManyBot]§r §bSteve§r から §e300 ゴールド§r を受け取りました",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/pay",
+   {
+    "from": "Steve",
+    "to": "Nobody",
+    "amount": 1
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:pay",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r §bNobody§r に §e1 ゴールド§r を送金しました（残高 699）",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/pay",
+   {
+    "from": "Steve",
+    "to": "alex",
+    "amount": 99999
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:pay",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r §c残高が足りません",
+  [
+   "コマンドの戻り値",
+   "manybot:link",
+   {
+    "status": "Failure",
+    "message": "プレイヤーだけが使えるコマンドです"
+   }
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:balance",
+   {
+    "status": "Failure",
+    "message": "プレイヤーだけが使えるコマンドです"
+   }
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:pay",
+   {
+    "status": "Failure",
+    "message": "プレイヤーだけが使えるコマンドです"
+   }
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:sell",
+   {
+    "status": "Failure",
+    "message": "プレイヤーだけが使えるコマンドです"
+   }
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:shop",
+   {
+    "status": "Failure",
+    "message": "プレイヤーだけが使えるコマンドです"
+   }
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:shopsell",
+   {
+    "status": "Failure",
+    "message": "プレイヤーだけが使えるコマンドです"
+   }
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:shopbuy",
+   {
+    "status": "Failure",
+    "message": "プレイヤーだけが使えるコマンドです"
+   }
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:terminal",
+   {
+    "status": "Failure",
+    "message": "プレイヤーだけが使えるコマンドです"
+   }
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:shopitem",
+   {
+    "status": "Failure",
+    "message": "プレイヤーだけが使えるコマンドです"
+   }
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:menu",
+   {
+    "status": "Failure",
+    "message": "プレイヤーだけが使えるコマンドです"
+   }
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:profile",
+   {
+    "status": "Failure",
+    "message": "プレイヤーだけが使えるコマンドです"
+   }
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:lobby",
+   {
+    "status": "Failure",
+    "message": "プレイヤーだけが使えるコマンドです"
+   }
+  ]
+ ],
+ "手に持ったアイテムを即売り": [
+  [
+   "コマンドの戻り値",
+   "manybot:sell",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve: slot0 = 空",
+  "Steve: slot3 = minecraft:diamond×3",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/sell",
+   {
+    "player": "Steve",
+    "item": "minecraft:diamond",
+    "count": 12
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve へ: §a[ManyBot]§r ダイヤ ×12 をサーバーに売って §e+600 ゴールド§r（残高 5,000）",
+  [
+   "コマンドの戻り値",
+   "manybot:sell",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve: slot3 = 空",
+  "Steve: slot4 = 空",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/sell",
+   {
+    "player": "Steve",
+    "item": "minecraft:diamond",
+    "count": 5
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve へ: §a[ManyBot]§r ダイヤ ×5 をサーバーに売って §e+250 ゴールド§r（残高 5,000）",
+  [
+   "コマンドの戻り値",
+   "manybot:sell",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve: slot0 = 空",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/sell",
+   {
+    "player": "Steve",
+    "item": "minecraft:oak_log",
+    "count": 3
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve: 受け取り minecraft:oak_log×3",
+  "Steve へ: §a[ManyBot]§r §c上限です（アイテムは返却しました）",
+  [
+   "コマンドの戻り値",
+   "manybot:sell",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r §cstone はサーバー即売りの対象ではありません（/manybot:shopsell で出品はできます）",
+  [
+   "コマンドの戻り値",
+   "manybot:sell",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r §c売りたいアイテムを手に持ってください（/manybot:shop でショップも開けます）",
+  [
+   "持ち物",
+   []
+  ]
+ ],
+ "情報端末": [
+  [
+   "コマンドの戻り値",
+   "manybot:terminal",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve: 受け取り minecraft:compass×1[§b§l情報端末|§7右クリック / 長押し / 使用ボタンで/§7プロフィール・ショップ・ロビーへ/§r§8manybot:terminal|keep]（1個あふれた）",
+  "Steve: 足元に落とす minecraft:compass×1[§b§l情報端末|§7右クリック / 長押し / 使用ボタンで/§7プロフィール・ショップ・ロビーへ/§r§8manybot:terminal|keep] @{\"x\":1,\"y\":2,\"z\":3}",
+  "Steve へ: §a[ManyBot]§r §b情報端末§rを渡しました。右クリック（スマホは長押し・それ以外は使用ボタン）でメニューが開きます",
+  [
+   "コマンドの戻り値",
+   "manybot:terminal",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve: 受け取り minecraft:compass×1[§b§l情報端末|§7右クリック / 長押し / 使用ボタンで/§7プロフィール・ショップ・ロビーへ/§r§8manybot:terminal|keep]",
+  "Steve へ: §a[ManyBot]§r §b情報端末§rを渡しました。右クリック（スマホは長押し・それ以外は使用ボタン）でメニューが開きます",
+  [
+   "コマンドの戻り値",
+   "manybot:shopitem",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r 情報端末はもう持っています",
+  [
+   "持ち物",
+   [
+    "0:minecraft:compass×1[§b§l情報端末|§7右クリック / 長押し / 使用ボタンで/§7プロフィール・ショップ・ロビーへ/§r§8manybot:terminal|keep]"
+   ]
+  ],
+  [
+   "使った",
+   "minecraft:compass×1",
+   "cancel",
+   false
+  ],
+  [
+   "使った",
+   "minecraft:compass×1[改名|§r§8manybot:shop]",
+   "cancel",
+   true
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n§cHTTP 500"
+   }
+  ],
+  [
+   "cancel",
+   true
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/profile?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§7情報端末へ"
+     ]
+    ],
+    "title": "§lプロフィール",
+    "body": "マイクラ: §fSteve\n§rDiscord: §fすてぃーぶ §c（サーバーにいません）\n§r所持金: §e1,000 ゴールド\n§rテキストレベル: §fLv.3 §7(40/100 XP)\n§rボイスレベル: §fLv.1 §7(0/50 XP)\n§r出品中: §f2件\n§r権限: §6運営（OP）\n§rロール: §7運営、メンバー\n§r連携日: §72026/1/2"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   3
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:profile",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/profile?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§aDiscordと連携する",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§7情報端末へ"
+     ]
+    ],
+    "title": "§lプロフィール",
+    "body": "マイクラ: §fSteve\n§rDiscord: §cまだ連携していません\n\n§7下の「Discordと連携する」でコードを出し、Webのメンバー画面（プロフィール → マイクラ連携）に入力してください。\n§7連携すると、サーバーの通貨をマイクラ内で使えるようになります。"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/link",
+   {
+    "player": "Steve"
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve へ: §a[ManyBot]§r 連携コード: §e§l111111§r\n§7Webのメンバー画面（プロフィール → マイクラ連携）にこのコードを入力してください（10分間有効）",
+  [
+   "コマンドの戻り値",
+   "manybot:profile",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/profile?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§7情報端末へ"
+     ]
+    ],
+    "title": "§lプロフィール",
+    "body": "マイクラ: §fSteve\n§rDiscord: §f42\n§r所持金: §e0 ゴールド\n§rテキストレベル: §fLv.0 §7(0/1 XP)\n§rボイスレベル: §fLv.0 §7(0/1 XP)\n§r出品中: §f0件\n§r権限: §fメンバー\n§rロール: §7なし"
+   }
+  ],
+  [
+   "返事",
+   "close"
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:menu",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n§cまだDiscordと連携していません（/manybot:link）"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/profile?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§7情報端末へ"
+     ]
+    ],
+    "title": "§lプロフィール",
+    "body": "§c取得できません"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n§cまだDiscordと連携していません（/manybot:link）"
+   }
+  ]
+ ],
+ "出品": [
+  [
+   "コマンドの戻り値",
+   "manybot:shopsell",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "item.diamond.name"
+        },
+        {
+         "text": "\n§7所持 ×27"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "item.dirt.name"
+        },
+        {
+         "text": "\n§7所持 ×64"
+        }
+       ]
+      },
+      "textures/blocks/dirt"
+     ],
+     [
+      "§7戻る"
+     ]
+    ],
+    "title": "§l売却（出品）",
+    "body": "売りたいアイテムを選んでください\n§7（名前・エンチャント付き、耐久が減ったもの、ポーションなどは出品できません）"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "modal",
+    "items": [
+     [
+      "text",
+      "何個売りますか？（所持 27個）",
+      "1〜27",
+      {
+       "defaultValue": "27"
+      }
+     ],
+     [
+      "text",
+      "1個の値段（ゴールド）\n§7参考: サーバー即売り 1個 50",
+      "例: 100",
+      {
+       "defaultValue": ""
+      }
+     ]
+    ],
+    "title": {
+     "rawtext": [
+      {
+       "translate": "item.diamond.name"
+      },
+      {
+       "text": " を出品"
+      }
+     ]
+    }
+   }
+  ],
+  [
+   "返事",
+   [
+    "999",
+    "10"
+   ]
+  ],
+  "Steve へ: §a[ManyBot]§r §c個数は1〜27で入力してください",
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "modal",
+    "items": [
+     [
+      "text",
+      "何個売りますか？（所持 27個）",
+      "1〜27",
+      {
+       "defaultValue": "999"
+      }
+     ],
+     [
+      "text",
+      "1個の値段（ゴールド）\n§7参考: サーバー即売り 1個 50",
+      "例: 100",
+      {
+       "defaultValue": "10"
+      }
+     ]
+    ],
+    "title": {
+     "rawtext": [
+      {
+       "translate": "item.diamond.name"
+      },
+      {
+       "text": " を出品"
+      }
+     ]
+    }
+   }
+  ],
+  [
+   "返事",
+   [
+    "15",
+    "0"
+   ]
+  ],
+  "Steve へ: §a[ManyBot]§r §c値段は1以上の整数で入力してください",
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "modal",
+    "items": [
+     [
+      "text",
+      "何個売りますか？（所持 27個）",
+      "1〜27",
+      {
+       "defaultValue": "15"
+      }
+     ],
+     [
+      "text",
+      "1個の値段（ゴールド）\n§7参考: サーバー即売り 1個 50",
+      "例: 100",
+      {
+       "defaultValue": "0"
+      }
+     ]
+    ],
+    "title": {
+     "rawtext": [
+      {
+       "translate": "item.diamond.name"
+      },
+      {
+       "text": " を出品"
+      }
+     ]
+    }
+   }
+  ],
+  [
+   "返事",
+   [
+    "15",
+    "100"
+   ]
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "message",
+    "items": [],
+    "title": "§l出品の確認",
+    "body": {
+     "rawtext": [
+      {
+       "text": "アイテム: §f"
+      },
+      {
+       "translate": "item.diamond.name"
+      },
+      {
+       "text": "\n§r個数: §f15個\n§r1個の値段: §e100 ゴールド\n§r全部売れたら: §e1,500 ゴールド\n\n§7出品するとアイテムはお店に預けられます。売れ残りは「自分の出品」から取り下げると戻ってきます。\n§7代金は売れたときにサーバーの通貨で入ります（オフライン中でも入ります）。"
+      }
+     ]
+    },
+    "button1": "§a出品する",
+    "button2": "やめる"
+   }
+  ],
+  [
+   "返事",
+   1
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "modal",
+    "items": [
+     [
+      "text",
+      "何個売りますか？（所持 27個）",
+      "1〜27",
+      {
+       "defaultValue": "15"
+      }
+     ],
+     [
+      "text",
+      "1個の値段（ゴールド）\n§7参考: サーバー即売り 1個 50",
+      "例: 100",
+      {
+       "defaultValue": "100"
+      }
+     ]
+    ],
+    "title": {
+     "rawtext": [
+      {
+       "translate": "item.diamond.name"
+      },
+      {
+       "text": " を出品"
+      }
+     ]
+    }
+   }
+  ],
+  [
+   "返事",
+   [
+    "15",
+    "100"
+   ]
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "message",
+    "items": [],
+    "title": "§l出品の確認",
+    "body": {
+     "rawtext": [
+      {
+       "text": "アイテム: §f"
+      },
+      {
+       "translate": "item.diamond.name"
+      },
+      {
+       "text": "\n§r個数: §f15個\n§r1個の値段: §e100 ゴールド\n§r全部売れたら: §e1,500 ゴールド\n\n§7出品するとアイテムはお店に預けられます。売れ残りは「自分の出品」から取り下げると戻ってきます。\n§7代金は売れたときにサーバーの通貨で入ります（オフライン中でも入ります）。"
+      }
+     ]
+    },
+    "button1": "§a出品する",
+    "button2": "やめる"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  "Steve: slot0 = minecraft:diamond×5",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/market/list",
+   {
+    "player": "Steve",
+    "item": "minecraft:diamond",
+    "name_key": "item.diamond.name",
+    "quantity": 15,
+    "unit_price": 100
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve へ: {\"rawtext\":[{\"text\":\"§a[ManyBot]§r \"},{\"text\":\"§a出品しました！§r \"},{\"translate\":\"item.diamond.name\"},{\"text\":\" ×15（1個 100 ゴールド）\"}]}",
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market?seller=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§a新しく出品する",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§7メニューへ"
+     ]
+    ],
+    "title": "§l自分の出品",
+    "body": "いま出品しているものはありません"
+   }
+  ],
+  [
+   "返事",
+   "close"
+  ],
+  [
+   "持ち物",
+   [
+    "0:minecraft:diamond×5",
+    "1:minecraft:diamond×5[名前つき|]",
+    "2:minecraft:diamond_sword×1",
+    "3:minecraft:potion×1",
+    "4:minecraft:dirt×64",
+    "5:minecraft:dirt×3",
+    "6:minecraft:oak_log×4",
+    "7:minecraft:compass×1[|§r§8manybot:terminal]",
+    "8:minecraft:diamond×7"
+   ]
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:shopsell",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "item.diamond.name"
+        },
+        {
+         "text": "\n§7所持 ×12"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "item.dirt.name"
+        },
+        {
+         "text": "\n§7所持 ×64"
+        }
+       ]
+      },
+      "textures/blocks/dirt"
+     ],
+     [
+      "§7戻る"
+     ]
+    ],
+    "title": "§l売却（出品）",
+    "body": "売りたいアイテムを選んでください\n§7（名前・エンチャント付き、耐久が減ったもの、ポーションなどは出品できません）"
+   }
+  ],
+  [
+   "返事",
+   1
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "modal",
+    "items": [
+     [
+      "text",
+      "何個売りますか？（所持 64個）",
+      "1〜64",
+      {
+       "defaultValue": "64"
+      }
+     ],
+     [
+      "text",
+      "1個の値段（ゴールド）\n§7参考: サーバー即売り 1個 1",
+      "例: 100",
+      {
+       "defaultValue": ""
+      }
+     ]
+    ],
+    "title": {
+     "rawtext": [
+      {
+       "translate": "item.dirt.name"
+      },
+      {
+       "text": " を出品"
+      }
+     ]
+    }
+   }
+  ],
+  [
+   "返事",
+   [
+    "64",
+    "1"
+   ]
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "message",
+    "items": [],
+    "title": "§l出品の確認",
+    "body": {
+     "rawtext": [
+      {
+       "text": "アイテム: §f"
+      },
+      {
+       "translate": "item.dirt.name"
+      },
+      {
+       "text": "\n§r個数: §f64個\n§r1個の値段: §e1 ゴールド\n§r全部売れたら: §e64 ゴールド\n\n§7出品するとアイテムはお店に預けられます。売れ残りは「自分の出品」から取り下げると戻ってきます。\n§7代金は売れたときにサーバーの通貨で入ります（オフライン中でも入ります）。"
+      }
+     ]
+    },
+    "button1": "§a出品する",
+    "button2": "やめる"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  "Steve: slot4 = 空",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/market/list",
+   {
+    "player": "Steve",
+    "item": "minecraft:dirt",
+    "name_key": "item.dirt.name",
+    "quantity": 64,
+    "unit_price": 1
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve: 受け取り minecraft:dirt×64",
+  "Steve へ: §a[ManyBot]§r §c出品の上限です（アイテムは返却しました）",
+  [
+   "持ち物",
+   [
+    "0:minecraft:diamond×5",
+    "1:minecraft:diamond×5[名前つき|]",
+    "2:minecraft:diamond_sword×1",
+    "3:minecraft:potion×1",
+    "4:minecraft:dirt×3",
+    "5:minecraft:dirt×64",
+    "6:minecraft:oak_log×4",
+    "7:minecraft:compass×1[|§r§8manybot:terminal]",
+    "8:minecraft:diamond×7"
+   ]
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:shopsell",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "item.diamond.name"
+        },
+        {
+         "text": "\n§7所持 ×12"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "item.dirt.name"
+        },
+        {
+         "text": "\n§7所持 ×3"
+        }
+       ]
+      },
+      "textures/blocks/dirt"
+     ],
+     [
+      "§7戻る"
+     ]
+    ],
+    "title": "§l売却（出品）",
+    "body": "売りたいアイテムを選んでください\n§7（名前・エンチャント付き、耐久が減ったもの、ポーションなどは出品できません）"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "modal",
+    "items": [
+     [
+      "text",
+      "何個売りますか？（所持 12個）",
+      "1〜12",
+      {
+       "defaultValue": "12"
+      }
+     ],
+     [
+      "text",
+      "1個の値段（ゴールド）\n§7参考: サーバー即売り 1個 50",
+      "例: 100",
+      {
+       "defaultValue": ""
+      }
+     ]
+    ],
+    "title": {
+     "rawtext": [
+      {
+       "translate": "item.diamond.name"
+      },
+      {
+       "text": " を出品"
+      }
+     ]
+    }
+   }
+  ],
+  [
+   "返事",
+   [
+    "12",
+    "5"
+   ]
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "message",
+    "items": [],
+    "title": "§l出品の確認",
+    "body": {
+     "rawtext": [
+      {
+       "text": "アイテム: §f"
+      },
+      {
+       "translate": "item.diamond.name"
+      },
+      {
+       "text": "\n§r個数: §f12個\n§r1個の値段: §e5 ゴールド\n§r全部売れたら: §e60 ゴールド\n\n§7出品するとアイテムはお店に預けられます。売れ残りは「自分の出品」から取り下げると戻ってきます。\n§7代金は売れたときにサーバーの通貨で入ります（オフライン中でも入ります）。"
+      }
+     ]
+    },
+    "button1": "§a出品する",
+    "button2": "やめる"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  "Steve へ: §a[ManyBot]§r §cアイテムが足りなくなりました",
+  [
+   "コマンドの戻り値",
+   "manybot:shopsell",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "item.dirt.name"
+        },
+        {
+         "text": "\n§7所持 ×3"
+        }
+       ]
+      },
+      "textures/blocks/dirt"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "item.diamond.name"
+        },
+        {
+         "text": "\n§7所持 ×7"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      "§7戻る"
+     ]
+    ],
+    "title": "§l売却（出品）",
+    "body": "売りたいアイテムを選んでください\n§7（名前・エンチャント付き、耐久が減ったもの、ポーションなどは出品できません）"
+   }
+  ],
+  [
+   "返事",
+   2
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§l§6売却§r\n§7何を・何個・いくらで出品するか",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§l§b買取§r\n§7プレイヤーの出品を選んで買う",
+      "textures/ui/icon_recipe_item"
+     ],
+     [
+      "§l自分の出品§r\n§7いま売っているもの・取り下げ",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§lサーバーに即売り§r\n§7決まった値段ですぐ売れる",
+      "textures/items/emerald"
+     ],
+     [
+      "§7情報端末へ"
+     ]
+    ],
+    "title": "§lショップ",
+    "body": "所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "close"
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:shopsell",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§7戻る"
+     ]
+    ],
+    "title": "§l売却（出品）",
+    "body": "§c出品できるアイテムを持っていません"
+   }
+  ],
+  [
+   "返事",
+   "close"
+  ]
+ ],
+ "自分の出品と取り下げ": [
+  [
+   "コマンドの戻り値",
+   "manybot:shop",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§l§6売却§r\n§7何を・何個・いくらで出品するか",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§l§b買取§r\n§7プレイヤーの出品を選んで買う",
+      "textures/ui/icon_recipe_item"
+     ],
+     [
+      "§l自分の出品§r\n§7いま売っているもの・取り下げ",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§lサーバーに即売り§r\n§7決まった値段ですぐ売れる",
+      "textures/items/emerald"
+     ],
+     [
+      "§7情報端末へ"
+     ]
+    ],
+    "title": "§lショップ",
+    "body": "所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   2
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market?seller=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "item.diamond.name"
+        },
+        {
+         "text": " ×130\n§71個 100 ・ 計 13,000 ゴールド"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "mod:thing"
+        },
+        {
+         "text": " ×1\n§71個 5 ・ 計 5 ゴールド"
+        }
+       ]
+      }
+     ],
+     [
+      "§a新しく出品する",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§7メニューへ"
+     ]
+    ],
+    "title": "§l自分の出品",
+    "body": "いま 2件 出品中（全部売れたら §e13,005 ゴールド§r）\n§7選ぶと取り下げられます"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "message",
+    "items": [],
+    "title": "§l出品の取り下げ",
+    "body": {
+     "rawtext": [
+      {
+       "translate": "item.diamond.name"
+      },
+      {
+       "text": " ×130（1個 100 ゴールド）を取り下げますか？\n§7売れ残っている分がインベントリに戻ります。"
+      }
+     ]
+    },
+    "button1": "§c取り下げる",
+    "button2": "やめる"
+   }
+  ],
+  [
+   "返事",
+   1
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market?seller=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "item.diamond.name"
+        },
+        {
+         "text": " ×130\n§71個 100 ・ 計 13,000 ゴールド"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "mod:thing"
+        },
+        {
+         "text": " ×1\n§71個 5 ・ 計 5 ゴールド"
+        }
+       ]
+      }
+     ],
+     [
+      "§a新しく出品する",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§7メニューへ"
+     ]
+    ],
+    "title": "§l自分の出品",
+    "body": "いま 2件 出品中（全部売れたら §e13,005 ゴールド§r）\n§7選ぶと取り下げられます"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "message",
+    "items": [],
+    "title": "§l出品の取り下げ",
+    "body": {
+     "rawtext": [
+      {
+       "translate": "item.diamond.name"
+      },
+      {
+       "text": " ×130（1個 100 ゴールド）を取り下げますか？\n§7売れ残っている分がインベントリに戻ります。"
+      }
+     ]
+    },
+    "button1": "§c取り下げる",
+    "button2": "やめる"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/market/cancel",
+   {
+    "player": "Steve",
+    "listing_id": "L1"
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve: 受け取り minecraft:diamond×64",
+  "Steve: 受け取り minecraft:diamond×64",
+  "Steve: 受け取り minecraft:diamond×2",
+  "Steve へ: {\"rawtext\":[{\"text\":\"§a[ManyBot]§r \"},{\"text\":\"取り下げました。\"},{\"translate\":\"item.diamond.name\"},{\"text\":\" ×130 を返却しました\"}]}",
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market?seller=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "item.diamond.name"
+        },
+        {
+         "text": " ×130\n§71個 100 ・ 計 13,000 ゴールド"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "mod:thing"
+        },
+        {
+         "text": " ×1\n§71個 5 ・ 計 5 ゴールド"
+        }
+       ]
+      }
+     ],
+     [
+      "§a新しく出品する",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§7メニューへ"
+     ]
+    ],
+    "title": "§l自分の出品",
+    "body": "いま 2件 出品中（全部売れたら §e13,005 ゴールド§r）\n§7選ぶと取り下げられます"
+   }
+  ],
+  [
+   "返事",
+   1
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "message",
+    "items": [],
+    "title": "§l出品の取り下げ",
+    "body": {
+     "rawtext": [
+      {
+       "text": "mod:thing"
+      },
+      {
+       "text": " ×1（1個 5 ゴールド）を取り下げますか？\n§7売れ残っている分がインベントリに戻ります。"
+      }
+     ]
+    },
+    "button1": "§c取り下げる",
+    "button2": "やめる"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/market/cancel",
+   {
+    "player": "Steve",
+    "listing_id": "L2"
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve へ: §a[ManyBot]§r §cもう売れました",
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market?seller=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "item.diamond.name"
+        },
+        {
+         "text": " ×130\n§71個 100 ・ 計 13,000 ゴールド"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "mod:thing"
+        },
+        {
+         "text": " ×1\n§71個 5 ・ 計 5 ゴールド"
+        }
+       ]
+      }
+     ],
+     [
+      "§a新しく出品する",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§7メニューへ"
+     ]
+    ],
+    "title": "§l自分の出品",
+    "body": "いま 2件 出品中（全部売れたら §e13,005 ゴールド§r）\n§7選ぶと取り下げられます"
+   }
+  ],
+  [
+   "返事",
+   "close"
+  ],
+  [
+   "持ち物",
+   [
+    "0:minecraft:diamond×64",
+    "1:minecraft:diamond×64",
+    "2:minecraft:diamond×2"
+   ]
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:shop",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§l§6売却§r\n§7何を・何個・いくらで出品するか",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§l§b買取§r\n§7プレイヤーの出品を選んで買う",
+      "textures/ui/icon_recipe_item"
+     ],
+     [
+      "§l自分の出品§r\n§7いま売っているもの・取り下げ",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§lサーバーに即売り§r\n§7決まった値段ですぐ売れる",
+      "textures/items/emerald"
+     ],
+     [
+      "§7情報端末へ"
+     ]
+    ],
+    "title": "§lショップ",
+    "body": "所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   2
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market?seller=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "item.diamond.name"
+        },
+        {
+         "text": " ×130\n§71個 100 ・ 計 13,000 ゴールド"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "mod:thing"
+        },
+        {
+         "text": " ×1\n§71個 5 ・ 計 5 ゴールド"
+        }
+       ]
+      }
+     ],
+     [
+      "§a新しく出品する",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§7メニューへ"
+     ]
+    ],
+    "title": "§l自分の出品",
+    "body": "いま 2件 出品中（全部売れたら §e13,005 ゴールド§r）\n§7選ぶと取り下げられます"
+   }
+  ],
+  [
+   "返事",
+   2
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "item.diamond.name"
+        },
+        {
+         "text": "\n§7所持 ×130"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      "§7戻る"
+     ]
+    ],
+    "title": "§l売却（出品）",
+    "body": "売りたいアイテムを選んでください\n§7（名前・エンチャント付き、耐久が減ったもの、ポーションなどは出品できません）"
+   }
+  ],
+  [
+   "返事",
+   "close"
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:shop",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§l§6売却§r\n§7何を・何個・いくらで出品するか",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§l§b買取§r\n§7プレイヤーの出品を選んで買う",
+      "textures/ui/icon_recipe_item"
+     ],
+     [
+      "§l自分の出品§r\n§7いま売っているもの・取り下げ",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§lサーバーに即売り§r\n§7決まった値段ですぐ売れる",
+      "textures/items/emerald"
+     ],
+     [
+      "§7情報端末へ"
+     ]
+    ],
+    "title": "§lショップ",
+    "body": "所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   2
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market?seller=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "item.diamond.name"
+        },
+        {
+         "text": " ×130\n§71個 100 ・ 計 13,000 ゴールド"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "mod:thing"
+        },
+        {
+         "text": " ×1\n§71個 5 ・ 計 5 ゴールド"
+        }
+       ]
+      }
+     ],
+     [
+      "§a新しく出品する",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§7メニューへ"
+     ]
+    ],
+    "title": "§l自分の出品",
+    "body": "いま 2件 出品中（全部売れたら §e13,005 ゴールド§r）\n§7選ぶと取り下げられます"
+   }
+  ],
+  [
+   "返事",
+   3
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§l§6売却§r\n§7何を・何個・いくらで出品するか",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§l§b買取§r\n§7プレイヤーの出品を選んで買う",
+      "textures/ui/icon_recipe_item"
+     ],
+     [
+      "§l自分の出品§r\n§7いま売っているもの・取り下げ",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§lサーバーに即売り§r\n§7決まった値段ですぐ売れる",
+      "textures/items/emerald"
+     ],
+     [
+      "§7情報端末へ"
+     ]
+    ],
+    "title": "§lショップ",
+    "body": "所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "close"
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:shop",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§l§6売却§r\n§7何を・何個・いくらで出品するか",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§l§b買取§r\n§7プレイヤーの出品を選んで買う",
+      "textures/ui/icon_recipe_item"
+     ],
+     [
+      "§l自分の出品§r\n§7いま売っているもの・取り下げ",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§lサーバーに即売り§r\n§7決まった値段ですぐ売れる",
+      "textures/items/emerald"
+     ],
+     [
+      "§7情報端末へ"
+     ]
+    ],
+    "title": "§lショップ",
+    "body": "所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   2
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market?seller=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve へ: §a[ManyBot]§r §cDBエラー"
+ ],
+ "購入": [
+  [
+   "コマンドの戻り値",
+   "manybot:shopbuy",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lAlex§r\n§72件の出品 ・ §aオンライン",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lZed§r\n§71件の出品",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§7メニューへ"
+     ]
+    ],
+    "title": "§l買取（購入）",
+    "body": "お店（出品しているプレイヤー）を選んでください"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market?seller=Alex",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "tile.log.oak.name"
+        },
+        {
+         "text": "\n§71個 §e30 ゴールド§7 ・ 在庫 100個"
+        }
+       ]
+      },
+      "textures/blocks/log_oak"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "dirt"
+        },
+        {
+         "text": "\n§71個 §e1 ゴールド§7 ・ 在庫 1個"
+        }
+       ]
+      },
+      "textures/blocks/dirt"
+     ],
+     [
+      "§7お店の一覧へ"
+     ]
+    ],
+    "title": "§lAlex のお店",
+    "body": "所持金: §e100 ゴールド\n§7買うアイテムを選んでください"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "modal",
+    "items": [
+     [
+      "text",
+      "在庫 100個 ・ 1個 30 ゴールド\n§7所持金で買えるのは 3個まで\n§r何個買いますか？",
+      "1〜100",
+      {
+       "defaultValue": "1"
+      }
+     ]
+    ],
+    "title": {
+     "rawtext": [
+      {
+       "translate": "tile.log.oak.name"
+      },
+      {
+       "text": " を買う"
+      }
+     ]
+    }
+   }
+  ],
+  [
+   "返事",
+   [
+    "abc"
+   ]
+  ],
+  "Steve へ: §a[ManyBot]§r §c個数は1〜100で入力してください",
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "modal",
+    "items": [
+     [
+      "text",
+      "在庫 100個 ・ 1個 30 ゴールド\n§7所持金で買えるのは 3個まで\n§r何個買いますか？",
+      "1〜100",
+      {
+       "defaultValue": "1"
+      }
+     ]
+    ],
+    "title": {
+     "rawtext": [
+      {
+       "translate": "tile.log.oak.name"
+      },
+      {
+       "text": " を買う"
+      }
+     ]
+    }
+   }
+  ],
+  [
+   "返事",
+   [
+    "70"
+   ]
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "message",
+    "items": [],
+    "title": "§l購入の確認",
+    "body": {
+     "rawtext": [
+      {
+       "text": "お店: §fAlex\n§rアイテム: §f"
+      },
+      {
+       "translate": "tile.log.oak.name"
+      },
+      {
+       "text": "\n§r個数: §f70個（1個 30）\n§r合計: §e2,100 ゴールド\n§r購入後の所持金: §e-2,000 ゴールド"
+      }
+     ]
+    },
+    "button1": "§a購入する",
+    "button2": "やめる"
+   }
+  ],
+  [
+   "返事",
+   1
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market?seller=Alex",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "tile.log.oak.name"
+        },
+        {
+         "text": "\n§71個 §e30 ゴールド§7 ・ 在庫 100個"
+        }
+       ]
+      },
+      "textures/blocks/log_oak"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "dirt"
+        },
+        {
+         "text": "\n§71個 §e1 ゴールド§7 ・ 在庫 1個"
+        }
+       ]
+      },
+      "textures/blocks/dirt"
+     ],
+     [
+      "§7お店の一覧へ"
+     ]
+    ],
+    "title": "§lAlex のお店",
+    "body": "所持金: §e100 ゴールド\n§7買うアイテムを選んでください"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "modal",
+    "items": [
+     [
+      "text",
+      "在庫 100個 ・ 1個 30 ゴールド\n§7所持金で買えるのは 3個まで\n§r何個買いますか？",
+      "1〜100",
+      {
+       "defaultValue": "1"
+      }
+     ]
+    ],
+    "title": {
+     "rawtext": [
+      {
+       "translate": "tile.log.oak.name"
+      },
+      {
+       "text": " を買う"
+      }
+     ]
+    }
+   }
+  ],
+  [
+   "返事",
+   [
+    "70"
+   ]
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "message",
+    "items": [],
+    "title": "§l購入の確認",
+    "body": {
+     "rawtext": [
+      {
+       "text": "お店: §fAlex\n§rアイテム: §f"
+      },
+      {
+       "translate": "tile.log.oak.name"
+      },
+      {
+       "text": "\n§r個数: §f70個（1個 30）\n§r合計: §e2,100 ゴールド\n§r購入後の所持金: §e-2,000 ゴールド"
+      }
+     ]
+    },
+    "button1": "§a購入する",
+    "button2": "やめる"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/market/buy",
+   {
+    "player": "Steve",
+    "listing_id": "A1",
+    "quantity": 70,
+    "unit_price": 30
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve: 受け取り minecraft:oak_log×64",
+  "Steve: 受け取り minecraft:oak_log×6",
+  "Steve へ: {\"rawtext\":[{\"text\":\"§a[ManyBot]§r \"},{\"text\":\"§a購入しました！§r \"},{\"translate\":\"tile.log.oak.name\"},{\"text\":\" ×70（§e-2,100 ゴールド§r ・ 残高 10）\"}]}",
+  "Alex へ: {\"rawtext\":[{\"text\":\"§a[ManyBot]§r \"},{\"text\":\"§bSteve§r が \"},{\"translate\":\"tile.log.oak.name\"},{\"text\":\" ×70 を買いました（§e+2,100 ゴールド§r ・ 残り70個）\"}]}",
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market?seller=Alex",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "tile.log.oak.name"
+        },
+        {
+         "text": "\n§71個 §e30 ゴールド§7 ・ 在庫 100個"
+        }
+       ]
+      },
+      "textures/blocks/log_oak"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "dirt"
+        },
+        {
+         "text": "\n§71個 §e1 ゴールド§7 ・ 在庫 1個"
+        }
+       ]
+      },
+      "textures/blocks/dirt"
+     ],
+     [
+      "§7お店の一覧へ"
+     ]
+    ],
+    "title": "§lAlex のお店",
+    "body": "所持金: §e100 ゴールド\n§7買うアイテムを選んでください"
+   }
+  ],
+  [
+   "返事",
+   "close"
+  ],
+  [
+   "持ち物",
+   [
+    "0:minecraft:oak_log×64",
+    "1:minecraft:oak_log×6"
+   ]
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:shopbuy",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lAlex§r\n§72件の出品 ・ §aオンライン",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lZed§r\n§71件の出品",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§7メニューへ"
+     ]
+    ],
+    "title": "§l買取（購入）",
+    "body": "お店（出品しているプレイヤー）を選んでください"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market?seller=Alex",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "tile.log.oak.name"
+        },
+        {
+         "text": "\n§71個 §e30 ゴールド§7 ・ 在庫 100個"
+        }
+       ]
+      },
+      "textures/blocks/log_oak"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "dirt"
+        },
+        {
+         "text": "\n§71個 §e1 ゴールド§7 ・ 在庫 1個"
+        }
+       ]
+      },
+      "textures/blocks/dirt"
+     ],
+     [
+      "§7お店の一覧へ"
+     ]
+    ],
+    "title": "§lAlex のお店",
+    "body": "§cまだDiscordと連携していません（/manybot:link）\n§7買うアイテムを選んでください"
+   }
+  ],
+  [
+   "返事",
+   1
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "modal",
+    "items": [
+     [
+      "text",
+      "在庫 1個 ・ 1個 1 ゴールド\n§7所持金で買えるのは 1個まで\n§r何個買いますか？",
+      "1〜1",
+      {
+       "defaultValue": "1"
+      }
+     ]
+    ],
+    "title": {
+     "rawtext": [
+      {
+       "text": "dirt"
+      },
+      {
+       "text": " を買う"
+      }
+     ]
+    }
+   }
+  ],
+  [
+   "返事",
+   [
+    "1"
+   ]
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "message",
+    "items": [],
+    "title": "§l購入の確認",
+    "body": {
+     "rawtext": [
+      {
+       "text": "お店: §fAlex\n§rアイテム: §f"
+      },
+      {
+       "text": "dirt"
+      },
+      {
+       "text": "\n§r個数: §f1個（1個 1）\n§r合計: §e1 ゴールド\n"
+      }
+     ]
+    },
+    "button1": "§a購入する",
+    "button2": "やめる"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/market/buy",
+   {
+    "player": "Steve",
+    "listing_id": "A2",
+    "quantity": 1,
+    "unit_price": 1
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve: 受け取り minecraft:dirt×1",
+  "Steve へ: {\"rawtext\":[{\"text\":\"§a[ManyBot]§r \"},{\"text\":\"§a購入しました！§r \"},{\"text\":\"dirt\"},{\"text\":\" ×1（§e-1 ゴールド§r ・ 残高 9）\"}]}",
+  "Alex へ: {\"rawtext\":[{\"text\":\"§a[ManyBot]§r \"},{\"text\":\"§bSteve§r が \"},{\"text\":\"dirt\"},{\"text\":\" ×1 を買いました（§e+1 ゴールド§r ・ 売り切れ）\"}]}",
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market?seller=Alex",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "tile.log.oak.name"
+        },
+        {
+         "text": "\n§71個 §e30 ゴールド§7 ・ 在庫 100個"
+        }
+       ]
+      },
+      "textures/blocks/log_oak"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "dirt"
+        },
+        {
+         "text": "\n§71個 §e1 ゴールド§7 ・ 在庫 1個"
+        }
+       ]
+      },
+      "textures/blocks/dirt"
+     ],
+     [
+      "§7お店の一覧へ"
+     ]
+    ],
+    "title": "§lAlex のお店",
+    "body": "§cまだDiscordと連携していません（/manybot:link）\n§7買うアイテムを選んでください"
+   }
+  ],
+  [
+   "返事",
+   2
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lAlex§r\n§72件の出品 ・ §aオンライン",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lZed§r\n§71件の出品",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§7メニューへ"
+     ]
+    ],
+    "title": "§l買取（購入）",
+    "body": "お店（出品しているプレイヤー）を選んでください"
+   }
+  ],
+  [
+   "返事",
+   2
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§l§6売却§r\n§7何を・何個・いくらで出品するか",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§l§b買取§r\n§7プレイヤーの出品を選んで買う",
+      "textures/ui/icon_recipe_item"
+     ],
+     [
+      "§l自分の出品§r\n§7いま売っているもの・取り下げ",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§lサーバーに即売り§r\n§7決まった値段ですぐ売れる",
+      "textures/items/emerald"
+     ],
+     [
+      "§7情報端末へ"
+     ]
+    ],
+    "title": "§lショップ",
+    "body": "§cまだDiscordと連携していません（/manybot:link）"
+   }
+  ],
+  [
+   "返事",
+   "close"
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:shopbuy",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lAlex§r\n§72件の出品 ・ §aオンライン",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lZed§r\n§71件の出品",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§7メニューへ"
+     ]
+    ],
+    "title": "§l買取（購入）",
+    "body": "お店（出品しているプレイヤー）を選んでください"
+   }
+  ],
+  [
+   "返事",
+   1
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market?seller=Zed",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "item.diamond.name"
+        },
+        {
+         "text": "\n§71個 §e9 ゴールド§7 ・ 在庫 2個"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      "§7お店の一覧へ"
+     ]
+    ],
+    "title": "§lZed のお店",
+    "body": "§cまだDiscordと連携していません（/manybot:link）\n§7買うアイテムを選んでください"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "modal",
+    "items": [
+     [
+      "text",
+      "在庫 2個 ・ 1個 9 ゴールド\n§7所持金で買えるのは 2個まで\n§r何個買いますか？",
+      "1〜2",
+      {
+       "defaultValue": "1"
+      }
+     ]
+    ],
+    "title": {
+     "rawtext": [
+      {
+       "translate": "item.diamond.name"
+      },
+      {
+       "text": " を買う"
+      }
+     ]
+    }
+   }
+  ],
+  [
+   "返事",
+   [
+    "1"
+   ]
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "message",
+    "items": [],
+    "title": "§l購入の確認",
+    "body": {
+     "rawtext": [
+      {
+       "text": "お店: §fZed\n§rアイテム: §f"
+      },
+      {
+       "translate": "item.diamond.name"
+      },
+      {
+       "text": "\n§r個数: §f1個（1個 9）\n§r合計: §e9 ゴールド\n"
+      }
+     ]
+    },
+    "button1": "§a購入する",
+    "button2": "やめる"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/market/buy",
+   {
+    "player": "Steve",
+    "listing_id": "Z1",
+    "quantity": 1,
+    "unit_price": 9
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve へ: §a[ManyBot]§r §c売り切れました",
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market?seller=Zed",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "translate": "item.diamond.name"
+        },
+        {
+         "text": "\n§71個 §e9 ゴールド§7 ・ 在庫 2個"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      "§7お店の一覧へ"
+     ]
+    ],
+    "title": "§lZed のお店",
+    "body": "§cまだDiscordと連携していません（/manybot:link）\n§7買うアイテムを選んでください"
+   }
+  ],
+  [
+   "返事",
+   "close"
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:shopbuy",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/market",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve へ: §a[ManyBot]§r §c取得できません"
+ ],
+ "サーバーに即売り_メニュー": [
+  [
+   "コマンドの戻り値",
+   "manybot:shop",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§l§6売却§r\n§7何を・何個・いくらで出品するか",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§l§b買取§r\n§7プレイヤーの出品を選んで買う",
+      "textures/ui/icon_recipe_item"
+     ],
+     [
+      "§l自分の出品§r\n§7いま売っているもの・取り下げ",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§lサーバーに即売り§r\n§7決まった値段ですぐ売れる",
+      "textures/items/emerald"
+     ],
+     [
+      "§7情報端末へ"
+     ]
+    ],
+    "title": "§lショップ",
+    "body": "所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   3
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "text": "dirt"
+        },
+        {
+         "text": "  ×3\n§71 ゴールド / 個"
+        }
+       ]
+      },
+      "textures/blocks/dirt"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "oak_log"
+        },
+        {
+         "text": "  ×70\n§75 ゴールド / 個"
+        }
+       ]
+      },
+      "textures/blocks/log_oak"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "ダイヤ"
+        },
+        {
+         "text": "  ×0\n§750 ゴールド / 個"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      "§7メニューへ"
+     ]
+    ],
+    "title": "§lサーバーに即売り",
+    "body": "所持金: §e1,000 ゴールド\n§7決まった値段ですぐに売れます"
+   }
+  ],
+  [
+   "返事",
+   1
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "1個\n§7→ 5 ゴールド"
+     ],
+     [
+      "16個\n§7→ 80 ゴールド"
+     ],
+     [
+      "64個\n§7→ 320 ゴールド"
+     ],
+     [
+      "全部 70個\n§7→ 350 ゴールド"
+     ],
+     [
+      "§7戻る"
+     ]
+    ],
+    "title": "§l個数を選ぶ",
+    "body": "所持: 70個 ・ 1個 5 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   2
+  ],
+  "Steve: slot0 = minecraft:oak_log×6",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/sell",
+   {
+    "player": "Steve",
+    "item": "minecraft:oak_log",
+    "count": 64
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve へ: §a[ManyBot]§r oak_log ×64 をサーバーに売って §e+64 ゴールド§r（残高 1）",
+  [
+   "コマンドの戻り値",
+   "manybot:shop",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§l§6売却§r\n§7何を・何個・いくらで出品するか",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§l§b買取§r\n§7プレイヤーの出品を選んで買う",
+      "textures/ui/icon_recipe_item"
+     ],
+     [
+      "§l自分の出品§r\n§7いま売っているもの・取り下げ",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§lサーバーに即売り§r\n§7決まった値段ですぐ売れる",
+      "textures/items/emerald"
+     ],
+     [
+      "§7情報端末へ"
+     ]
+    ],
+    "title": "§lショップ",
+    "body": "所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   3
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "text": "dirt"
+        },
+        {
+         "text": "  ×3\n§71 ゴールド / 個"
+        }
+       ]
+      },
+      "textures/blocks/dirt"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "oak_log"
+        },
+        {
+         "text": "  ×6\n§75 ゴールド / 個"
+        }
+       ]
+      },
+      "textures/blocks/log_oak"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "ダイヤ"
+        },
+        {
+         "text": "  ×0\n§750 ゴールド / 個"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      "§7メニューへ"
+     ]
+    ],
+    "title": "§lサーバーに即売り",
+    "body": "所持金: §e1,000 ゴールド\n§7決まった値段ですぐに売れます"
+   }
+  ],
+  [
+   "返事",
+   2
+  ],
+  "Steve へ: §a[ManyBot]§r §cダイヤ を持っていません",
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "text": "dirt"
+        },
+        {
+         "text": "  ×3\n§71 ゴールド / 個"
+        }
+       ]
+      },
+      "textures/blocks/dirt"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "oak_log"
+        },
+        {
+         "text": "  ×6\n§75 ゴールド / 個"
+        }
+       ]
+      },
+      "textures/blocks/log_oak"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "ダイヤ"
+        },
+        {
+         "text": "  ×0\n§750 ゴールド / 個"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      "§7メニューへ"
+     ]
+    ],
+    "title": "§lサーバーに即売り",
+    "body": "所持金: §e1,000 ゴールド\n§7決まった値段ですぐに売れます"
+   }
+  ],
+  [
+   "返事",
+   0
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "1個\n§7→ 1 ゴールド"
+     ],
+     [
+      "全部 3個\n§7→ 3 ゴールド"
+     ],
+     [
+      "§7戻る"
+     ]
+    ],
+    "title": "§l個数を選ぶ",
+    "body": "所持: 3個 ・ 1個 1 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   2
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      {
+       "rawtext": [
+        {
+         "text": "dirt"
+        },
+        {
+         "text": "  ×3\n§71 ゴールド / 個"
+        }
+       ]
+      },
+      "textures/blocks/dirt"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "oak_log"
+        },
+        {
+         "text": "  ×6\n§75 ゴールド / 個"
+        }
+       ]
+      },
+      "textures/blocks/log_oak"
+     ],
+     [
+      {
+       "rawtext": [
+        {
+         "text": "ダイヤ"
+        },
+        {
+         "text": "  ×0\n§750 ゴールド / 個"
+        }
+       ]
+      },
+      "textures/items/diamond"
+     ],
+     [
+      "§7メニューへ"
+     ]
+    ],
+    "title": "§lサーバーに即売り",
+    "body": "所持金: §e1,000 ゴールド\n§7決まった値段ですぐに売れます"
+   }
+  ],
+  [
+   "返事",
+   3
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§l§6売却§r\n§7何を・何個・いくらで出品するか",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§l§b買取§r\n§7プレイヤーの出品を選んで買う",
+      "textures/ui/icon_recipe_item"
+     ],
+     [
+      "§l自分の出品§r\n§7いま売っているもの・取り下げ",
+      "textures/ui/icon_book_writable"
+     ],
+     [
+      "§lサーバーに即売り§r\n§7決まった値段ですぐ売れる",
+      "textures/items/emerald"
+     ],
+     [
+      "§7情報端末へ"
+     ]
+    ],
+    "title": "§lショップ",
+    "body": "所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "close"
+  ],
+  [
+   "持ち物",
+   [
+    "0:minecraft:oak_log×6",
+    "1:minecraft:dirt×3"
+   ]
+  ]
+ ],
+ "機能がOFF": [
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/heartbeat",
+   {
+    "addon_version": "1.3.2",
+    "server_name": "テスト鯖",
+    "players": [
+     "Steve",
+     "Alex"
+    ],
+    "info": {
+     "server_net": true,
+     "server_admin": true,
+     "script_api": "2.0.0"
+    }
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:shop",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve へ: §a[ManyBot]§r §cこのサーバーではショップがOFFになっています",
+  [
+   "コマンドの戻り値",
+   "manybot:shopsell",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r §cこのサーバーではマーケットがOFFです",
+  [
+   "コマンドの戻り値",
+   "manybot:shopbuy",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r §cこのサーバーではマーケットがOFFです",
+  [
+   "コマンドの戻り値",
+   "manybot:pay",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:sell",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r §cこのサーバーではゲーム内送金がOFFです",
+  "Steve へ: §a[ManyBot]§r §cこのサーバーではサーバー即売りがOFFです",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/heartbeat",
+   {
+    "addon_version": "1.3.2",
+    "server_name": "テスト鯖",
+    "players": [
+     "Steve",
+     "Alex"
+    ],
+    "info": {
+     "server_net": true,
+     "server_admin": true,
+     "script_api": "2.0.0"
+    }
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:shop",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lサーバーに即売り§r\n§7決まった値段ですぐ売れる",
+      "textures/items/emerald"
+     ],
+     [
+      "§7情報端末へ"
+     ]
+    ],
+    "title": "§lショップ",
+    "body": "所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   1
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "close"
+  ],
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/heartbeat",
+   {
+    "addon_version": "1.3.2",
+    "server_name": "テスト鯖",
+    "players": [
+     "Steve",
+     "Alex"
+    ],
+    "info": {
+     "server_net": true,
+     "server_admin": true,
+     "script_api": "2.0.0"
+    }
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ]
+ ],
+ "ロビー": [
+  [
+   "コマンドの戻り値",
+   "manybot:lobby",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve: teleport {\"x\":10.5,\"y\":64,\"z\":-3} minecraft:nether",
+  "Steve へ: §a[ManyBot]§r ロビーにテレポートしました",
+  [
+   "コマンドの戻り値",
+   "manybot:lobby",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r §c戦闘中はテレポートできません。15秒後にまたお試しください。",
+  [
+   "コマンドの戻り値",
+   "manybot:lobby",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve: teleport {\"x\":10.5,\"y\":64,\"z\":-3} minecraft:nether",
+  "Steve へ: §a[ManyBot]§r ロビーにテレポートしました",
+  [
+   "コマンドの戻り値",
+   "manybot:lobby",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:lobby",
+   {
+    "status": "Success"
+   }
+  ],
+  "Alex へ: §a[ManyBot]§r §c戦闘中はテレポートできません。15秒後にまたお試しください。",
+  "Steve へ: §a[ManyBot]§r §c戦闘中はテレポートできません。15秒後にまたお試しください。",
+  [
+   "コマンドの戻り値",
+   "manybot:lobby",
+   {
+    "status": "Success"
+   }
+  ],
+  "Steve へ: §a[ManyBot]§r §cテレポートできませんでした（Error: チャンクが読み込まれていません）",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/events",
+   {
+    "type": "leave",
+    "player": "Alex",
+    "online": [
+     "Steve"
+    ]
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:lobby",
+   {
+    "status": "Success"
+   }
+  ],
+  "Alex: teleport {\"x\":10.5,\"y\":64,\"z\":-3} minecraft:nether",
+  "Alex へ: §a[ManyBot]§r ロビーにテレポートしました",
+  [
+   "コマンドの戻り値",
+   "manybot:menu",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   2
+  ],
+  "Steve: teleport {\"x\":10.5,\"y\":64,\"z\":-3} minecraft:nether",
+  "Steve へ: §a[ManyBot]§r ロビーにテレポートしました"
+ ],
+ "残高の増減_scriptevent": [
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/adjust",
+   {
+    "player": "Steve",
+    "amount": 100,
+    "reason": "クエスト報酬"
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve へ: §a[ManyBot]§r §e+100 ゴールド§r（クエスト報酬） 残高 1,100",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/adjust",
+   {
+    "player": "Steve",
+    "amount": -5
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve へ: §a[ManyBot]§r §e-5 ゴールド§r 残高 1,100",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/adjust",
+   {
+    "player": "Offline",
+    "amount": 5
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "console.warn",
+   "[ManyBot] manybot:adjust のメッセージはJSONで指定してください"
+  ],
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/adjust",
+   {
+    "player": "Steve",
+    "amount": 1
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "console.warn",
+   "[ManyBot] adjust failed: 連携していません"
+  ],
+  "Steve へ: §a[ManyBot]§r §c連携していません"
+ ],
+ "画面を出せないときは待って出し直す": [
+  [
+   "コマンドの戻り値",
+   "manybot:menu",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   3
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:menu",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "コマンドの戻り値",
+   "manybot:menu",
+   {
+    "status": "Success"
+   }
+  ],
+  [
+   "HTTP",
+   "Get",
+   "https://dash.example/api/minecraft/balance?player=Steve",
+   null,
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "画面",
+   "Steve",
+   {
+    "kind": "action",
+    "items": [
+     [
+      "§lプロフィール§r\n§7Discordとの連携・所持金・ロール",
+      "textures/ui/icon_steve"
+     ],
+     [
+      "§lショップ§r\n§7売却・買取・自分の出品",
+      "textures/items/emerald"
+     ],
+     [
+      "§lロビーへテレポート§r\n§7ロビーに戻ります",
+      "textures/items/ender_pearl"
+     ],
+     [
+      "§c閉じる"
+     ]
+    ],
+    "title": "§l情報端末",
+    "body": "§fSteve§r\n所持金: §e1,000 ゴールド"
+   }
+  ],
+  [
+   "返事",
+   "busy"
+  ],
+  [
+   "runTimeout",
+   10
+  ],
+  [
+   "残りの返事",
+   5
+  ]
+ ],
+ "OP": [
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/heartbeat",
+   {
+    "addon_version": "1.3.2",
+    "server_name": "テスト鯖",
+    "players": [
+     "Steve",
+     "Alex",
+     "Carol",
+     "Dave",
+     "Erin",
+     "Frank"
+    ],
+    "info": {
+     "server_net": true,
+     "server_admin": true,
+     "script_api": "2.0.0"
+    }
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "console.warn",
+   "[ManyBot] OPを変更できませんでした (Carol): Error: setOp は使えません"
+  ],
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/op",
+   {
+    "player": "Carol",
+    "status": "unsupported"
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "console.warn",
+   "[ManyBot] Carol は運営ですが、このBDSではスクリプトからOPを付けられません。コンソールで op \"Carol\" を実行してください"
+  ],
+  "Dave: commandPermissionLevel = 1",
+  "Dave: manybot:op_granted = true",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/op",
+   {
+    "player": "Dave",
+    "status": "granted"
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/op",
+   {
+    "player": "Erin",
+    "status": "granted"
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "console.warn",
+   "[ManyBot] OPを変更できませんでした (Frank): Error: setOp は使えません"
+  ],
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/op",
+   {
+    "player": "Frank",
+    "status": "failed"
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Dave へ: §a[ManyBot]§r §6運営ロールを確認したので、OP権限を付与しました",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/heartbeat",
+   {
+    "addon_version": "1.3.2",
+    "server_name": "テスト鯖",
+    "players": [
+     "Steve",
+     "Alex",
+     "Carol",
+     "Dave",
+     "Erin",
+     "Frank"
+    ],
+    "info": {
+     "server_net": true,
+     "server_admin": true,
+     "script_api": "2.0.0"
+    }
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "console.warn",
+   "[ManyBot] OPを変更できませんでした (Carol): Error: setOp は使えません"
+  ],
+  [
+   "console.warn",
+   "[ManyBot] Carol は運営ですが、このBDSではスクリプトからOPを付けられません。コンソールで op \"Carol\" を実行してください"
+  ],
+  [
+   "console.warn",
+   "[ManyBot] OPを変更できませんでした (Frank): Error: setOp は使えません"
+  ],
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/heartbeat",
+   {
+    "addon_version": "1.3.2",
+    "server_name": "テスト鯖",
+    "players": [
+     "Steve",
+     "Alex",
+     "Carol",
+     "Dave",
+     "Erin",
+     "Frank"
+    ],
+    "info": {
+     "server_net": true,
+     "server_admin": true,
+     "script_api": "2.0.0"
+    }
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve: setOp(false)",
+  "Steve: manybot:op_granted = false",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/op",
+   {
+    "player": "Steve",
+    "status": "revoked"
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Dave: commandPermissionLevel = 0",
+  "Dave: manybot:op_granted = false",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/op",
+   {
+    "player": "Dave",
+    "status": "revoked"
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "console.warn",
+   "[ManyBot] OPを変更できませんでした (Frank): Error: setOp は使えません"
+  ],
+  "Steve へ: §a[ManyBot]§r §7運営ロールが外れたため、OP権限を外しました",
+  "Dave へ: §a[ManyBot]§r §7運営ロールが外れたため、OP権限を外しました",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/events",
+   {
+    "type": "join",
+    "player": "Gone",
+    "online": [
+     "Steve",
+     "Alex",
+     "Carol",
+     "Dave",
+     "Erin",
+     "Frank"
+    ]
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/heartbeat",
+   {
+    "addon_version": "1.3.2",
+    "server_name": "テスト鯖",
+    "players": [
+     "Steve",
+     "Alex"
+    ],
+    "info": {
+     "server_net": true,
+     "server_admin": true,
+     "script_api": "2.0.0"
+    }
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve: setOp(true)",
+  "Steve: manybot:op_granted = true",
+  [
+   "HTTP",
+   "Post",
+   "https://dash.example/api/minecraft/op",
+   {
+    "player": "Steve",
+    "status": "granted"
+   },
+   {
+    "Content-Type": "application/json",
+    "X-ManyBot-Key": "SECRET-KEY"
+   },
+   10
+  ],
+  "Steve へ: §a[ManyBot]§r §6運営ロールを確認したので、OP権限を付与しました"
+ ]
+}
