@@ -59,13 +59,14 @@ from .highlow import (  # noqa: F401
     HighLowGameView,
     HighLowView,
 )
-from .settings_ui import (  # noqa: F401
+from .rates import (  # noqa: F401
     calculate_gamble_win_rates,
     get_win_rate_str,
     save_auto_expectation_rates,
+)
+from .settings_ui import (  # noqa: F401
     GambleSettingsView,
     GambleGameSelect,
-    GamblePanelSetupButton,
     GambleToggleStatsButton,
     GambleGameSettingsView,
     GambleExpectationButton,
@@ -76,6 +77,9 @@ from .settings_ui import (  # noqa: F401
     GambleDetailSettingsModal,
     GambleSubSettingsBackButton,
     GambleSettingsBackButton,
+)
+from .panel_setup import GamblePanelSetupButton  # noqa: F401
+from .employee import (  # noqa: F401
     GambleLimitResetView,
     GambleEmployeePanelView,
     GambleEmployeeGroup,
