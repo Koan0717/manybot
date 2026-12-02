@@ -38,6 +38,23 @@ def test_names_used_by_the_cogs_exist():
     assert not sorted(n for n in names_imported_from("doumori.db") if not hasattr(ddb, n))
 
 
+def test_schema_is_prepared_once_per_pool(db, guild_id, monkeypatch):
+    calls = []
+
+    async def ensure(p):
+        calls.append(id(p))
+    monkeypatch.setitem(ddb.get_pool.__globals__, "_ensure_schema", ensure)
+    pools = ddb.get_pool.__globals__["_ensured_pools"]
+    saved = set(pools)
+    pools.clear()
+    try:
+        run(ddb.get_pool(guild_id))
+        run(ddb.get_pool(guild_id))
+    finally:
+        pools.update(saved)
+    assert len(calls) == 1
+
+
 # ---------------------------------------------------------------- 設定
 
 def test_settings_round_trip_and_defaults(db, guild_id):
@@ -96,6 +113,7 @@ def test_users_and_miles(db, guild_id):
 
 def test_rank_up_and_ranks(db, guild_id):
     run(ddb.add_miles(guild_id, 1, 1000))
+    _fetch(guild_id, "UPDATE doumori_miles SET mission_count = 5 WHERE guild_id = $1 AND user_id = 1 RETURNING 1", guild_id)
     run(ddb.rank_up(guild_id, 1, 3, 400))
     run(ddb.rank_up(guild_id, 2, 2, 400))
     m1, m2 = run(ddb.get_user_miles(guild_id, 1)), run(ddb.get_user_miles(guild_id, 2))
@@ -204,11 +222,15 @@ def test_daily_missions_rebuild_when_slots_shrink(db, guild_id):
     first = run(ddb.get_or_create_daily_missions(guild_id, 1))
     assert len(first) == 4
     run(ddb.submit_mission_report(guild_id, 1, ddb.today_key(), 1, "https://proof/1"))
+    run(ddb.submit_mission_report(guild_id, 1, ddb.today_key(), 3, "https://proof/3"))
     run(ddb.save_settings(guild_id, {"daily_mission_slot_count": 2}))
     second = run(ddb.get_or_create_daily_missions(guild_id, 1))
     assert [m["mission_slot"] for m in second] == [1, 2]
     assert second[0]["status"] == "submitted" and second[0]["mission_title"] == first[0]["mission_title"]
-    assert _fetch(guild_id, "SELECT COUNT(*) AS n FROM doumori_daily_missions WHERE guild_id = $1", guild_id) == [{"n": 2}]
+    # 枠の外になった未報告の枠は消し、報告済みの枠は残す
+    assert _fetch(guild_id, "SELECT mission_slot, status FROM doumori_daily_missions WHERE guild_id = $1 ORDER BY mission_slot",
+                  guild_id) == [{"mission_slot": 1, "status": "submitted"}, {"mission_slot": 2, "status": "pending"},
+                                {"mission_slot": 3, "status": "submitted"}]
 
 
 def test_active_masters_builtin_when_nothing_exists(db, guild_id):
