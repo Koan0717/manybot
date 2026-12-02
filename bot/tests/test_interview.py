@@ -79,6 +79,9 @@ class Guild:
 
     get_channel_or_thread = get_channel
 
+    async def fetch_member(self, uid):
+        raise _http_exc(discord.NotFound)
+
     async def fetch_channel(self, cid):
         raise _http_exc(discord.NotFound)
 
@@ -656,6 +659,7 @@ def _exec(env, messages):
 
 
 def test_execute_interview_finds_the_waiting_member(exec_env):
+    exec_env.guild.members.append(Member(50, nick="Bot", roles=[PENDING], bot=True))  # Bot の発言は対象外
     inter = _exec(exec_env, [Msg(50, "bot", 3, bot=True), Msg(12, "部外者", 2), Msg(11, " " + "長" * 40, 1)])
     assert exec_env.calls == [(11, "長" * 32, inter.user)]
     assert inter.followup.sent[0][0] == ("✅ <@11> の入界手続きを完了しました！（500 ゴールド 発行済み）"
