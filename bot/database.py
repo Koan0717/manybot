@@ -1385,6 +1385,14 @@ async def setup_db_schema(p):
 
             await conn.execute('ALTER TABLE shop_items ADD COLUMN IF NOT EXISTS reward_role_ids BIGINT[] DEFAULT \'{}\'')
 
+            # 期限付きロール・評価期間延長の列。ダッシュボードのテーブル作成にしか無く、Bot が先に起動した新しいDBでは作られていなかった
+
+            await conn.execute('ALTER TABLE shop_items ADD COLUMN IF NOT EXISTS duration_days INT')
+
+            await conn.execute('ALTER TABLE shop_items ADD COLUMN IF NOT EXISTS is_eval_extend BOOLEAN DEFAULT FALSE')
+
+            await conn.execute('ALTER TABLE shop_items ADD COLUMN IF NOT EXISTS extend_days INT')
+
             # Migrate existing data
 
             await conn.execute("UPDATE shop_items SET target_role_ids = ARRAY[target_role_id] WHERE target_role_id IS NOT NULL AND (target_role_ids IS NULL OR target_role_ids = '{}')")
