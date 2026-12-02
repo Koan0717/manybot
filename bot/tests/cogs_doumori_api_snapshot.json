@@ -8,7 +8,6 @@
     "callback": "callback(self, interaction: discord.interactions.Interaction)"
    }
   },
-  "BUG_LIST": "value",
   "BookView": {
    "bases": "OwnerView",
    "methods": {
@@ -74,7 +73,6 @@
     "_sync": "_sync(self, miles: int)"
    }
   },
-  "FISH_LIST": "value",
   "FOOTER": "value",
   "OwnerView": {
    "bases": "View",
