@@ -1,6 +1,5 @@
 {
  "names": {
-  "AI_BET_MIN_LEVEL": "value",
   "BetInputModal": {
    "bases": "Modal",
    "methods": {
