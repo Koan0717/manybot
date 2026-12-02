@@ -88,7 +88,7 @@ const STATS = {
 
 let onPlayed: ReturnType<typeof vi.fn>;
 
-function routes(over: Record<string, any> = {}) {
+function routes(over: Record<string, (body: any) => { status?: number; json: any }> = {}) {
   state.routes = { [`GET ${G}/stats`]: () => ({ json: { stats: STATS } }), ...over };
 }
 

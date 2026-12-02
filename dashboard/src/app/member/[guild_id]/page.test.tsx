@@ -64,7 +64,7 @@ const TRANSFERS = [
   { id: 't3', direction: 'received', counterpart: { id: '4', display_name: 'さぶろう' }, amount: 10, source: 'unknown', created_at: '2024-07-03T00:00:00Z' },
 ];
 
-function routes(over: Record<string, any> = {}) {
+function routes(over: Record<string, (body: any) => { status?: number; json: any }> = {}) {
   state.routes = {
     'GET /api/member/guilds/55/profile': () => ({ json: PROFILE }),
     'GET /api/member/guilds/55/casino': () => ({ json: { games: ['slot'], status: { balance: 12345, plays_today: 0, bet_today: 0 } } }),
