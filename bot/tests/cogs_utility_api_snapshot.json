@@ -1,6 +1,5 @@
 {
  "names": {
-  "ADMIN_ROLE_NAMES": "value",
   "AnonymousChatPanelView": {
    "bases": "View",
    "methods": {
@@ -35,7 +34,6 @@
     "callback": "callback(self, interaction: discord.interactions.Interaction)"
    }
   },
-  "CONFESSION_PRIEST_ROLE_NAME": "value",
   "ConfessionRequestModal": {
    "bases": "Modal",
    "methods": {
@@ -129,8 +127,6 @@
     "skip_button": "skip_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
    }
   },
-  "EMBLEM_MANAGER_ROLE_NAME": "value",
-  "EMBLEM_MASTER_ROLE_NAME": "value",
   "EmblemRequestModal": {
    "bases": "Modal",
    "methods": {
@@ -184,8 +180,6 @@
     "__init__": "__init__(self)"
    }
   },
-  "JST": "value",
-  "PRIEST_ROLE_NAME": "value",
   "ReservationPanelButton": {
    "bases": "DynamicItem",
    "methods": {
