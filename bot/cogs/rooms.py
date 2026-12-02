@@ -5,7 +5,7 @@ import asyncio
 import database
 from helpers import (
     JST, get_setting, is_free_inn_member, is_main_or_sub_member,
-    get_room_settings, get_circled_number, circled_to_int, send_log,
+    get_circled_number, circled_to_int, send_log,
     has_admin_role, is_new_member, is_downgrade_member, get_role_by_setting,
     PENDING_MEMBER_ROLE_NAME, get_room_price, get_main_sub_member_roles,
     get_new_member_roles, get_downgrade_roles

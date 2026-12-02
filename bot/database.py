@@ -5,7 +5,6 @@ import datetime
 
 import os
 
-import asyncio
 
 import json
 
@@ -39,7 +38,6 @@ GUILD_DB_CACHE_TTL_SECONDS = 300
 
 master_pool = None
 
-import inspect
 
 
 class GuildDatabaseUnavailable(Exception):

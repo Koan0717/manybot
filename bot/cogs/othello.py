@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 import database
 import othello_engine
-from helpers import get_setting, JST, create_game_stats_embed, AI_BET_MIN_LEVEL, ai_bet_multiplier, ai_bet_max, ai_bet_over_max_message, format_mult
+from helpers import get_setting, create_game_stats_embed, AI_BET_MIN_LEVEL, ai_bet_multiplier, ai_bet_max, ai_bet_over_max_message, format_mult
 
 # ============================================================
 # モジュールレベル変数

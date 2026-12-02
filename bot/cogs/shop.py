@@ -1,7 +1,6 @@
 import discord
 from discord.ext import commands, tasks
 import database
-import datetime
 from helpers import send_log, get_setting, format_evaluation_datetime, JST
 
 class ShopItemDurationModal(discord.ui.Modal, title="有効期限の設定"):

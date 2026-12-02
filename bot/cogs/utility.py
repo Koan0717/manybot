@@ -4,7 +4,6 @@ from discord import app_commands
 import datetime
 import asyncio
 import database
-import json
 import os
 from helpers import (
     JST, get_setting, get_role_by_setting, has_admin_role, has_event_manager_role,

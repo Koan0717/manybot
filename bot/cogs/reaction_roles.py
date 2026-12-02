@@ -2,7 +2,6 @@ import discord
 from discord.ext import commands
 import asyncio
 import database
-import config
 
 class ReactionRoles(commands.Cog):
     def __init__(self, bot):

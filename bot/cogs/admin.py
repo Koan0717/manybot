@@ -1,26 +1,18 @@
 import discord
 from discord.ext import commands
 from discord import app_commands
-import datetime
 import asyncio
 import re
 import database
 import server_template
 from helpers import (
-    JST, get_setting, get_role_by_setting, get_new_member_roles, has_admin_role, is_admin, is_admin_or_interviewer, is_admin_or_banker, send_log,
-    NEW_MEMBER_ROLE_NAME, INTERVIEWER_ROLE_NAMES, FREE_INN_ROLE_NAMES,
-    EMBLEM_MANAGER_ROLE_NAME, EMBLEM_MASTER_ROLE_NAME, CONFESSION_PRIEST_ROLE_NAME,
-    PRIEST_ROLE_NAME, ADMIN_ROLE_NAMES, EVALUATOR_ROLE_NAMES, DEFAULT_SETTINGS,
-    format_setting_status, circled_to_int, get_circled_number, apply_bot_nicknames
+    get_setting, get_role_by_setting, get_new_member_roles, has_admin_role, is_admin, is_admin_or_interviewer, is_admin_or_banker, send_log,
+    apply_bot_nicknames
 )
 # 注意: bot.pyの245行目あたりにあった bot_settings や triggers のキャッシュは bot 側にある。
 
 # --- UIクラス (ヘルパーのダミーインポート等も利用) ---
 # 他のUIインポートや定義
-from cogs.rooms import VCRenamePanelView, RoomView, CustomRoomView, LuxuryRoomView, InnCombinedView, GameRoomPanelView
-from cogs.gambling import ChinchiroView, CoinflipView, SlotView, BlackjackView, RouletteView
-from cogs.interview import InterviewPanelView
-from cogs.utility import EmblemRequestPanelView, ConfessionRequestPanelView, InquiryRequestPanelView, AnonymousChatPanelView, CustomTicketPanelView, AnonymousChatSetupView, InquirySetupView
 
 async def trigger_evaluation_failure(guild, target, reason, executor, bot):
     is_minus_trigger = (reason == "通貨マイナスになったため")

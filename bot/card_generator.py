@@ -2,7 +2,6 @@ import os
 import io
 import urllib.request
 from PIL import Image, ImageDraw, ImageFont
-from helpers import get_setting
 
 def check_font():
     font_dir = "assets/fonts"

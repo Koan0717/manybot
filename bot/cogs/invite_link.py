@@ -2,7 +2,7 @@ import discord
 from discord.ext import commands
 from discord import app_commands
 import database
-from helpers import get_setting, send_log
+from helpers import get_setting
 
 def format_duration(seconds: int) -> str:
     if not seconds or seconds <= 0:

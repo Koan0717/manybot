@@ -88,7 +88,6 @@ DEFAULT_SETTINGS = {
     "ROOM_ACCESS_LOW_EVAL_INN_TEXT": True
 }
 
-import inspect
 
 import sys
 

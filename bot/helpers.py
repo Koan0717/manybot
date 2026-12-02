@@ -1,8 +1,6 @@
 import datetime
-import inspect
 import re
 import discord
-from discord.ext import commands
 from discord import app_commands
 import database
 import os

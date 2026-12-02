@@ -5,8 +5,7 @@ import datetime
 import database
 from helpers import (
     JST, get_setting, get_role_by_setting, get_new_member_roles, get_evaluator_tier, has_evaluator_role,
-    format_evaluation_datetime, NEW_MEMBER_ROLE_NAME, ADMIN_ROLE_NAMES,
-    EVALUATOR_ROLE_NAMES, send_log
+    format_evaluation_datetime, send_log
 )
 
 class EvaluatorSheetSelect(discord.ui.Select):

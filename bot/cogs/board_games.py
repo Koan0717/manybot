@@ -5,7 +5,6 @@ cogs/board_games.py
 パネル → PvP（相手を選んで招待）/ AI対戦（DM・6段階）→ 盤面画像 → 手を選ぶ → 終局・賭け精算・戦績
 """
 import asyncio
-import datetime
 import io
 import random
 import time

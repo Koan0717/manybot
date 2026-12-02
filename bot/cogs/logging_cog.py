@@ -6,8 +6,6 @@ import database
 import config
 import os
 import hashlib
-import re
-from helpers import get_setting
 from antigrief import handle_antigrief, handle_bot_join, handle_bot_leave, handle_bot_message
 
 

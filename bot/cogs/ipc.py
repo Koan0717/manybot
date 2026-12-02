@@ -1,7 +1,7 @@
 import discord
 from discord.ext import commands, tasks
 import database
-from helpers import send_log, apply_bot_nicknames
+from helpers import apply_bot_nicknames
 
 class IPC(commands.Cog):
     def __init__(self, bot):
