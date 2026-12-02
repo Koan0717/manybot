@@ -326,7 +326,9 @@ pm2 restart manybot bds
 
 ダッシュボードの「接続状況」→「アドオン」が「最新」になっていれば完了です。古いままだと「更新あり」と表示されます。
 
-> アドオンを改修してバージョンを上げたときは、`ManyBotBridge/manifest.json` の `version`・`scripts/main.js` の `ADDON_VERSION` に加えて、`dashboard/src/lib/minecraft.ts` の `LATEST_ADDON_VERSION` も同じ値にしてください（ダッシュボードの「最新／更新あり」の判定に使います）。
+> アドオンを改修してバージョンを上げたときは、`ManyBotBridge/manifest.json` の `version`・`scripts/core.js` の `ADDON_VERSION` に加えて、`dashboard/src/lib/minecraft.ts` の `LATEST_ADDON_VERSION` も同じ値にしてください（ダッシュボードの「最新／更新あり」の判定に使います）。
+
+> アドオンのスクリプトを変えたら、`minecraft-addon` で `npm test` を実行してください（追加のインストールは不要）。マイクラのスクリプトAPIを作り物に差し替えて、コマンド・ショップ・情報端末などの動きがこれまでと同じかを確かめます。動きを意図して変えたときは `UPDATE_SNAPSHOT=1 npm test` で記録を作り直し、`test/main_snapshot.json` の差分を確認してください。
 
 ---
 
