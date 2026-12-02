@@ -23,7 +23,7 @@ const U = '/api/guilds/55/rooms';
 const CHANNELS = [{ id: 't1', name: '雑談', type: 0 }, { id: 'v1', name: 'ボイス', type: 2 }, { id: 'k1', name: '宿カテゴリ', type: 4 }];
 const SAVED = {
   ROOM_PRICES: { 宿: { '12': { price: 111, duration_hours: 12 } }, 不明な部屋: { '1': { price: 1 } }, ゲームVC: { '99': { price: 5 } } },
-  toggles: { ENABLE_PRICE_NEW_MEMBER: true, DISABLE_12H_INN: true, ROOM_STREAM_GAME_VC: false },
+  toggles: { ENABLE_PRICE_NEW_MEMBER: true, DISABLE_12H_INN: true, ROOM_STREAM_GAME_VC: false, ROOM_STREAM_INN: null as any },
   roomPanelConfigs: { inn: { allowTemp: false, allowMainSub: true, categoryId: 'k1' } },
   role_prices: [
     { role_key: 'NEW_MEMBER_ROLE', room_type: '高級宿', duration: '24', price: 4321 },
@@ -116,6 +116,8 @@ describe('VCルーム・宿設定ページ', () => {
     expect(priceInputs().length).toBe(before + 9);
     const newMemberCard = screen.getByText('仮メンバーロール 特別料金').closest('.rounded-lg')!;
     await change(newMemberCard.querySelector('input[type=number]')!, '77');
+    const mainSubCard = screen.getByText('本・準メンバーロール 特別料金').closest('.rounded-lg')!;
+    await change(mainSubCard.querySelectorAll('input[type=number]')[3], '55');
     await click(screen.getByText('本・準メンバーの宿無料化').closest('.rounded-lg')!.querySelector('input')!);
     await click(screen.getByText('評価落ちの宿VCテキスト書き込み許可').closest('.rounded-lg')!.querySelector('input')!);
     await click(screen.getByText('カスタムVC', { selector: 'span.text-white' }).closest('label')!.querySelector('input')!);
