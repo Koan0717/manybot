@@ -207,7 +207,6 @@
     "main_luxury": "main_luxury(self, it, btn)"
    }
   },
-  "PENDING_MEMBER_ROLE_NAME": "value",
   "RenameModal": {
    "bases": "Modal",
    "methods": {

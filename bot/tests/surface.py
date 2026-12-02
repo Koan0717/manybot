@@ -8,6 +8,7 @@
 import asyncio
 import importlib
 import json
+import re
 import os
 import sys
 
@@ -52,6 +53,9 @@ def assert_same_as_snapshot(modname):
     with open(snapshot_path(modname), encoding="utf-8") as f:
         expected = json.load(f)
     actual = describe(modname)
+    # 分割後は型注釈のモジュール名にサブモジュールが付く（cogs.othello.play.OthelloSession など）ので、そろえて比べる
+    norm = re.compile(rf"\b{re.escape(modname)}\.\w+\.")
+    actual = json.loads(norm.sub(modname + ".", json.dumps(actual, ensure_ascii=False)))
     missing = sorted(set(expected["names"]) - set(actual["names"]))
     assert not missing, f"なくなった名前: {missing}"
     changed = [n for n, d in expected["names"].items() if actual["names"][n] != d]
