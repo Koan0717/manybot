@@ -6,9 +6,9 @@ import type { RoleKinds } from '@/lib/memberRoles';
 import { MAX_RPG_REWARD } from './shared';
 import { EMPTY_ALLOC, RPG_STAT_KEYS, type RpgAlloc } from './stats';
 
-export const RPG_ITEM_TYPES = ['weapon', 'armor', 'material', 'title'] as const;
+export const RPG_ITEM_TYPES = ['weapon', 'armor', 'material', 'tome', 'title'] as const;
 export type RpgItemType = (typeof RPG_ITEM_TYPES)[number];
-export const RPG_ITEM_TYPE_LABELS: Record<RpgItemType, string> = { weapon: '武器', armor: '防具', material: '素材', title: '称号' };
+export const RPG_ITEM_TYPE_LABELS: Record<RpgItemType, string> = { weapon: '武器', armor: '防具', material: '素材', tome: '魔導書', title: '称号' };
 
 /** なし < 新人 < サブ < メイン */
 export const RPG_RANKS = ['none', 'new', 'sub', 'main'] as const;
@@ -28,10 +28,40 @@ export interface RpgItemDef {
   min_rank: RpgRank;
   /** false = 運営が非表示にした（持っている人の分は残る） */
   is_active: boolean;
+  /** 魔導書で覚える魔法（tome のときだけ） */
+  spell?: RpgSpellSpec;
 }
+
+/** 魔導書で覚える魔法。威力の計算はストーリーの魔法と同じ */
+export interface RpgSpellSpec {
+  name: string;
+  mp: number;
+  kind: 'attack' | 'heal';
+  target: 'one' | 'all' | 'self';
+  power: number;
+  desc: string;
+  color: string;
+}
+
+/** 覚えた魔法のゲーム内の ID */
+export const serverSpellId = (itemId: string) => `srv_${itemId}`;
+
+export const SPELL_LIMITS = { mp: [1, 40], attackPower: [1, 80], healPower: [1, 200], name: 12, desc: 40 } as const;
 
 export const ITEM_ID_RE = /^[a-z0-9_]{1,30}$/;
 const DEFAULT_COLOR = '#c9b8ff';
+
+const tome = (id: string, name: string, desc: string, color: string, spell: RpgSpellSpec): RpgItemDef => ({
+  id,
+  name,
+  type: 'tome',
+  desc,
+  color,
+  stats: { ...EMPTY_ALLOC },
+  min_rank: 'none',
+  is_active: true,
+  spell,
+});
 
 const def = (
   id: string,
@@ -54,6 +84,26 @@ export const BASE_ITEM_DEFS: RpgItemDef[] = [
   def('iron_ore', '鉄鉱石', 'material', '塔のふもとで掘れる鉱石。', '#7a7a88'),
   def('magic_crystal', '魔力の結晶', 'material', '魔力が固まった結晶。', '#c08cff'),
   def('oak_wood', '樫の木材', 'material', '杖づくりに使う木材。', '#a07040'),
+  def('wolf_fang', '狼の牙', 'material', '森の狼が落とす鋭い牙。', '#e8e0d0'),
+  def('wisp_dust', '精霊の粉', 'material', 'ウィスプが残すきらめく粉。', '#b8f0ff'),
+  tome('tome_frost', 'フロストの書', '読むと氷の魔法「フロスト」を覚える。', '#9ad8ff', {
+    name: 'フロスト',
+    mp: 5,
+    kind: 'attack',
+    target: 'one',
+    power: 24,
+    desc: '氷のつぶてで敵1体を攻撃',
+    color: '#9ad8ff',
+  }),
+  tome('tome_cure', 'キュアの書', '読むと回復の魔法「キュア」を覚える。', '#9af0b0', {
+    name: 'キュア',
+    mp: 6,
+    kind: 'heal',
+    target: 'self',
+    power: 60,
+    desc: 'HPを回復',
+    color: '#7be07b',
+  }),
   def('title_event', 'イベント入賞者', 'title', 'サーバーのイベントで活躍した証。', '#f0d060'),
 ];
 
@@ -62,6 +112,31 @@ const clampInt = (v: unknown, min: number, max: number, fallback: number) => {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 };
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const isIntIn = (v: unknown, [min, max]: readonly [number, number]) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+/** 魔導書の魔法を検査する。範囲の外は丸めずに断る */
+export function sanitizeSpellSpec(raw: unknown): RpgSpellSpec | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, any>;
+  const name = text(r.name, SPELL_LIMITS.name);
+  if (!name) return null;
+  if (r.kind !== 'attack' && r.kind !== 'heal') return null;
+  const okTarget = r.kind === 'heal' ? r.target === 'self' : r.target === 'one' || r.target === 'all';
+  if (!okTarget) return null;
+  if (!isIntIn(r.mp, SPELL_LIMITS.mp)) return null;
+  if (!isIntIn(r.power, r.kind === 'heal' ? SPELL_LIMITS.healPower : SPELL_LIMITS.attackPower)) return null;
+  return {
+    name,
+    mp: r.mp,
+    kind: r.kind,
+    target: r.target,
+    power: r.power,
+    desc: text(r.desc, SPELL_LIMITS.desc),
+    color: typeof r.color === 'string' && COLOR_RE.test(r.color) ? r.color : DEFAULT_COLOR,
+  };
+}
+
 const isRank = (v: unknown): v is RpgRank => typeof v === 'string' && (RPG_RANKS as readonly string[]).includes(v);
 
 export function sanitizeItemDef(raw: unknown): RpgItemDef | null {
@@ -76,7 +151,12 @@ export function sanitizeItemDef(raw: unknown): RpgItemDef | null {
   const statsRaw = r.stats && typeof r.stats === 'object' ? r.stats : {};
   const stats = { ...EMPTY_ALLOC };
   if (gear) for (const k of RPG_STAT_KEYS) stats[k] = clampInt(statsRaw[k], -999, 9999, 0);
-  return {
+  let spell: RpgSpellSpec | null = null;
+  if (type === 'tome') {
+    spell = sanitizeSpellSpec(r.spell);
+    if (!spell) return null;
+  }
+  const out: RpgItemDef = {
     id: r.id,
     name,
     type,
@@ -86,6 +166,8 @@ export function sanitizeItemDef(raw: unknown): RpgItemDef | null {
     min_rank: isRank(r.min_rank) ? r.min_rank : 'none',
     is_active: typeof r.is_active === 'boolean' ? r.is_active : true,
   };
+  if (spell) out.spell = spell;
+  return out;
 }
 
 /** メンバーのロールからランクを決める。評価落ち・違反者ロールがあれば「なし」 */

@@ -50,6 +50,10 @@ export interface RpgSettings {
   allow_custom_avatar: boolean;
   /** VC レベルが1上がるごとにもらえる能力ポイント */
   points_per_level: number;
+  /** 戦闘で素材を受け取れる1日の回数（0 で落とさない） */
+  drop_daily_limit: number;
+  /** 同じ採集ポイントで次に採れるまでの分 */
+  gather_cooldown_min: number;
   /** 振り分けを減らして振り直すときの値段（鯖内通貨） */
   realloc_cost: number;
   /** 1ポイントあたりの上がり幅 */
@@ -69,6 +73,8 @@ export const DEFAULT_RPG_SETTINGS: RpgSettings = {
   allow_restart: true,
   allow_custom_avatar: true,
   points_per_level: 3,
+  drop_daily_limit: 30,
+  gather_cooldown_min: 60,
   realloc_cost: 1000,
   stat_gain: { hp: 5, atk: 1, mag: 1, def: 1 },
 };
@@ -105,6 +111,8 @@ export function normalizeRpgSettings(raw: any): RpgSettings {
     allow_restart: typeof r.allow_restart === 'boolean' ? r.allow_restart : d.allow_restart,
     allow_custom_avatar: typeof r.allow_custom_avatar === 'boolean' ? r.allow_custom_avatar : d.allow_custom_avatar,
     points_per_level: int(r.points_per_level, d.points_per_level, 0, 20),
+    drop_daily_limit: int(r.drop_daily_limit, d.drop_daily_limit, 0, 200),
+    gather_cooldown_min: int(r.gather_cooldown_min, d.gather_cooldown_min, 5, 1440),
     realloc_cost: int(r.realloc_cost, d.realloc_cost, 0, MAX_RPG_REWARD),
     stat_gain: {
       hp: int(gainRaw.hp, d.stat_gain.hp, 1, 50),

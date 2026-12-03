@@ -219,3 +219,15 @@ describe('RPG のキャラの見た目', () => {
     for (const g of templateRows()) for (const row of g) expect(row.length).toBe(16);
   });
 });
+
+describe('素材集めの設定', () => {
+  it('既定値と範囲', () => {
+    const d = normalizeRpgSettings({});
+    expect(d.drop_daily_limit).toBe(30);
+    expect(d.gather_cooldown_min).toBe(60);
+    const s = normalizeRpgSettings({ drop_daily_limit: 999, gather_cooldown_min: 1 });
+    expect(s.drop_daily_limit).toBe(200);
+    expect(s.gather_cooldown_min).toBe(5);
+    expect(normalizeRpgSettings({ drop_daily_limit: -3, gather_cooldown_min: 99999 })).toMatchObject({ drop_daily_limit: 0, gather_cooldown_min: 1440 });
+  });
+});
