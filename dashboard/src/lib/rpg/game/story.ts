@@ -301,6 +301,10 @@ const NPCS: Record<string, (g: Game) => Promise<void>> = {
     await g.shop();
   },
 
+  async arena_clerk(g) {
+    await g.arena();
+  },
+
   async instructor(g) {
     const name = g.npcName('instructor', '教官ドルガン');
     const c = await g.choose('ここは魔法訓練場だ。どうする？', ['模擬戦をする', 'かかしで練習', '戦いの心得を聞く', 'やめる'], true);

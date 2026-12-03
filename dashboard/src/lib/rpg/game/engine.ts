@@ -29,6 +29,8 @@ import type { RpgPendingReward } from '../events';
 import type { EquipSlot, RpgOwnedItem } from '../inventory';
 import { RPG_RANK_LABELS, rankAtLeast, type RpgItemDef, type RpgRank } from '../items';
 import type { RpgShopListing } from '../shop';
+import type { PvpEvent, PvpFighterState, PvpMove } from '../battle/pvp';
+import type { PvpOverview, PvpView } from '../pvpServer';
 import { MAX_CHALLENGE, challengeEnemyRate, challengeRewardRate, nextChallenge, enemyScales } from '../difficulty';
 
 // ───────────────────────── 定数 ─────────────────────────
@@ -90,6 +92,14 @@ export interface RpgServerApi {
   craft?(recipeId: string): Promise<{ item: RpgItemDef; qty: number; balance: number | null } | string>;
   /** 魔導書を使って魔法を覚える */
   learn?(invId: string): Promise<{ spell: RpgLearnedSpell; profile: RpgProfileView } | string>;
+  /** 闘技場: 戦績・挑める相手・ランキング */
+  pvp?(): Promise<PvpOverview | string>;
+  /** 闘技場: 「挑戦を受けない」を切りかえる */
+  pvpOptOut?(value: boolean): Promise<true | string>;
+  /** 闘技場: 挑む */
+  pvpStart?(opponentId: string): Promise<PvpView | string>;
+  /** 闘技場: 1ターン進める（勝敗はサーバーが計算） */
+  pvpAct?(matchId: string, move: PvpMove): Promise<{ events: PvpEvent[]; view: PvpView } | string>;
 }
 
 /** 手に入れた品物の使い道 */
@@ -473,6 +483,8 @@ interface BEnemy {
   flash: number;
   dying: number;
   alive: boolean;
+  /** 魔物の絵の代わりに出す絵（闘技場の相手） */
+  img?: HTMLCanvasElement;
 }
 
 interface Popup {
@@ -492,6 +504,8 @@ interface BattleState {
   usedFriends: Set<string>;
   target: number | null;
   boss: boolean;
+  /** 闘技場の対戦中の自分（ストーリーの HP・MP の代わりに上に出す） */
+  pvp?: PvpFighterState;
 }
 
 // ───────────────────────── フィールドのキャラ ─────────────────────────
@@ -1741,6 +1755,224 @@ export class Game {
     return true;
   }
 
+  // ───────────────────────── 闘技場（PvP） ─────────────────────────
+
+  /** 闘技場の受付 */
+  async arena() {
+    const srv = this.o.server;
+    const clerk = this.npcName('arena_clerk', '闘技場の受付');
+    if (!srv?.pvp || !srv.pvpStart || !srv.pvpAct || !srv.pvpOptOut) {
+      await this.say('ここは闘技場。……今日はお休みです。', clerk);
+      return;
+    }
+    for (;;) {
+      const o = await srv.pvp();
+      if (typeof o === 'string') {
+        await this.say(o, clerk);
+        return;
+      }
+      if (o.active) {
+        await this.say('前の対戦がまだ終わっていません。続きから戦いましょう！', clerk);
+        await this.pvpFight(o.active);
+        continue;
+      }
+      const opts = ['挑む', '戦績とランキング', o.opt_out ? '挑戦を受ける' : '挑戦を受けない', 'やめる'];
+      const c = await this.choose(
+        `闘技場へようこそ！\n（あなたの戦績 ${o.record.wins}勝 ${o.record.losses}敗）\n今は、ほかの人からの挑戦を${o.opt_out ? '受けない設定です。' : '受けています。'}`,
+        opts,
+        true
+      );
+      if (c < 0 || c === 3) {
+        await this.say('またのお越しを！', clerk);
+        return;
+      }
+      if (c === 1) {
+        const lines = o.ranking.map((r, i) => `${i + 1}. ${r.name}　${r.wins}勝${r.losses}敗（${r.rate}%）`);
+        const pages = [`あなたの戦績は ${o.record.wins}勝 ${o.record.losses}敗${o.record.draws ? ` ${o.record.draws}分` : ''} です。`];
+        if (!lines.length) pages.push('ランキングには、まだ誰も載っていません。');
+        for (let i = 0; i < lines.length; i += 3) pages.push(`【ランキング】\n${lines.slice(i, i + 3).join('\n')}`);
+        await this.say(pages, clerk);
+        continue;
+      }
+      if (c === 2) {
+        const r = await srv.pvpOptOut(!o.opt_out);
+        await this.say(
+          typeof r === 'string'
+            ? r
+            : o.opt_out
+              ? 'これで、ほかの人から挑まれるようになりました。'
+              : 'これで、ほかの人から挑まれなくなりました。（オンの間は、あなたからも挑めません）',
+          clerk
+        );
+        continue;
+      }
+      if (o.opt_out) {
+        await this.say('「挑戦を受けない」がオンのままでは挑めません。先にオフにしてください。', clerk);
+        continue;
+      }
+      if (!o.opponents.length) {
+        await this.say('今は挑める相手がいません。', clerk);
+        continue;
+      }
+      const i = await this.list({
+        title: `だれに挑む？（同じ相手は1日${o.daily_limit}回まで）`,
+        items: o.opponents.map((p) => ({ label: p.name, right: `${p.wins}勝${p.losses}敗`, disabled: p.left_today <= 0 })),
+        x: 16,
+        y: 40,
+        w: 520,
+        rows: 8,
+        desc: (k) => `${ATTRS[o.opponents[k].attr].name}属性　今日はあと${o.opponents[k].left_today}回挑めます`,
+      });
+      if (i < 0) continue;
+      const v = await srv.pvpStart(o.opponents[i].user_id);
+      if (typeof v === 'string') {
+        await this.say(v, clerk);
+        continue;
+      }
+      await this.say(
+        [
+          `${v.foe.name}さんとの対戦です。相手の動きはコンピューターが決めます。`,
+          '闘技場では、VCのポイント・サーバーの装備・魔導書の魔法だけで戦います。回復薬は使えません。……はじめ！',
+        ],
+        clerk
+      );
+      await this.pvpFight(v);
+    }
+  }
+
+  /** 闘技場の対戦。勝敗はサーバーが計算し、ここは結果を見せるだけ（ストーリーの HP・MP は変えない） */
+  private async pvpFight(start: PvpView) {
+    const srv = this.o.server!;
+    let v = start;
+    const foe: BEnemy = {
+      key: 'pvp',
+      def: ENEMIES.dummy,
+      name: v.foe.name,
+      hp: v.foe.hp,
+      maxhp: v.foe.maxhp,
+      atk: v.foe.atk,
+      df: v.foe.def,
+      mag: v.foe.mag,
+      spd: v.foe.spd,
+      flash: 0,
+      dying: 0,
+      alive: v.foe.hp > 0,
+      img: buildPerson(ATTRS[v.foe.attr].look)[0][0],
+    };
+    this.sfx('buzz');
+    await this.fadeTo(1);
+    this.battle = { enemies: [foe], bg: 'hall', popups: [], shake: 0, burst: null, usedFriends: new Set(), target: null, boss: true, pvp: { ...v.me } };
+    this.mode = 'battle';
+    await this.fadeTo(0);
+    const b = this.battle;
+    await this.bmsg(`${v.foe.name}（${ATTRS[v.foe.attr].name}属性）が 立ちはだかった！`, 1000);
+    while (!v.over) {
+      const move = await this.pvpCommand(b.pvp!);
+      if (!move) continue;
+      const r = await srv.pvpAct!(v.match_id, move);
+      if (typeof r === 'string') {
+        await this.bmsg(`${r}\n（闘技場の受付で、続きから戦えます）`, 1800);
+        break;
+      }
+      await this.pvpShow(b, foe, r.events);
+      v = r.view;
+      b.pvp = { ...v.me };
+      foe.hp = v.foe.hp;
+    }
+    if (v.over) {
+      if (v.result === 'win') {
+        this.sfx('win');
+        await this.bmsg(`${v.foe.name}に 勝った！`, 1400);
+      } else if (v.result === 'lose') await this.bmsg(`${v.foe.name}に 負けてしまった……`, 1400);
+      else await this.bmsg('引き分けだった！', 1400);
+    }
+    await this.fadeTo(1);
+    this.battle = null;
+    this.mode = 'field';
+    await this.fadeTo(0);
+  }
+
+  private async pvpCommand(me: PvpFighterState): Promise<PvpMove | null> {
+    const c = await this.list({
+      items: [{ label: 'こうげき' }, { label: 'まほう', disabled: !me.spells.length }, { label: 'ぼうぎょ' }, { label: 'こうさん' }],
+      x: 16,
+      y: H - 196,
+      w: 170,
+      cancel: false,
+      prompt: `${me.name}は どうする？\n（ぼうぎょ: 受けるダメージ半分・MPが少し回復）`,
+      promptRect: { x: 192, y: H - 196, w: W - 208, h: 180 },
+    });
+    if (c === 0) return { kind: 'attack' };
+    if (c === 1) {
+      const i = await this.list({
+        title: `まほう　MP ${me.mp}/${me.maxmp}`,
+        items: me.spells.map((sp) => ({ label: sp.name, right: `MP ${sp.mp}`, disabled: sp.mp > me.mp })),
+        x: 16,
+        y: 96,
+        w: 360,
+        rows: 6,
+        desc: (k) => (me.spells[k].kind === 'heal' ? `HPを回復（威力 ${me.spells[k].power}）` : `相手を攻撃（威力 ${me.spells[k].power}）`),
+      });
+      return i < 0 ? null : { kind: 'spell', spell_id: me.spells[i].id };
+    }
+    if (c === 2) return { kind: 'guard' };
+    const ok = await this.choose('本当に降参しますか？（負けになります）', ['降参する', 'やめる'], true);
+    return ok === 0 ? { kind: 'surrender' } : null;
+  }
+
+  /** サーバーから返ってきた出来事を順に見せる */
+  private async pvpShow(b: BattleState, foe: BEnemy, events: PvpEvent[]) {
+    const me = b.pvp!;
+    const who = (by: 'a' | 'b') => (by === 'a' ? me.name : foe.name);
+    const hitMe = async (dmg: number) => {
+      me.hp = Math.max(0, me.hp - dmg);
+      b.shake = 300;
+      this.sfx('damage');
+      await this.bmsg(`${me.name}は ${dmg} のダメージを受けた！`, 800);
+    };
+    const hitFoe = async (dmg: number, color?: string) => {
+      this.hitEnemy(b, foe, dmg, color);
+      this.sfx('hit');
+      await this.bmsg(`${foe.name}に ${dmg} のダメージ！`, 800);
+    };
+    for (const e of events) {
+      if (e.t === 'guard') {
+        if (e.by === 'a') me.mp += e.mp;
+        await this.bmsg(`${who(e.by)}は 身を守っている。${e.mp ? `（MPが ${e.mp} 回復）` : ''}`, 800);
+      } else if (e.t === 'surrender') {
+        await this.bmsg(`${who(e.by)}は 降参した。`, 900);
+      } else if (e.t === 'miss') {
+        await this.bmsg(`${who(e.by)}の こうげき！`, 450);
+        await this.bmsg(`${who(e.by === 'a' ? 'b' : 'a')}は ひらりと身をかわした！`, 700);
+      } else if (e.t === 'attack') {
+        await this.bmsg(`${who(e.by)}の こうげき！${e.crit ? '　会心の一撃！' : ''}`, 500);
+        if (e.by === 'a') await hitFoe(e.dmg);
+        else await hitMe(e.dmg);
+      } else if (e.t === 'spell') {
+        if (e.by === 'a') me.mp = Math.max(0, me.mp - (me.spells.find((x) => x.id === e.spell_id)?.mp ?? 0));
+        await this.bmsg(`${who(e.by)}は ${e.name}を唱えた！`, 600);
+        if (e.heal !== undefined) {
+          if (e.by === 'a') me.hp = Math.min(me.maxhp, me.hp + e.heal);
+          else foe.hp = Math.min(foe.maxhp, foe.hp + e.heal);
+          this.sfx('heal');
+          await this.bmsg(`${who(e.by)}の HPが ${e.heal} 回復した！`, 900);
+        } else if (e.dmg !== undefined) {
+          this.sfx('magic');
+          b.burst = { color: e.color, t: 500, x: e.by === 'a' ? this.enemyX(0, 1) : W / 2, y: e.by === 'a' ? FLOOR - 80 : 60, all: false };
+          await this.wait(350);
+          if (e.by === 'a') await hitFoe(e.dmg, e.color);
+          else await hitMe(e.dmg);
+        }
+      } else if (e.t === 'timeout') {
+        await this.bmsg('時間切れ！ 残りの HP の多さで勝負が決まる。', 1100);
+      }
+      if (foe.hp <= 0 && foe.alive) {
+        foe.alive = false;
+        foe.dying = 500;
+      }
+    }
+  }
+
   async shop() {
     for (;;) {
       const srvShop = `サーバーショップ（${this.o.currencyName}）`;
@@ -2788,12 +3020,13 @@ export class Game {
     // 敵
     b.enemies.forEach((e, i) => {
       if (!e.alive && e.dying <= 0) return;
-      const img = this.monsters[e.def.sprite];
-      const sc = img.width >= 48 ? 3.2 : b.enemies.length >= 3 ? 3.4 : 4;
+      const img = e.img ?? this.monsters[e.def.sprite];
+      const sc = e.img ? 6 : img.width >= 48 ? 3.2 : b.enemies.length >= 3 ? 3.4 : 4;
       const w = img.width * sc;
+      const h = img.height * sc;
       const x = this.enemyX(i, b.enemies.length) - w / 2;
       const bob = Math.sin(this.time / 380 + i) * 4;
-      const y = FLOOR - w + 8 + bob;
+      const y = FLOOR - h + 8 + bob;
       ctx.save();
       if (!e.alive) {
         ctx.globalAlpha = e.dying / 500;
@@ -2805,7 +3038,7 @@ export class Game {
         ctx.ellipse(x + w / 2, FLOOR + 2, w / 2, 12, 0, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.drawImage(img, Math.round(x), Math.round(y), w, w);
+      ctx.drawImage(img, Math.round(x), Math.round(y), w, h);
       ctx.restore();
       if (e.alive) {
         const bw = b.boss ? 240 : 90;
@@ -2832,15 +3065,20 @@ export class Game {
       text(ctx, p.text, p.x, p.y, p.color, 28, 'center');
       ctx.globalAlpha = 1;
     }
-    // 主人公のステータス
-    const st = this.stats();
+    // 主人公のステータス（闘技場ではサーバーが決めた PvP の HP・MP）
+    const pv = b.pvp;
+    const st = pv ? null : this.stats();
+    const hp = pv ? pv.hp : this.save.hp;
+    const maxhp = pv ? pv.maxhp : st!.maxhp;
+    const mp = pv ? pv.mp : this.save.mp;
+    const maxmp = pv ? pv.maxmp : st!.maxmp;
     drawWindow(ctx, 16, 12, W - 32, 72);
-    text(ctx, `${this.save.name}`, 36, 24, '#ffffff', 20);
-    text(ctx, `Lv ${this.save.lv}`, 36, 52, '#c9b8ff', 16);
-    text(ctx, `HP ${this.save.hp}/${st.maxhp}`, 210, 24, this.save.hp < st.maxhp * 0.3 ? '#ff8a8a' : '#ffffff', 18);
-    bar(ctx, 210, 52, 180, 10, this.save.hp / st.maxhp, this.save.hp < st.maxhp * 0.3 ? '#e85a5a' : '#5ad07a');
-    text(ctx, `MP ${this.save.mp}/${st.maxmp}`, 420, 24, '#ffffff', 18);
-    bar(ctx, 420, 52, 180, 10, this.save.mp / st.maxmp, '#5a9af0');
+    text(ctx, `${pv ? pv.name : this.save.name}`, 36, 24, '#ffffff', 20);
+    text(ctx, pv ? '闘技場' : `Lv ${this.save.lv}`, 36, 52, '#c9b8ff', 16);
+    text(ctx, `HP ${hp}/${maxhp}`, 210, 24, hp < maxhp * 0.3 ? '#ff8a8a' : '#ffffff', 18);
+    bar(ctx, 210, 52, 180, 10, hp / maxhp, hp < maxhp * 0.3 ? '#e85a5a' : '#5ad07a');
+    text(ctx, `MP ${mp}/${maxmp}`, 420, 24, '#ffffff', 18);
+    bar(ctx, 420, 52, 180, 10, maxmp ? mp / maxmp : 0, '#5a9af0');
   }
 }
 

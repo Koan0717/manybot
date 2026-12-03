@@ -239,3 +239,14 @@ describe('闘技場の設定', () => {
     expect(normalizeRpgSettings({ pvp_daily_per_opponent: 99 }).pvp_daily_per_opponent).toBe(20);
   });
 });
+
+describe('闘技場のマップ', () => {
+  it('魔法訓練場の奥から入れて、受付がいる', () => {
+    const arena = MAPS.arena;
+    expect(arena).toBeTruthy();
+    expect(arena.npcs.some((n) => n.id === 'arena_clerk')).toBe(true);
+    expect(MAPS.training.warps.some((w) => w.to === 'arena')).toBe(true);
+    expect(arena.warps.some((w) => w.to === 'training')).toBe(true);
+    expect(arena.encounter).toBeUndefined();
+  });
+});

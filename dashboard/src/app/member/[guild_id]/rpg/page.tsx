@@ -233,6 +233,22 @@ export default function RpgPage() {
             const r = await api('/learn', 'POST', { inv_id: invId });
             return typeof r === 'string' ? r : { spell: r.spell, profile: r.profile };
           },
+          pvp: async () => {
+            const r = await api('/pvp', 'GET');
+            return typeof r === 'string' ? r : r;
+          },
+          pvpOptOut: async (value) => {
+            const r = await api('/pvp', 'POST', { opt_out: value });
+            return typeof r === 'string' ? r : true;
+          },
+          pvpStart: async (opponentId) => {
+            const r = await api('/pvp/start', 'POST', { opponent_id: opponentId });
+            return typeof r === 'string' ? r : r.view;
+          },
+          pvpAct: async (matchId, move) => {
+            const r = await api('/pvp/act', 'POST', { match_id: matchId, move });
+            return typeof r === 'string' ? r : { events: r.events, view: r.view };
+          },
         },
         onSave: save,
         onMilestone: async (key, s) => {
