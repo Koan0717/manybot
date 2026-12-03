@@ -9,6 +9,7 @@ import { loadCustomChar, loadCustomChars } from '@/lib/rpg/game/custom';
 import { RPG_MILESTONES, hasReachedMilestone } from '@/lib/rpg/shared';
 import { Game, H, Key, W } from '@/lib/rpg/game/engine';
 import type { RpgProfileView } from '@/lib/rpg/server';
+import type { RpgPendingReward } from '@/lib/rpg/events';
 
 interface RpgInfo {
   enabled: true;
@@ -20,6 +21,7 @@ interface RpgInfo {
   npcs?: Record<string, RpgCharacter>;
   avatar?: RpgCharacter | null;
   profile?: RpgProfileView | null;
+  pending_rewards?: RpgPendingReward[];
 }
 
 const KEYMAP: Record<string, Key> = {
@@ -139,6 +141,19 @@ export default function RpgPage() {
         return false;
       }
     };
+    /** RPG の API を呼ぶ。失敗したら表示する文を返す */
+    const api = async (path: string, method: string, body?: unknown): Promise<any> => {
+      try {
+        const res = await memberFetch(`/api/member/guilds/${guildId}/rpg${path}`, {
+          method,
+          ...(body !== undefined ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+        });
+        const data = await res.json().catch(() => ({}));
+        return res.ok ? data : data.error || 'うまくいきませんでした';
+      } catch {
+        return '通信に失敗しました。もう一度試してください。';
+      }
+    };
     const canvas = canvasRef.current;
     let cancelled = false;
     let game: Game | null = null;
@@ -168,6 +183,35 @@ export default function RpgPage() {
           } catch {
             return '通信に失敗しました。もう一度試してください。';
           }
+        },
+        pendingRewards: info.pending_rewards ?? [],
+        onClaimRewards: async () => {
+          const r = await api('/rewards', 'POST');
+          if (typeof r === 'string') return r;
+          const lines = (r.claimed as RpgPendingReward[]).map((c) => `「${c.name}」`);
+          if (!lines.length) return { text: '受け取れる報酬はありませんでした（受け取り済みかもしれません）。' };
+          return {
+            text: `${lines.join('')}の報酬を受け取った！${r.balance !== null ? `\n（残高 ${Number(r.balance).toLocaleString('ja-JP')} ${r.currency_name}）` : ''}`,
+            profile: r.profile,
+          };
+        },
+        server: {
+          inventory: async () => {
+            const r = await api('/inventory', 'GET');
+            return typeof r === 'string' ? r : r.items;
+          },
+          equip: async (slot, invId) => {
+            const r = await api('/inventory', 'PUT', { slot, inv_id: invId });
+            return typeof r === 'string' ? r : r.profile;
+          },
+          shop: async () => {
+            const r = await api('/shop', 'GET');
+            return typeof r === 'string' ? r : { listings: r.listings, balance: r.balance, rank: r.rank };
+          },
+          buy: async (listingId) => {
+            const r = await api('/shop', 'POST', { listing_id: listingId });
+            return typeof r === 'string' ? r : { balance: r.balance, item: r.item };
+          },
         },
         onSave: save,
         onMilestone: async (key, s) => {

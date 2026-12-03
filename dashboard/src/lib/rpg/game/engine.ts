@@ -9,6 +9,10 @@ import { buildCustomSprite, spriteDrawSize, type CustomChar } from './custom';
 import { buildBattleBg, buildNightCastle, BG_H } from './battleBg';
 import type { RpgProfileView } from '../server';
 import { RPG_STAT_KEYS, RPG_STAT_LABELS, allocTotal, type RpgAlloc } from '../stats';
+import type { RpgPendingReward } from '../events';
+import type { EquipSlot, RpgOwnedItem } from '../inventory';
+import { RPG_RANK_LABELS, rankAtLeast, type RpgItemDef, type RpgRank } from '../items';
+import type { RpgShopListing } from '../shop';
 import { MAX_CHALLENGE, challengeEnemyRate, challengeRewardRate, nextChallenge, enemyScales } from '../difficulty';
 
 // ───────────────────────── 定数 ─────────────────────────
@@ -48,6 +52,33 @@ export interface GameOptions {
   profile?: RpgProfileView | null;
   /** VC ポイントを振り分けて保存する。成功なら新しい profile、失敗なら表示する文 */
   onAllocate?: (alloc: RpgAlloc) => Promise<RpgProfileView | string>;
+  /** 届いているイベント報酬（受け取る前） */
+  pendingRewards?: RpgPendingReward[];
+  /** イベント報酬を受け取る。成功なら表示する文と新しい profile、失敗なら表示する文 */
+  onClaimRewards?: () => Promise<{ text: string; profile?: RpgProfileView } | string>;
+  /** サーバー側の持ち物・ショップ（失敗は表示する文） */
+  server?: RpgServerApi;
+}
+
+export interface RpgServerApi {
+  inventory(): Promise<RpgOwnedItem[] | string>;
+  equip(slot: EquipSlot, invId: string | null): Promise<RpgProfileView | string>;
+  shop(): Promise<{ listings: RpgShopListing[]; balance: number; rank: RpgRank } | string>;
+  buy(listingId: string): Promise<{ balance: number; item: RpgItemDef } | string>;
+}
+
+/** 品物の上乗せを短く（例「攻+6 防+4」） */
+function statText(it: RpgItemDef): string {
+  const parts: [string, number][] = [
+    ['体', it.stats.hp],
+    ['攻', it.stats.atk],
+    ['魔', it.stats.mag],
+    ['防', it.stats.def],
+  ];
+  return parts
+    .filter(([, v]) => v)
+    .map(([k, v]) => `${k}${v > 0 ? '+' : ''}${v}`)
+    .join(' ');
 }
 
 // ───────────────────────── 描画の小物 ─────────────────────────
@@ -674,8 +705,11 @@ export class Game {
   }
 
   /** VC ポイントの上乗せ */
+  /** VC ポイントとサーバー装備の上乗せの合計 */
   get bonus(): RpgAlloc {
-    return this.o.profile?.bonus ?? { hp: 0, atk: 0, mag: 0, def: 0 };
+    const v = this.o.profile?.bonus ?? { hp: 0, atk: 0, mag: 0, def: 0 };
+    const g = this.o.profile?.gear_bonus ?? { hp: 0, atk: 0, mag: 0, def: 0 };
+    return { hp: v.hp + g.hp, atk: v.atk + g.atk, mag: v.mag + g.mag, def: v.def + g.def };
   }
 
   stats() {
@@ -860,6 +894,7 @@ export class Game {
         }
         await this.fadeTo(0);
         await this.resetNotice();
+        await this.eventRewards();
         return;
       }
       if (choice === 'はじめから') {
@@ -878,6 +913,7 @@ export class Game {
         }
         await this.newGame();
         await this.resetNotice();
+        await this.eventRewards();
         return;
       }
     }
@@ -1225,7 +1261,7 @@ export class Game {
     this.syncPosition();
     let sel = 0;
     for (;;) {
-      const items = ['ステータス', 'のうりょく', 'まほう', 'どうぐ', 'きずな', 'セーブ', 'とじる'];
+      const items = ['ステータス', 'のうりょく', 'そうび', 'まほう', 'どうぐ', 'きずな', 'セーブ', 'とじる'];
       const i = await this.list({ items: items.map((label) => ({ label })), x: W - 196, y: 16, w: 180, start: sel });
       if (i < 0 || items[i] === 'とじる') return;
       sel = i;
@@ -1235,6 +1271,9 @@ export class Game {
           break;
         case 'のうりょく':
           await this.allocMenu();
+          break;
+        case 'そうび':
+          await this.gearMenu();
           break;
         case 'まほう':
           await this.spellMenu(false);
@@ -1316,6 +1355,147 @@ export class Game {
     }
   }
 
+  /** 届いているイベント報酬を見せて受け取る（開始時に1回） */
+  private async eventRewards() {
+    const list = this.o.pendingRewards;
+    if (!list?.length || !this.o.onClaimRewards) return;
+    this.o.pendingRewards = [];
+    const cur = this.o.currencyName;
+    await this.say([
+      '🎁 イベント報酬が届いています！',
+      ...list.map((r) => `「${r.name}」\n${[...r.item_labels, ...(r.rewards.currency > 0 ? [`${r.rewards.currency} ${cur}`] : [])].join('、')}`),
+    ]);
+    const r = await this.o.onClaimRewards();
+    if (typeof r === 'string') {
+      this.sfx('buzz');
+      await this.say(r);
+      return;
+    }
+    if (r.profile) this.o.profile = r.profile;
+    this.sfx('chest');
+    await this.say(r.text);
+  }
+
+  /** サーバーの品物を装備する（武器・防具・称号） */
+  private async gearMenu() {
+    const srv = this.o.server;
+    if (!srv) {
+      await this.say('今はサーバーの装備を使えません。');
+      return;
+    }
+    const slots: [EquipSlot, string][] = [
+      ['weapon', '武器'],
+      ['armor', '防具'],
+      ['title', '称号'],
+    ];
+    let sel = 0;
+    for (;;) {
+      const eq = this.o.profile?.equipment;
+      const i = await this.list({
+        title: 'そうび（サーバーの品物）',
+        items: slots.map(([k, l]) => ({ label: l, right: eq?.[k]?.name ?? 'なし' })),
+        x: 120,
+        y: 70,
+        w: 400,
+        start: sel,
+        cancel: true,
+        desc: () => 'ストーリーの装備に上乗せされます',
+      });
+      if (i < 0) return;
+      sel = i;
+      const [slot, label] = slots[i];
+      const inv = await srv.inventory();
+      if (typeof inv === 'string') {
+        await this.say(inv);
+        return;
+      }
+      const owned = inv.filter((o) => o.item.type === slot);
+      if (!owned.length) {
+        await this.say(`${label}を持っていません。\n購買の「サーバーショップ」やイベント報酬で手に入ります。`);
+        continue;
+      }
+      const j = await this.list({
+        title: `${label}を選ぶ`,
+        items: [{ label: 'はずす' }, ...owned.map((o) => ({ label: o.item.name, right: o.equipped ? '装備中' : statText(o.item) }))],
+        x: 100,
+        y: 60,
+        w: 440,
+        rows: 7,
+        cancel: true,
+        desc: (k) => {
+          if (k === 0) return '';
+          const it = owned[k - 1].item;
+          return `${it.desc}${it.min_rank !== 'none' ? `（${RPG_RANK_LABELS[it.min_rank]}以上）` : ''}`;
+        },
+      });
+      if (j < 0) continue;
+      const r = await srv.equip(slot, j === 0 ? null : owned[j - 1].inv_id);
+      if (typeof r === 'string') {
+        this.sfx('buzz');
+        await this.say(r);
+        continue;
+      }
+      this.o.profile = r;
+      this.sfx('ok');
+    }
+  }
+
+  /** 購買の「サーバーショップ」（鯖内通貨で買う） */
+  private async serverShop() {
+    const srv = this.o.server;
+    if (!srv) return;
+    const data = await srv.shop();
+    if (typeof data === 'string') {
+      await this.say(data);
+      return;
+    }
+    const cur = this.o.currencyName;
+    if (!data.listings.length) {
+      await this.say('サーバーショップには、まだ何も並んでいないよ。', '購買のおばちゃん');
+      return;
+    }
+    let balance = data.balance;
+    let start = 0;
+    for (;;) {
+      const ls = data.listings;
+      const i = await this.list({
+        title: `サーバーショップ　${balance} ${cur}`,
+        items: ls.map((l) => {
+          const sold = l.stock !== null && l.stock <= 0;
+          const rankOk = rankAtLeast(data.rank, l.min_rank);
+          return {
+            label: l.item.name,
+            right: sold ? '売り切れ' : !rankOk ? `${RPG_RANK_LABELS[l.min_rank]}以上` : `${l.price} ${cur}`,
+            disabled: sold || !rankOk || balance < l.price,
+          };
+        }),
+        x: 80,
+        y: 50,
+        w: 480,
+        rows: 7,
+        start,
+        cancel: true,
+        desc: (k) => `${ls[k].item.desc} ${statText(ls[k].item)}`.trim(),
+      });
+      if (i < 0) return;
+      start = i;
+      const l = ls[i];
+      const c = await this.choose(`${l.item.name}を ${l.price} ${cur} で買いますか？\n（サーバーの通貨で払います）`, ['買う', 'やめる'], true);
+      if (c !== 0) continue;
+      const r = await srv.buy(l.id);
+      if (typeof r === 'string') {
+        this.sfx('buzz');
+        await this.say(r);
+        continue;
+      }
+      balance = r.balance;
+      if (l.stock !== null) l.stock--;
+      this.sfx('chest');
+      const where = r.item.type === 'material' ? '持ち物に入れました。' : 'メニューの「そうび」で装備できます。';
+      await this.say(`${r.item.name}を手に入れた！\n${where}`);
+    }
+  }
+
   /** VC レベルが下がって振り分けが白紙に戻ったときのお知らせ（1回だけ） */
   private async resetNotice() {
     if (!this.o.profile?.reset_notice) return;
@@ -1394,10 +1574,15 @@ export class Game {
 
   async shop() {
     for (;;) {
-      const c = await this.choose(`いらっしゃい！ 何にする？\n（所持金 ${this.save.gold} G）`, ['道具を買う', '装備を買う', 'やめる'], true);
-      if (c < 0 || c === 2) {
+      const opts = ['道具を買う', '装備を買う', ...(this.o.server ? [`サーバーショップ（${this.o.currencyName}）`] : []), 'やめる'];
+      const c = await this.choose(`いらっしゃい！ 何にする？\n（所持金 ${this.save.gold} G）`, opts, true);
+      if (c < 0 || opts[c] === 'やめる') {
         await this.say('またおいで！', '購買のおばちゃん');
         return;
+      }
+      if (c === 2) {
+        await this.serverShop();
+        continue;
       }
       if (c === 0) {
         const ids = ['potion', 'hipotion', 'ether', 'elixir'];
@@ -2330,6 +2515,8 @@ export class Game {
       ['素早さ', `${st.spd}`],
     ];
     const b = this.bonus;
+    const eq = this.o.profile?.equipment;
+    if (eq?.title) text(ctx, `称号「${eq.title.name}」`, 150, 118, '#f0d060', 16);
     rows.forEach(([k, v], i) => {
       text(ctx, k, 72, 146 + i * 30, '#c9b8ff', 20);
       text(ctx, v, 300, 146 + i * 30, '#ffffff', 20, 'right');
@@ -2359,7 +2546,9 @@ export class Game {
       16
     );
     text(ctx, `難しさ ★${s.challenge + 1}（最大 ★${MAX_CHALLENGE + 1}）`, 72, 372, '#f0d060', 16);
-    if (b.hp || b.atk || b.mag || b.def) text(ctx, `VCボーナス 体+${b.hp} 攻+${b.atk} 魔+${b.mag} 防+${b.def}`, 300, 372, '#8fd0ff', 16);
+    if (b.hp || b.atk || b.mag || b.def) text(ctx, `上乗せ 体+${b.hp} 攻+${b.atk} 魔+${b.mag} 防+${b.def}`, 300, 372, '#8fd0ff', 16);
+    const gear = [eq?.weapon?.name, eq?.armor?.name].filter(Boolean);
+    if (gear.length) text(ctx, `サーバー装備: ${gear.join('・')}`, 72, 396, '#8fd0ff', 16);
     text(ctx, 'A/B: もどる', W - 64, H - 64, '#8a80b0', 14, 'right');
   }
 

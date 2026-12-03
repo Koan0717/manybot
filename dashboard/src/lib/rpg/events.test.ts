@@ -42,6 +42,7 @@ describe('イベント報酬を受け取る', () => {
     });
     const r = await claimRewards(pool, '1', '2');
     expect(r.claimed.map((c) => c.name)).toEqual(['夏祭り']);
+    expect(r.claimed[0].item_labels).toEqual(['鉄の剣 ×1', '薬草 ×3']);
     expect(r.balance).toBe(1500);
     expect(calls.some((c) => /INSERT INTO rpg_inventory/.test(c.sql) && c.params.includes('iron_sword'))).toBe(true);
     expect(calls.some((c) => /UPDATE users SET balance/.test(c.sql) && c.params[0] === 500)).toBe(true);

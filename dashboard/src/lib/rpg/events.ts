@@ -5,7 +5,7 @@
 import type { Pool } from 'pg';
 import { withTransaction } from '@/lib/casino/db';
 import { addItems, itemDefMap } from './inventory';
-import { sanitizeRewardSpec, type RpgRewardSpec } from './items';
+import { sanitizeRewardSpec, type RpgItemDef, type RpgRewardSpec } from './items';
 import { ensureRpgSchema } from './server';
 
 export interface RpgEvent {
@@ -25,7 +25,17 @@ export interface RpgPendingReward {
   name: string;
   description: string;
   rewards: RpgRewardSpec;
+  /** 表示用（例「鉄の剣 ×1」）。消えた品物は出さない */
+  item_labels: string[];
 }
+
+const labelsOf = (rewards: RpgRewardSpec, defs: Map<string, RpgItemDef>) =>
+  rewards.items.filter((i) => defs.has(i.item_id)).map((i) => `${defs.get(i.item_id)!.name} ×${i.qty}`);
+
+const pendingOf = (row: any, defs: Map<string, RpgItemDef>): RpgPendingReward => {
+  const rewards = rewardsOf(row.rewards);
+  return { event_id: String(row.id), name: String(row.name), description: String(row.description ?? ''), rewards, item_labels: labelsOf(rewards, defs) };
+};
 
 const SNOWFLAKE = /^\d{17,20}$/;
 const ID = /^\d{1,19}$/;
@@ -122,18 +132,14 @@ export async function grantEvent(pool: Pool, guildId: string, eventId: string, u
 /** 受け取っていないイベント報酬 */
 export async function pendingRewards(pool: Pool, guildId: string, userId: string): Promise<RpgPendingReward[]> {
   await ensureRpgSchema(pool);
+  const defs = await itemDefMap(pool, guildId);
   const r = await pool.query(
     `SELECT e.id, e.name, e.description, e.rewards FROM rpg_event_grants g
        JOIN rpg_events e ON e.id = g.event_id
       WHERE g.guild_id = $1 AND g.user_id = $2 AND g.claimed_at IS NULL ORDER BY g.granted_at`,
     [guildId, userId]
   );
-  return r.rows.map((row: any) => ({
-    event_id: String(row.id),
-    name: String(row.name),
-    description: String(row.description ?? ''),
-    rewards: rewardsOf(row.rewards),
-  }));
+  return r.rows.map((row: any) => pendingOf(row, defs));
 }
 
 /**
@@ -154,12 +160,7 @@ export async function claimRewards(pool: Pool, guildId: string, userId: string):
       guildId,
       eventIds,
     ]);
-    const claimed: RpgPendingReward[] = ev.rows.map((row: any) => ({
-      event_id: String(row.id),
-      name: String(row.name),
-      description: String(row.description ?? ''),
-      rewards: rewardsOf(row.rewards),
-    }));
+    const claimed: RpgPendingReward[] = ev.rows.map((row: any) => pendingOf(row, defs));
     let currency = 0;
     for (const c of claimed) {
       await addItems(client, guildId, userId, c.rewards.items, defs, `event:${c.event_id}`);
