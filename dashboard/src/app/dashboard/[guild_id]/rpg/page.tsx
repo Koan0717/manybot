@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { toast } from 'react-hot-toast';
-import { ExternalLink, Gift, Loader2, RotateCcw, Save, ScrollText, Settings2, Sparkles, UserRound, Users, Zap } from 'lucide-react';
+import { ExternalLink, Gift, Loader2, Package, Store, RotateCcw, Save, ScrollText, Settings2, Sparkles, UserRound, Users, Zap } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import { DEFAULT_RPG_INTRO, DEFAULT_RPG_SETTINGS, RPG_MILESTONES, RpgSettings } from '@/lib/rpg/shared';
 import { RPG_STAT_KEYS, RPG_STAT_LABELS } from '@/lib/rpg/stats';
@@ -138,6 +138,24 @@ export default function RpgSettingsPage() {
             className="font-tech text-xs inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 hover:text-white"
           >
             <UserRound className="w-3.5 h-3.5" /> キャラクター設定
+          </Link>
+          <Link
+            href={`/dashboard/${guildId}/rpg/items`}
+            className="font-tech text-xs inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 hover:text-white"
+          >
+            <Package className="w-3.5 h-3.5" /> 品物
+          </Link>
+          <Link
+            href={`/dashboard/${guildId}/rpg/shop`}
+            className="font-tech text-xs inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 hover:text-white"
+          >
+            <Store className="w-3.5 h-3.5" /> サーバーショップ
+          </Link>
+          <Link
+            href={`/dashboard/${guildId}/rpg/events`}
+            className="font-tech text-xs inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 hover:text-white"
+          >
+            <Gift className="w-3.5 h-3.5" /> イベント報酬
           </Link>
         </div>
       </Section>

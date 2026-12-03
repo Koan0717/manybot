@@ -50,8 +50,9 @@ import {
   Handshake,
   Sparkles,
   UserRound,
+  Package,
+  Store,
 } from 'lucide-react';
-
 
 interface NavItem {
   label: string;
@@ -66,17 +67,11 @@ interface NavSection {
   items: NavItem[];
 }
 
-export default function DashboardLayout({
-  children,
-  params
-}: {
-  children: React.ReactNode;
-  params: { guild_id: string };
-}) {
+export default function DashboardLayout({ children, params }: { children: React.ReactNode; params: { guild_id: string } }) {
   const pathname = usePathname();
   const guildId = params.guild_id;
 
-  const [status, setStatus] = useState<{is_new_server: boolean, has_dedicated_db: boolean, guild_name?: string} | null>(null);
+  const [status, setStatus] = useState<{ is_new_server: boolean; has_dedicated_db: boolean; guild_name?: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [userRole, setUserRole] = useState<string | null>(null);
@@ -101,10 +96,7 @@ export default function DashboardLayout({
     if (typeof window !== 'undefined' && window.parent !== window) {
       setIsActivity(true);
     }
-    Promise.all([
-      fetch(`/api/guilds/${guildId}/status`).then(res => res.json()),
-      fetch('/api/auth/check').then(res => res.json())
-    ])
+    Promise.all([fetch(`/api/guilds/${guildId}/status`).then((res) => res.json()), fetch('/api/auth/check').then((res) => res.json())])
       .then(([statusData, authData]) => {
         if (!statusData.error) setStatus(statusData);
         if (authData.authenticated && authData.user) {
@@ -119,9 +111,7 @@ export default function DashboardLayout({
   const navSections: NavSection[] = [
     {
       section: '全般',
-      items: [
-        { label: '基本・評価設定', path: `/dashboard/${guildId}`, roles: ['admin', 'subadmin'], icon: SlidersHorizontal, group: '評価鯖' },
-      ],
+      items: [{ label: '基本・評価設定', path: `/dashboard/${guildId}`, roles: ['admin', 'subadmin'], icon: SlidersHorizontal, group: '評価鯖' }],
     },
     {
       section: 'ボイスチャンネル',
@@ -175,6 +165,9 @@ export default function DashboardLayout({
         { label: 'RPG設定', path: `/dashboard/${guildId}/rpg`, roles: ['admin', 'subadmin'], icon: Sparkles, group: 'RPG' },
         { label: 'RPGキャラクター設定', path: `/dashboard/${guildId}/rpg/characters`, roles: ['admin', 'subadmin'], icon: UserRound, group: 'RPG' },
         { label: 'RPGプレイヤー一覧', path: `/dashboard/${guildId}/rpg/players`, roles: ['admin', 'subadmin'], icon: Users, group: 'RPG' },
+        { label: 'RPG品物', path: `/dashboard/${guildId}/rpg/items`, roles: ['admin', 'subadmin'], icon: Package, group: 'RPG' },
+        { label: 'RPGサーバーショップ', path: `/dashboard/${guildId}/rpg/shop`, roles: ['admin', 'subadmin'], icon: Store, group: 'RPG' },
+        { label: 'RPGイベント報酬', path: `/dashboard/${guildId}/rpg/events`, roles: ['admin', 'subadmin'], icon: Gift, group: 'RPG' },
       ],
     },
     {
@@ -205,25 +198,22 @@ export default function DashboardLayout({
 
   const GROUP_ORDER: Array<'評価鯖' | '雑談鯖' | 'マイクラ' | 'RPG' | 'その他'> = ['評価鯖', '雑談鯖', 'マイクラ', 'RPG', 'その他'];
   const GROUP_LABELS: Record<string, string> = {
-    '評価鯖': '評価鯖の設定',
-    '雑談鯖': '雑談鯖用の設定',
-    'マイクラ': 'マイクラ連携の設定',
-    'RPG': 'RPGの設定',
-    'その他': 'その他の設定',
+    評価鯖: '評価鯖の設定',
+    雑談鯖: '雑談鯖用の設定',
+    マイクラ: 'マイクラ連携の設定',
+    RPG: 'RPGの設定',
+    その他: 'その他の設定',
   };
 
   // 各セクションを、既存のセクション名・項目名を一切変えずに
   // 上位グループ(評価鯖/雑談鯖/その他)ごとに分割する
-  const groupedNavGroups = GROUP_ORDER.map(group => ({
+  const groupedNavGroups = GROUP_ORDER.map((group) => ({
     group,
     groupLabel: GROUP_LABELS[group],
     sections: navSections
-      .map(section => ({
-        ...section,
-        items: section.items.filter(item => item.group === group),
-      }))
-      .filter(section => section.items.length > 0),
-  })).filter(g => g.sections.length > 0);
+      .map((section) => ({ ...section, items: section.items.filter((item) => item.group === group) }))
+      .filter((section) => section.items.length > 0),
+  })).filter((g) => g.sections.length > 0);
 
   // マイクラシステム（と RPG設定）はサーバー選択画面から入る独立した画面にする。
   // メインのダッシュボードのメニューには出さず、マイクラの画面にいるときはマイクラのメニューだけを出す。
@@ -235,17 +225,14 @@ export default function DashboardLayout({
   const areaGroup = isMinecraftArea ? 'マイクラ' : isRpgArea ? 'RPG' : null;
 
   const filteredGroups = groupedNavGroups
-    .filter(g => !separateMinecraft || (areaGroup ? g.group === areaGroup : g.group !== 'マイクラ' && g.group !== 'RPG'))
-    .map(g => ({
+    .filter((g) => !separateMinecraft || (areaGroup ? g.group === areaGroup : g.group !== 'マイクラ' && g.group !== 'RPG'))
+    .map((g) => ({
       ...g,
       sections: g.sections
-        .map(section => ({
-          ...section,
-          items: userRole ? section.items.filter(item => item.roles.includes(userRole)) : section.items,
-        }))
-        .filter(section => section.items.length > 0),
+        .map((section) => ({ ...section, items: userRole ? section.items.filter((item) => item.roles.includes(userRole)) : section.items }))
+        .filter((section) => section.items.length > 0),
     }))
-    .filter(g => g.sections.length > 0);
+    .filter((g) => g.sections.length > 0);
 
   if (loading) {
     return (
@@ -275,7 +262,9 @@ export default function DashboardLayout({
             </div>
             <h1 className="font-mecha text-2xl md:text-3xl font-black mb-4 text-white tracking-wide">初期設定が必要です</h1>
             <p className="font-tech text-sm text-zinc-400 mb-8 leading-relaxed">
-              このサーバーで初めてBotを利用するためには、データを保存する<strong className="text-red-300">専用のSupabaseデータベース</strong>を設定する必要があります。<br />
+              このサーバーで初めてBotを利用するためには、データを保存する<strong className="text-red-300">専用のSupabaseデータベース</strong>
+              を設定する必要があります。
+              <br />
               設定が完了するまで、他の機能は利用できません。
             </p>
             <Link
@@ -294,7 +283,9 @@ export default function DashboardLayout({
   return (
     <div className="flex flex-col md:flex-row h-screen min-h-screen bg-zinc-950 text-white overflow-hidden">
       {/* Mobile Header */}
-      <header className={`md:hidden flex-none flex items-center justify-between bg-zinc-900/95 backdrop-blur border-b border-red-900/30 p-4 z-30 ${isActivity ? 'pt-16' : ''}`}>
+      <header
+        className={`md:hidden flex-none flex items-center justify-between bg-zinc-900/95 backdrop-blur border-b border-red-900/30 p-4 z-30 ${isActivity ? 'pt-16' : ''}`}
+      >
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 mecha-clip-sm bg-gradient-to-br from-red-600 to-red-900 flex items-center justify-center shadow shadow-red-900/40 flex-shrink-0 border border-red-500/30">
             <CircuitBoard className="w-4 h-4 text-white" />
@@ -306,10 +297,7 @@ export default function DashboardLayout({
             <p className="font-tech text-[10px] text-zinc-500">ID: {guildId}</p>
           </div>
         </div>
-        <button
-          onClick={() => setIsMobileMenuOpen(true)}
-          className="p-2 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors"
-        >
+        <button onClick={() => setIsMobileMenuOpen(true)} className="p-2 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors">
           <Menu size={24} />
         </button>
       </header>
@@ -317,21 +305,18 @@ export default function DashboardLayout({
       {/* Sidebar and Main Content Container */}
       <div className="flex-1 flex overflow-hidden relative">
         {/* Mobile Sidebar Overlay */}
-        {isMobileMenuOpen && (
-          <div
-            className="absolute inset-0 bg-black/60 z-40 md:hidden backdrop-blur-sm"
-            onClick={() => setIsMobileMenuOpen(false)}
-          />
-        )}
+        {isMobileMenuOpen && <div className="absolute inset-0 bg-black/60 z-40 md:hidden backdrop-blur-sm" onClick={() => setIsMobileMenuOpen(false)} />}
 
         {/* Sidebar */}
-        <aside className={`
+        <aside
+          className={`
           absolute md:static inset-y-0 left-0 z-50
           w-72 bg-zinc-900/95 backdrop-blur border-r border-zinc-800/80 p-4 flex flex-col
           transform transition-transform duration-300 ease-in-out
           ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}
           md:translate-x-0 h-full
-        `}>
+        `}
+        >
           <div className="mb-4 flex justify-between items-start flex-shrink-0">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 mecha-clip-sm bg-gradient-to-br from-red-600 to-red-900 flex items-center justify-center shadow-lg shadow-red-900/40 flex-shrink-0 border border-red-500/30">
@@ -357,7 +342,11 @@ export default function DashboardLayout({
             {!status?.has_dedicated_db && (
               <div className="mecha-clip-sm bg-amber-950/40 border border-amber-900/60 text-amber-400 text-xs px-2.5 py-1.5 flex items-center gap-2">
                 <span className="mecha-led w-1.5 h-1.5 rounded-full bg-amber-400 text-amber-400 flex-shrink-0"></span>
-                <span className="font-tech leading-snug">DEFAULT CORE<br />専用DB未設定</span>
+                <span className="font-tech leading-snug">
+                  DEFAULT CORE
+                  <br />
+                  専用DB未設定
+                </span>
               </div>
             )}
           </div>
@@ -365,14 +354,10 @@ export default function DashboardLayout({
           <nav className="flex-1 min-h-0 space-y-6 overflow-y-auto pr-1 pb-4">
             {filteredGroups.map((groupEntry) => (
               <div key={groupEntry.group} className="space-y-5">
-                <p className="px-3 font-mecha text-xs font-black tracking-wider text-red-400/90 border-b border-red-900/40 pb-1.5">
-                  {groupEntry.groupLabel}
-                </p>
+                <p className="px-3 font-mecha text-xs font-black tracking-wider text-red-400/90 border-b border-red-900/40 pb-1.5">{groupEntry.groupLabel}</p>
                 {groupEntry.sections.map((section) => (
                   <div key={`${groupEntry.group}-${section.section}`}>
-                    <p className="px-3 mb-1.5 font-tech text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-600">
-                      // {section.section}
-                    </p>
+                    <p className="px-3 mb-1.5 font-tech text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-600">// {section.section}</p>
                     <div className="space-y-1">
                       {section.items.map((item) => {
                         const isActive = pathname === item.path;
@@ -417,10 +402,7 @@ export default function DashboardLayout({
                 サーバー選択に戻る
               </Link>
             )}
-            <button
-              onClick={handleLogout}
-              className="font-tech text-xs text-zinc-500 hover:text-red-400 flex items-center gap-2 transition-colors w-full"
-            >
+            <button onClick={handleLogout} className="font-tech text-xs text-zinc-500 hover:text-red-400 flex items-center gap-2 transition-colors w-full">
               <LogOut size={14} />
               ログアウト
             </button>
@@ -428,9 +410,7 @@ export default function DashboardLayout({
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 p-4 md:p-8 overflow-y-auto w-full h-full">
-          {children}
-        </main>
+        <main className="flex-1 p-4 md:p-8 overflow-y-auto w-full h-full">{children}</main>
       </div>
     </div>
   );
