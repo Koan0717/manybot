@@ -212,6 +212,27 @@ export default function RpgPage() {
             const r = await api('/shop', 'POST', { listing_id: listingId });
             return typeof r === 'string' ? r : { balance: r.balance, item: r.item };
           },
+          drop: async (enemies) => {
+            const r = await api('/drop', 'POST', { enemies });
+            return typeof r === 'string' ? r : { items: r.items };
+          },
+          gather: async (pointId) => {
+            const r = await api('/gather', 'POST', { point_id: pointId });
+            if (typeof r === 'string') return r;
+            return r?.item_id ? { item_id: r.item_id, qty: r.qty, name: r.name } : String(r?.error ?? '採集できませんでした');
+          },
+          recipes: async () => {
+            const r = await api('/craft', 'GET');
+            return typeof r === 'string' ? r : { recipes: r.recipes, items: r.items, have: r.have, rank: r.rank, balance: r.balance };
+          },
+          craft: async (recipeId) => {
+            const r = await api('/craft', 'POST', { recipe_id: recipeId });
+            return typeof r === 'string' ? r : { item: r.item, qty: r.qty, balance: r.balance };
+          },
+          learn: async (invId) => {
+            const r = await api('/learn', 'POST', { inv_id: invId });
+            return typeof r === 'string' ? r : { spell: r.spell, profile: r.profile };
+          },
         },
         onSave: save,
         onMilestone: async (key, s) => {
