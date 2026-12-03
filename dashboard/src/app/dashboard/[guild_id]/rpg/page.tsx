@@ -187,6 +187,12 @@ export default function RpgSettingsPage() {
           >
             <Hammer className="w-3.5 h-3.5" /> 工房のレシピ
           </Link>
+          <Link
+            href={`/dashboard/${guildId}/rpg/market`}
+            className="font-tech text-xs inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 hover:text-white"
+          >
+            <Store className="w-3.5 h-3.5" /> 市場と従業員の記録
+          </Link>
         </div>
       </Section>
 

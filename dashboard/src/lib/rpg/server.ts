@@ -215,6 +215,18 @@ export async function ensureRpgSchema(pool: Pool): Promise<void> {
   `);
   await pool.query('CREATE INDEX IF NOT EXISTS idx_rpg_market_log_guild ON rpg_market_log (guild_id, id)');
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_staff_log (
+      id BIGSERIAL PRIMARY KEY,
+      guild_id BIGINT NOT NULL,
+      actor_id BIGINT NOT NULL,
+      role TEXT NOT NULL,
+      action TEXT NOT NULL,
+      data JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_rpg_staff_log_guild ON rpg_staff_log (guild_id, id)');
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS rpg_market_bans (
       guild_id BIGINT NOT NULL,
       user_id BIGINT NOT NULL,

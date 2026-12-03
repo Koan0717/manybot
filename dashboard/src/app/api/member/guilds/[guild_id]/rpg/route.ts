@@ -16,6 +16,7 @@ import {
 } from '@/lib/rpg/server';
 import { sanitizeRpgSave } from '@/lib/rpg/shared';
 import { pendingRewards } from '@/lib/rpg/events';
+import { staffRole } from '@/lib/rpg/staff';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +35,7 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
     const settings = await loadRpgSettings(pool, guildId);
     if (!settings.is_enabled) return NextResponse.json({ enabled: false });
     const rank = rankOf(member.roles, await loadRoleKinds(pool, guildId));
-    const [save, claimed, casino, npcs, avatar, profile, pending_rewards] = await Promise.all([
+    const [save, claimed, casino, npcs, avatar, profile, pending_rewards, staff_role] = await Promise.all([
       loadRpgSave(pool, guildId, session.discord_id),
       claimedMilestones(pool, guildId, session.discord_id),
       loadCasinoSettings(pool, guildId).catch(() => null),
@@ -42,6 +43,7 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
       settings.allow_custom_avatar ? loadPlayerCharacter(pool, guildId, session.discord_id) : null,
       loadRpgProfile(pool, guildId, session.discord_id, settings, rank, member.roles),
       pendingRewards(pool, guildId, session.discord_id),
+      staffRole(pool, guildId, member.roles).catch(() => null),
     ]);
     return NextResponse.json({
       enabled: true,
@@ -54,6 +56,7 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
       avatar,
       profile,
       pending_rewards,
+      staff_role,
     });
   } catch (e) {
     console.error('member rpg GET failed:', e);
