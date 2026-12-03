@@ -135,6 +135,18 @@ def test_evaluation_period_add_get_extend(db, guild_id):
     assert run(db.extend_evaluation_period(guild_id, 2, 3)) is False
 
 
+def test_evaluation_period_accepts_japan_time(db, guild_id):
+    """Bot は datetime.now(JST)（タイムゾーン付き）を渡す。TIMESTAMP 列には日本時間のまま入る。"""
+    jst = datetime.timezone(datetime.timedelta(hours=9))
+    start = datetime.datetime(2026, 12, 3, 23, 30, tzinfo=jst)
+    run(db.add_evaluation_period(guild_id, 1, start, start + datetime.timedelta(days=14)))
+    assert run(db.get_evaluation_period(guild_id, 1)) == {
+        "start_time": datetime.datetime(2026, 12, 3, 23, 30), "end_time": datetime.datetime(2026, 12, 17, 23, 30),
+    }
+    assert run(db.update_evaluation_period_end(guild_id, 1, datetime.datetime(2026, 12, 20, 9, 0, tzinfo=datetime.timezone.utc))) is True
+    assert run(db.get_evaluation_period(guild_id, 1))["end_time"] == datetime.datetime(2026, 12, 20, 18, 0)
+
+
 # --- 部屋 ---------------------------------------------------------------------
 
 def test_room_lifecycle(db, guild_id):
