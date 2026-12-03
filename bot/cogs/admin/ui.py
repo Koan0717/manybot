@@ -3,6 +3,7 @@ import discord
 import asyncio
 import database
 import server_template
+import sticky_templates
 
 
 class StickyTemplateModal(discord.ui.Modal, title="固定テンプレートの作成"):
@@ -13,16 +14,20 @@ class StickyTemplateModal(discord.ui.Modal, title="固定テンプレートの�
         max_length=2000,
         required=True
     )
+
+    def __init__(self, current: str | None = None):
+        super().__init__()
+        # 設定済みなら今の文面を入れておき、そのまま編集できるようにする
+        if current:
+            self.content_input.default = current[:2000]
+            self.title = "固定テンプレートの編集"
+
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
-        # 以前表示されていた jump_url 等を考慮せず、シンプルなコンテンツの送信
-        await database.save_sticky_template(interaction.channel.id, self.content_input.value)
-        
-        # 新しいメッセージを送信
-                # 新しいメッセージを送信
-        new_msg = await interaction.channel.send(content=self.content_input.value)
-        await database.update_sticky_last_message(interaction.channel.id, new_msg.id, None)
-        await interaction.followup.send("✅ 固定テンプレートを設定しました。", ephemeral=True)
+        # 文面だけ変える（ダッシュボードで付けた説明パネルはそのまま）。前に出したものを消して一番下に出し直す
+        await database.save_sticky_template(interaction.channel.id, self.content_input.value, guild_id=interaction.guild.id)
+        await sticky_templates.repost(interaction.channel, interaction.guild.id)
+        await interaction.followup.send("✅ 固定テンプレートを設定しました。（説明パネルはダッシュボードの「テンプレ設定」で付けられます）", ephemeral=True)
 
 
 class ReactionRoleAdminView(discord.ui.View):

@@ -182,6 +182,11 @@ async def create_sticky_templates(conn):
         await conn.execute('ALTER TABLE sticky_templates ADD COLUMN IF NOT EXISTS content TEXT')
         await conn.execute('ALTER TABLE sticky_templates ADD COLUMN IF NOT EXISTS last_message_id BIGINT')
         await conn.execute('ALTER TABLE sticky_templates ADD COLUMN IF NOT EXISTS last_text_message_id BIGINT')
+        # ダッシュボードの「テンプレ設定」: サーバーごとの一覧と、テンプレートの上に出す説明パネル（埋め込み）
+        await conn.execute('ALTER TABLE sticky_templates ADD COLUMN IF NOT EXISTS guild_id BIGINT')
+        await conn.execute('ALTER TABLE sticky_templates ADD COLUMN IF NOT EXISTS panel_description TEXT')
+        await conn.execute('ALTER TABLE sticky_templates ADD COLUMN IF NOT EXISTS panel_color TEXT')
+        await conn.execute('ALTER TABLE sticky_templates ADD COLUMN IF NOT EXISTS last_panel_message_id BIGINT')
 
     except Exception as e:
 

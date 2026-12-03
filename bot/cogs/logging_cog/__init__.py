@@ -18,7 +18,6 @@ class Logging(MessageLogs, VoiceLogs, MemberUpdateLogs, TimeFormatting, InviteTr
 
     def __init__(self, bot):
         self.bot = bot
-        self.sticky_locks = {}
 
     async def cog_load(self):
         # 招待キャッシュの初期化

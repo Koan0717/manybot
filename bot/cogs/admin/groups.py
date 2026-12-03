@@ -4,6 +4,7 @@ from discord import app_commands
 import re
 import database
 import server_template
+import sticky_templates
 from helpers import (
     get_setting,
     has_admin_role,
@@ -100,24 +101,15 @@ class AdminGroup(app_commands.Group):
     @app_commands.command(name="固定テンプレート設定", description="【運営専用】このチャンネルのチャットテンプレートを固定し、常に最新の発言として自動更新します")
     @is_admin()
     async def sticky_template_create(self, interaction: discord.Interaction):
-        await interaction.response.send_modal(StickyTemplateModal())
+        current = await database.get_sticky_template(interaction.channel.id, guild_id=interaction.guild.id)
+        await interaction.response.send_modal(StickyTemplateModal(current["content"] if current else None))
 
     @app_commands.command(name="固定テンプレート削除", description="【運営専用】このチャンネルに設定されている固定テンプレートを削除します")
     @is_admin()
     async def sticky_template_delete(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
-        sticky_data = await database.get_sticky_template(interaction.channel.id)
-        if not sticky_data:
+        if not await sticky_templates.remove(interaction.channel, interaction.guild.id):
             return await interaction.followup.send("⚠️ このチャンネルには固定テンプレートが設定されていません。", ephemeral=True)
-            
-        if sticky_data["last_message_id"]:
-            try:
-                old_msg = await interaction.channel.fetch_message(sticky_data["last_message_id"])
-                await old_msg.delete()
-            except Exception:
-                pass
-                
-        await database.remove_sticky_template(interaction.channel.id)
         await interaction.followup.send("🗑️ 固定テンプレートの設定を削除しました。", ephemeral=True)
 
     @app_commands.command(name="チャット消去", description="【運営・面接官専用】チャンネル内のメッセージを指定された件数分、一括削除します")

@@ -268,66 +268,89 @@ async def delete_panel_request(request_id: int, guild_id: int):
             pass
 
 
-async def get_sticky_template(channel_id: int) -> dict:
+_STICKY_COLUMNS = (
+    "guild_id, title, content, panel_description, panel_color, "
+    "last_message_id, last_text_message_id, last_panel_message_id"
+)
 
-    p = await get_pool()
+
+async def get_sticky_template(channel_id: int, guild_id: int = None) -> dict:
+    """チャンネルの固定テンプレート。title / panel_description / panel_color は説明パネル（埋め込み）の内容。"""
+
+    p = await get_pool(guild_id)
 
     async with p.acquire() as conn:
 
-        row = await conn.fetchrow('SELECT title, content, last_message_id, last_text_message_id FROM sticky_templates WHERE channel_id = $1', channel_id)
+        row = await conn.fetchrow(f'SELECT {_STICKY_COLUMNS} FROM sticky_templates WHERE channel_id = $1', channel_id)
 
         if row:
 
             return {
 
+                "guild_id": row["guild_id"],
+
                 "title": row["title"],
 
                 "content": row["content"],
 
+                "panel_description": row["panel_description"],
+
+                "panel_color": row["panel_color"],
+
                 "last_message_id": row["last_message_id"],
 
-                "last_text_message_id": row["last_text_message_id"] if "last_text_message_id" in row else None
+                "last_text_message_id": row["last_text_message_id"],
+
+                "last_panel_message_id": row["last_panel_message_id"],
 
             }
 
         return None
 
 
-async def save_sticky_template(channel_id: int, content: str, title: str = None):
+async def save_sticky_template(channel_id: int, content: str, title: str = None, guild_id: int = None):
+    """テンプレートの文面を保存する（コマンドから）。説明パネルの設定はそのまま残す。"""
 
-    p = await get_pool()
+    p = await get_pool(guild_id)
 
     async with p.acquire() as conn:
 
         await conn.execute('''
 
-            INSERT INTO sticky_templates (channel_id, title, content, last_message_id, last_text_message_id)
+            INSERT INTO sticky_templates (channel_id, guild_id, title, content)
 
-            VALUES ($1, $2, $3, NULL, NULL)
+            VALUES ($1, $2, $3, $4)
 
             ON CONFLICT (channel_id)
 
-            DO UPDATE SET title = EXCLUDED.title, content = EXCLUDED.content, last_message_id = NULL, last_text_message_id = NULL
+            DO UPDATE SET content = EXCLUDED.content,
+                          title = COALESCE(EXCLUDED.title, sticky_templates.title),
+                          guild_id = COALESCE(sticky_templates.guild_id, EXCLUDED.guild_id)
 
-        ''', channel_id, title, content)
+        ''', channel_id, guild_id, title, content)
 
 
-async def update_sticky_last_message(channel_id: int, message_id: int, text_message_id: int = None):
+async def update_sticky_last_message(channel_id: int, message_id: int, text_message_id: int = None,
+                                     panel_message_id: int = None, guild_id: int = None):
+    """いま表示しているテンプレート（message_id）と説明パネル（panel_message_id）のメッセージIDを覚える。"""
 
-    p = await get_pool()
+    p = await get_pool(guild_id)
 
     async with p.acquire() as conn:
 
         await conn.execute('''
 
-            UPDATE sticky_templates SET last_message_id = $2, last_text_message_id = $3 WHERE channel_id = $1
+            UPDATE sticky_templates
+               SET last_message_id = $2, last_text_message_id = $3, last_panel_message_id = $4,
+                   guild_id = COALESCE(guild_id, $5)
+             WHERE channel_id = $1
 
-        ''', channel_id, message_id, text_message_id)
+        ''', channel_id, message_id, text_message_id, panel_message_id, guild_id)
 
 
-async def remove_sticky_template(channel_id: int):
+async def remove_sticky_template(channel_id: int, guild_id: int = None):
 
-    p = await get_pool()
+    p = await get_pool(guild_id)
 
     async with p.acquire() as conn:
 
