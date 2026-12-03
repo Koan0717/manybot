@@ -11,6 +11,7 @@ import {
   normalizeRpgSettings,
   sanitizeRpgSave,
 } from './shared';
+import { EMPTY_ALLOC, allocBonus, allocTotal, availablePoints, planAllocChange, sanitizeAlloc, type RpgAlloc } from './stats';
 
 /**
  * ELYSIA RPG のDB処理。サーバーごとのDB（getPool(guildId)）に置く。
@@ -19,6 +20,7 @@ import {
  * - rpg_saves   : プレイヤーごとのセーブデータ（1人1つ）
  * - rpg_rewards : 節目の報酬（鯖内通貨）を受け取った記録。同じ節目は1人1回だけ
  * - rpg_characters: キャラの見た目の上書き。owner = 'npc:<LOOKSのキー>' か 'user:<ユーザーID>'
+ * - rpg_profiles: サーバー側で持つプレイヤー情報（VC ポイントの振り分けなど。ブラウザでは書きかえられない）
  */
 
 const ensured = new WeakSet<Pool>();
@@ -63,6 +65,15 @@ export async function ensureRpgSchema(pool: Pool): Promise<void> {
       data JSONB NOT NULL,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       PRIMARY KEY (guild_id, owner)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_profiles (
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      alloc JSONB NOT NULL DEFAULT '{}'::jsonb,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (guild_id, user_id)
     )
   `);
   ensured.add(pool);
@@ -247,4 +258,89 @@ export async function listPlayerCharacters(pool: Pool, guildId: string): Promise
     if (c) out[String(row.owner).slice(5)] = c;
   }
   return out;
+}
+
+// ───────────────────────── VC ポイント ─────────────────────────
+
+export interface RpgProfileView {
+  vc_level: number;
+  /** もらえるポイントの合計 */
+  available: number;
+  alloc: RpgAlloc;
+  /** 振り分けによる能力の上乗せ */
+  bonus: RpgAlloc;
+  /** VC レベルが下がって振り分けを白紙に戻したとき true（その回だけ） */
+  reset_notice: boolean;
+}
+
+type Queryable = Pick<Pool, 'query'>;
+
+const profileView = (vcLevel: number, alloc: RpgAlloc, settings: RpgSettings, reset = false): RpgProfileView => ({
+  vc_level: vcLevel,
+  available: availablePoints(vcLevel, settings.points_per_level),
+  alloc,
+  bonus: allocBonus(alloc, settings.stat_gain),
+  reset_notice: reset,
+});
+
+async function readVcLevel(q: Queryable, guildId: string, userId: string, lock = false): Promise<{ vcLevel: number; exists: boolean }> {
+  const r = await q.query(`SELECT vc_level FROM users WHERE guild_id = $1 AND user_id = $2${lock ? ' FOR UPDATE' : ''}`, [guildId, userId]);
+  const v = Number(r.rows[0]?.vc_level);
+  return { vcLevel: Number.isFinite(v) && v >= 1 ? Math.floor(v) : 1, exists: !!r.rows[0] };
+}
+
+async function readAlloc(q: Queryable, guildId: string, userId: string, lock = false): Promise<RpgAlloc> {
+  const r = await q.query(`SELECT alloc FROM rpg_profiles WHERE guild_id = $1 AND user_id = $2${lock ? ' FOR UPDATE' : ''}`, [guildId, userId]);
+  return sanitizeAlloc(r.rows[0]?.alloc) ?? { ...EMPTY_ALLOC };
+}
+
+async function writeAlloc(q: Queryable, guildId: string, userId: string, alloc: RpgAlloc) {
+  await q.query(
+    `INSERT INTO rpg_profiles (guild_id, user_id, alloc, updated_at) VALUES ($1, $2, $3::jsonb, NOW())
+     ON CONFLICT (guild_id, user_id) DO UPDATE SET alloc = $3::jsonb, updated_at = NOW()`,
+    [guildId, userId, JSON.stringify(alloc)]
+  );
+}
+
+/**
+ * VC ポイントの状態を読む。使えるポイントは毎回 users.vc_level から計算する。
+ * VC レベルがリセットされるなどで振り分けが多すぎるときは、無料で白紙に戻す。
+ */
+export async function loadRpgProfile(pool: Pool, guildId: string, userId: string, settings: RpgSettings): Promise<RpgProfileView> {
+  await ensureRpgSchema(pool);
+  const [{ vcLevel }, alloc] = await Promise.all([readVcLevel(pool, guildId, userId), readAlloc(pool, guildId, userId)]);
+  const view = profileView(vcLevel, alloc, settings);
+  if (allocTotal(alloc) > view.available) {
+    await writeAlloc(pool, guildId, userId, { ...EMPTY_ALLOC });
+    return profileView(vcLevel, { ...EMPTY_ALLOC }, settings, true);
+  }
+  return view;
+}
+
+export type SaveAllocResult = { ok: true; profile: RpgProfileView; cost: number; balance: number | null } | { ok: false; error: string; status: number };
+
+/** 振り分けを保存する。どれかを減らすときは振り直しの値段を払う（残高が足りなければ何も変えない） */
+export async function saveRpgAlloc(pool: Pool, guildId: string, userId: string, next: RpgAlloc, settings: RpgSettings): Promise<SaveAllocResult> {
+  await ensureRpgSchema(pool);
+  return withTransaction(pool, async (client) => {
+    const { vcLevel } = await readVcLevel(client, guildId, userId, true);
+    const current = await readAlloc(client, guildId, userId, true);
+    const available = availablePoints(vcLevel, settings.points_per_level);
+    // 今の振り分けが多すぎる（VC レベルが下がった）ときは、白紙からの振り分けとして扱い、無料にする
+    const base = allocTotal(current) > available ? { ...EMPTY_ALLOC } : current;
+    const plan = planAllocChange(base, next, available, settings.realloc_cost);
+    if (!plan.ok) return { ok: false, error: plan.error, status: 400 } as const;
+    let balance: number | null = null;
+    if (plan.cost > 0) {
+      const up = await client.query('UPDATE users SET balance = balance - $1 WHERE guild_id = $2 AND user_id = $3 AND balance >= $1 RETURNING balance', [
+        plan.cost,
+        guildId,
+        userId,
+      ]);
+      if (!up.rowCount) return { ok: false, error: '通貨が足りません', status: 400 } as const;
+      balance = Number(up.rows[0].balance);
+    }
+    await writeAlloc(client, guildId, userId, next);
+    return { ok: true, profile: profileView(vcLevel, next, settings), cost: plan.cost, balance } as const;
+  });
 }
