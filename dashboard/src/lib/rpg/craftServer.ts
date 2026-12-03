@@ -4,10 +4,11 @@
  */
 import type { Pool } from 'pg';
 import { withTransaction } from '@/lib/casino/db';
-import { BASE_RECIPES, sanitizeRecipe, type RpgRecipe } from './crafting';
+import { BASE_RECIPES, GATHER_POINTS, rollDrops, sanitizeRecipe, type RpgRecipe } from './crafting';
 import { addItems, itemDefMap } from './inventory';
 import { ITEM_ID_RE, RPG_RANK_LABELS, rankAtLeast, sanitizeItemDef, serverSpellId, type RpgItemDef, type RpgRank } from './items';
 import { ensureRpgSchema, readSpellIds, type Queryable, type RpgLearnedSpell } from './server';
+import type { RpgSettings } from './shared';
 
 type Fail = { ok: false; error: string; status: number };
 
@@ -131,5 +132,79 @@ export async function learnTome(pool: Pool, guildId: string, userId: string, inv
       [guildId, userId, d.id]
     );
     return { ok: true, spell: { id: serverSpellId(d.id), ...d.spell } };
+  });
+}
+
+/** 1日の区切り（日本時間） */
+const DAY_TZ = 'Asia/Tokyo';
+
+export interface DropResult {
+  items: { item_id: string; qty: number; name: string }[];
+  /** 今日あと何回受け取れるか（何も落ちなかったときは分からないので null） */
+  left: number | null;
+}
+
+/**
+ * 戦闘で勝ったときの素材。何を落とすかはサーバーが決める（ブラウザの申告は敵の名前だけ）。
+ * 落ちたときだけ1日の回数を1使い、上限に達していたら何も足さない。
+ */
+export async function claimDrops(
+  pool: Pool,
+  guildId: string,
+  userId: string,
+  enemyKeys: unknown,
+  settings: RpgSettings,
+  rng: () => number = Math.random
+): Promise<DropResult> {
+  const limit = settings.drop_daily_limit;
+  if (limit <= 0) return { items: [], left: 0 };
+  const rolled = rollDrops(enemyKeys, rng);
+  if (!rolled.length) return { items: [], left: null };
+  await ensureRpgSchema(pool);
+  const defs = await itemDefMap(pool, guildId);
+  const items = rolled.filter((d) => defs.has(d.item_id));
+  if (!items.length) return { items: [], left: null };
+  return withTransaction(pool, async (client): Promise<DropResult> => {
+    const r = await client.query(
+      `INSERT INTO rpg_drop_days (guild_id, user_id, day, count) VALUES ($1, $2, (NOW() AT TIME ZONE $3)::date, 1)
+       ON CONFLICT (guild_id, user_id, day) DO UPDATE SET count = rpg_drop_days.count + 1 WHERE rpg_drop_days.count < $4
+       RETURNING count`,
+      [guildId, userId, DAY_TZ, limit]
+    );
+    if (!r.rowCount) return { items: [], left: 0 };
+    await addItems(client, guildId, userId, items, defs, 'drop');
+    return { items: items.map((d) => ({ ...d, name: defs.get(d.item_id)!.name })), left: Math.max(0, limit - Number(r.rows[0].count)) };
+  });
+}
+
+export type GatherResult = { ok: true; item_id: string; qty: number; name: string } | (Fail & { wait_min?: number });
+
+/** マップの採集ポイントで採る。同じ場所は gather_cooldown_min 分ごとに1回 */
+export async function gatherAt(pool: Pool, guildId: string, userId: string, pointId: unknown, settings: RpgSettings): Promise<GatherResult> {
+  const point = typeof pointId === 'string' ? GATHER_POINTS.find((p) => p.id === pointId) : undefined;
+  if (!point) return { ok: false, error: '採集できる場所ではありません', status: 404 };
+  await ensureRpgSchema(pool);
+  const defs = await itemDefMap(pool, guildId);
+  const def = defs.get(point.item_id);
+  if (!def) return { ok: false, error: '採集できる場所ではありません', status: 404 };
+  const cooldown = settings.gather_cooldown_min;
+  return withTransaction(pool, async (client): Promise<GatherResult> => {
+    const r = await client.query(
+      `INSERT INTO rpg_gathers (guild_id, user_id, point_id, last_at) VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (guild_id, user_id, point_id) DO UPDATE SET last_at = NOW()
+       WHERE rpg_gathers.last_at <= NOW() - make_interval(mins => $4::int)
+       RETURNING 1 AS ok`,
+      [guildId, userId, point.id, cooldown]
+    );
+    if (!r.rowCount) {
+      const w = await client.query(
+        'SELECT GREATEST(1, CEIL(EXTRACT(EPOCH FROM (last_at + make_interval(mins => $4::int) - NOW())) / 60))::int AS wait_min FROM rpg_gathers WHERE guild_id = $1 AND user_id = $2 AND point_id = $3',
+        [guildId, userId, point.id, cooldown]
+      );
+      const wait = Number(w.rows[0]?.wait_min) || 1;
+      return { ok: false, error: `まだ採れません（あと ${wait} 分）`, status: 429, wait_min: wait };
+    }
+    await addItems(client, guildId, userId, [{ item_id: point.item_id, qty: point.qty }], defs, `gather:${point.id}`);
+    return { ok: true, item_id: point.item_id, qty: point.qty, name: def.name };
   });
 }

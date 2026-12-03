@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fakePool } from './fakePool';
-import { craft, learnTome, listRecipes } from './craftServer';
+import { claimDrops, craft, gatherAt, learnTome, listRecipes } from './craftServer';
+import { normalizeRpgSettings } from './shared';
 import { BASE_ITEM_DEFS } from './items';
 import { BASE_RECIPES } from './crafting';
 
@@ -121,5 +122,75 @@ describe('魔導書を使う', () => {
     const sword = fakePool((sql) => (/FROM rpg_inventory/.test(sql) ? { rows: [tomeRow({ item_id: 'iron_sword', data: def('iron_sword') })] } : undefined));
     expect(await learnTome(sword.pool, '1', '2', '9')).toMatchObject({ ok: false, status: 400 });
     expect(has(sword.calls, /DELETE FROM rpg_inventory/)).toBe(false);
+  });
+});
+
+const settings = normalizeRpgSettings({ is_enabled: true, drop_daily_limit: 5, gather_cooldown_min: 60 });
+
+describe('戦闘で落とす素材', () => {
+  const dropPool = (counted: boolean) =>
+    fakePool((sql) => {
+      if (/FROM rpg_item_defs/.test(sql)) return { rows: defRows() };
+      if (/INSERT INTO rpg_drop_days/.test(sql)) return counted ? { rows: [{ count: 2 }], rowCount: 1 } : { rows: [], rowCount: 0 };
+    });
+  it('サーバーが決めた素材を足し、残り回数を返す', async () => {
+    const { pool, calls } = dropPool(true);
+    const r = await claimDrops(pool, '1', '2', ['wolf'], settings, () => 0);
+    expect(r).toEqual({ items: [{ item_id: 'wolf_fang', qty: 1, name: '狼の牙' }], left: 3 });
+    const cnt = calls.find((c) => /INSERT INTO rpg_drop_days/.test(c.sql))!;
+    expect(cnt.sql).toMatch(/count < \$4/);
+    expect(cnt.params).toContain(5);
+    expect(calls.some((c) => /INSERT INTO rpg_inventory|UPDATE rpg_inventory/.test(c.sql))).toBe(true);
+  });
+  it('1日の上限に達していたら何も足さない', async () => {
+    const { pool, calls } = dropPool(false);
+    expect(await claimDrops(pool, '1', '2', ['wolf'], settings, () => 0)).toEqual({ items: [], left: 0 });
+    expect(has(calls, /INSERT INTO rpg_inventory|UPDATE rpg_inventory/)).toBe(false);
+  });
+  it('何も落ちなければ回数を使わない。知らない敵・配列でない入力は空', async () => {
+    for (const input of [['wolf'], ['nope'], 'wolf', null, [{ x: 1 }]]) {
+      const { pool, calls } = dropPool(true);
+      const r = await claimDrops(pool, '1', '2', input, settings, () => (Array.isArray(input) && input[0] === 'wolf' ? 0.99 : 0));
+      expect(r.items).toEqual([]);
+      expect(has(calls, /INTO rpg_drop_days|INSERT INTO rpg_inventory|UPDATE rpg_inventory/)).toBe(false);
+    }
+  });
+  it('上限 0 なら落とさない', async () => {
+    const { pool, calls } = dropPool(true);
+    expect((await claimDrops(pool, '1', '2', ['wolf'], { ...settings, drop_daily_limit: 0 }, () => 0)).items).toEqual([]);
+    expect(has(calls, /INTO rpg_drop_days/)).toBe(false);
+  });
+});
+
+describe('採集', () => {
+  const gatherPool = (ok: boolean, waitMin = 12) =>
+    fakePool((sql) => {
+      if (/FROM rpg_item_defs/.test(sql)) return { rows: defRows() };
+      if (/INSERT INTO rpg_gathers/.test(sql)) return ok ? { rows: [{ ok: 1 }], rowCount: 1 } : { rows: [], rowCount: 0 };
+      if (/SELECT .* FROM rpg_gathers/.test(sql)) return { rows: [{ wait_min: waitMin }] };
+    });
+  it('待ち時間が過ぎていれば採れる', async () => {
+    const { pool, calls } = gatherPool(true);
+    expect(await gatherAt(pool, '1', '2', 'forest_herb1', settings)).toEqual({ ok: true, item_id: 'herb', qty: 2, name: '薬草' });
+    const g = calls.find((c) => /INSERT INTO rpg_gathers/.test(c.sql))!;
+    expect(g.sql).toMatch(/make_interval/);
+    expect(g.params).toContain(60);
+    expect(has(calls, /INSERT INTO rpg_inventory|UPDATE rpg_inventory/)).toBe(true);
+  });
+  it('待ち時間中は 429 と残り分', async () => {
+    const { pool, calls } = gatherPool(false, 12);
+    expect(await gatherAt(pool, '1', '2', 'forest_herb1', settings)).toMatchObject({
+      ok: false,
+      status: 429,
+      wait_min: 12,
+      error: 'まだ採れません（あと 12 分）',
+    });
+    expect(has(calls, /INSERT INTO rpg_inventory|UPDATE rpg_inventory/)).toBe(false);
+  });
+  it('知らない場所は 404', async () => {
+    const { pool, calls } = gatherPool(true);
+    expect(await gatherAt(pool, '1', '2', 'nope', settings)).toMatchObject({ ok: false, status: 404 });
+    expect(await gatherAt(pool, '1', '2', 42 as any, settings)).toMatchObject({ ok: false, status: 404 });
+    expect(has(calls, /INTO rpg_gathers/)).toBe(false);
   });
 });
