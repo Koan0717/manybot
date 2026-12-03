@@ -231,3 +231,11 @@ describe('素材集めの設定', () => {
     expect(normalizeRpgSettings({ drop_daily_limit: -3, gather_cooldown_min: 99999 })).toMatchObject({ drop_daily_limit: 0, gather_cooldown_min: 1440 });
   });
 });
+
+describe('闘技場の設定', () => {
+  it('同じ相手に1日に挑める回数: 既定 3、1〜20', () => {
+    expect(normalizeRpgSettings({}).pvp_daily_per_opponent).toBe(3);
+    expect(normalizeRpgSettings({ pvp_daily_per_opponent: 0 }).pvp_daily_per_opponent).toBe(1);
+    expect(normalizeRpgSettings({ pvp_daily_per_opponent: 99 }).pvp_daily_per_opponent).toBe(20);
+  });
+});

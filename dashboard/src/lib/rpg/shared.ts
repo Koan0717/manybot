@@ -54,6 +54,8 @@ export interface RpgSettings {
   drop_daily_limit: number;
   /** 同じ採集ポイントで次に採れるまでの分 */
   gather_cooldown_min: number;
+  /** 闘技場: 同じ相手に1日に挑める回数 */
+  pvp_daily_per_opponent: number;
   /** 振り分けを減らして振り直すときの値段（鯖内通貨） */
   realloc_cost: number;
   /** 1ポイントあたりの上がり幅 */
@@ -75,6 +77,7 @@ export const DEFAULT_RPG_SETTINGS: RpgSettings = {
   points_per_level: 3,
   drop_daily_limit: 30,
   gather_cooldown_min: 60,
+  pvp_daily_per_opponent: 3,
   realloc_cost: 1000,
   stat_gain: { hp: 5, atk: 1, mag: 1, def: 1 },
 };
@@ -113,6 +116,7 @@ export function normalizeRpgSettings(raw: any): RpgSettings {
     points_per_level: int(r.points_per_level, d.points_per_level, 0, 20),
     drop_daily_limit: int(r.drop_daily_limit, d.drop_daily_limit, 0, 200),
     gather_cooldown_min: int(r.gather_cooldown_min, d.gather_cooldown_min, 5, 1440),
+    pvp_daily_per_opponent: int(r.pvp_daily_per_opponent, d.pvp_daily_per_opponent, 1, 20),
     realloc_cost: int(r.realloc_cost, d.realloc_cost, 0, MAX_RPG_REWARD),
     stat_gain: {
       hp: int(gainRaw.hp, d.stat_gain.hp, 1, 50),

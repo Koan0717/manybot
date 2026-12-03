@@ -166,6 +166,22 @@ export async function ensureRpgSchema(pool: Pool): Promise<void> {
       PRIMARY KEY (guild_id, user_id, point_id)
     )
   `);
+  // 闘技場: 「挑戦を受けない」と対戦の記録
+  await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS pvp_opt_out BOOLEAN NOT NULL DEFAULT false');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_pvp_matches (
+      id BIGSERIAL PRIMARY KEY,
+      guild_id BIGINT NOT NULL,
+      challenger_id BIGINT NOT NULL,
+      opponent_id BIGINT NOT NULL,
+      state JSONB NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      winner TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_rpg_pvp_matches_challenger ON rpg_pvp_matches (guild_id, challenger_id, created_at)');
   ensured.add(pool);
 }
 
