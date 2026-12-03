@@ -177,6 +177,18 @@ describe('ゲーム一覧', () => {
     expect(toastCalls).toEqual(['error:所持金が足りません']);
     expect(changed).toBe(0);
     expect(btn('AI対戦を始める').hasAttribute('disabled')).toBe(false);
+    routes({ [`POST ${B}`]: () => ({ json: { error: '対局の上限です' } }) });
+    await click(btn('AI対戦を始める'));
+    expect(toastCalls).toEqual(['error:所持金が足りません', 'error:対局の上限です']);
+    expect(changed).toBe(0);
+  });
+
+  it('AI対戦: 倍率の設定が無いゲームは2倍', async () => {
+    renderGames(info({ mine: [] }));
+    await click(btn('将棋'));
+    await click(btn('Lv4'));
+    await change(screen.getByPlaceholderText('賭け金（空欄・0 で賭けなし）'), '10');
+    expect(screen.getByText('勝つと 20（賭け金の2倍）', { exact: false })).toBeTruthy();
   });
 
   it('対人戦: 通話にいる人・名前で検索した人に賭け金つきで申し込む', async () => {
@@ -202,6 +214,8 @@ describe('ゲーム一覧', () => {
     expect(screen.queryByText('たろBot')).toBe(null);
     await click(screen.getByText('申し込む'));
     expect(posts()[1]).toEqual({ url: B, body: { game: 'othello', action: 'invite', opponent_id: '2', bet: 250 } });
+    await click(btn('ゲーム一覧へ'));
+    expect((screen.getByPlaceholderText('名前で検索して申し込む') as HTMLInputElement).value).toBe('');
   });
 
   it('対人戦: 検索語を消したら結果を消し、打ち直したら前の検索は捨てる', async () => {
@@ -244,6 +258,28 @@ describe('ゲーム一覧', () => {
     renderGames();
     await tick(6000);
     expect(screen.getAllByText('vs たろう').length).toBe(4);
+  });
+
+  it('対人戦: 前の検索の結果が後から届いても使わない', async () => {
+    let late!: (v: any) => void;
+    const base = (globalThis as any).fetch;
+    renderGames(info({ mine: [] }));
+    (globalThis as any).fetch = (url: string, init?: RequestInit) =>
+      url.endsWith('?q=a')
+        ? new Promise((r) => { late = r; })
+        : url.endsWith('?q=ab')
+          ? Promise.resolve({ ok: true, status: 200, json: async () => ({ members: [{ id: '6', display_name: 'あぶ', avatar_url: '', is_bot: false }] }) })
+          : base(url, init);
+    const search = screen.getByPlaceholderText('名前で検索して申し込む');
+    await change(search, 'a');
+    await tick(300);
+    await change(search, 'ab');
+    await tick(300);
+    expect(screen.getByText('あぶ')).toBeTruthy();
+    await act(async () => { late({ ok: true, status: 200, json: async () => ({ members: [{ id: '5', display_name: 'あ', avatar_url: '', is_bot: false }] }) }); });
+    await flush();
+    expect(screen.getByText('あぶ')).toBeTruthy();
+    expect(screen.queryByText('あ')).toBe(null);
   });
 });
 
