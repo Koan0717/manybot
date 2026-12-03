@@ -1,5 +1,7 @@
 import { Coins } from 'lucide-react';
 import MinecraftLink from './Minecraft';
+import RpgAvatar from './RpgAvatar';
+import type { RpgSave } from '@/lib/rpg/shared';
 import { fmt, type LevelStat, type Profile } from './profile';
 
 function LevelBar({ label, stat }: { label: string; stat: LevelStat }) {
@@ -21,7 +23,7 @@ function LevelBar({ label, stat }: { label: string; stat: LevelStat }) {
 }
 
 /** プロフィールタブ: アイコン・所持金・マイクラ連携・レベル */
-export default function ProfileTab({ guildId, profile }: { guildId: string; profile: Profile }) {
+export default function ProfileTab({ guildId, profile, rpg }: { guildId: string; profile: Profile; rpg?: { save: RpgSave | null } | null }) {
   return (
     <div className="space-y-4">
       <div className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-5 flex items-center gap-4">
@@ -49,6 +51,8 @@ export default function ProfileTab({ guildId, profile }: { guildId: string; prof
       </div>
 
       <MinecraftLink guildId={guildId} currency={profile.currency_name} />
+
+      {rpg && <RpgAvatar guildId={guildId} attr={rpg.save?.attr} />}
 
       <div className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-5 space-y-5">
         <LevelBar label="テキストレベル" stat={profile.stats.tc} />

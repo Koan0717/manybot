@@ -8,6 +8,7 @@ import ConnectionStatus from './_home/ConnectionStatus';
 import DoumoriSection from './_home/DoumoriSection';
 import GuildList from './_home/GuildList';
 import MinecraftSection from './_home/MinecraftSection';
+import RpgSection from './_home/RpgSection';
 import { ConnStatus, Guild } from './_home/types';
 
 export default function Home() {
@@ -89,6 +90,8 @@ export default function Home() {
         <GuildList guilds={guilds} loading={loading} error={error} onSelect={handleSelectGuild} />
 
         <MinecraftSection guilds={guilds} />
+
+        <RpgSection guilds={guilds} loading={loading} />
 
         <CircleSection guilds={guilds} loading={loading} />
 

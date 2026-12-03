@@ -2,18 +2,19 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Crown, Dices, Gamepad2, Gift, KeyRound, Loader2, Send, ShoppingBag, User, X } from 'lucide-react';
+import { ArrowLeft, Crown, Dices, Gamepad2, Gift, KeyRound, Loader2, Send, ShoppingBag, Sparkles, User, X } from 'lucide-react';
 import Casino, { CasinoInfo } from './Casino';
 import Shop, { ShopInfo } from './Shop';
 import Gacha, { GachaInfo } from './Gacha';
 import Games, { GamesInfo } from './Games';
 import ApiSettings, { ApiNotifyInfo } from './ApiSettings';
+import RpgTab, { RpgInfo } from './RpgTab';
 import ProfileTab from './ProfileTab';
 import RolesTab from './Roles';
 import TransferPanel from './Transfer';
 import type { Profile } from './profile';
 import { guildIconUrl, keepMemberSessionAlive, loadMemberState, memberFetch, getActivityContext } from '@/lib/memberClient';
-type Tab = 'profile' | 'transfer' | 'casino' | 'shop' | 'gacha' | 'games' | 'roles' | 'api';
+type Tab = 'profile' | 'transfer' | 'casino' | 'shop' | 'gacha' | 'games' | 'rpg' | 'roles' | 'api';
 const TABS: { key: Tab; label: string; icon: typeof User }[] = [
   { key: 'profile', label: 'プロフィール', icon: User },
   { key: 'transfer', label: '送金', icon: Send },
@@ -21,6 +22,7 @@ const TABS: { key: Tab; label: string; icon: typeof User }[] = [
   { key: 'shop', label: 'ショップ', icon: ShoppingBag },
   { key: 'gacha', label: 'ガチャ', icon: Gift },
   { key: 'games', label: 'ゲーム', icon: Gamepad2 },
+  { key: 'rpg', label: 'RPG', icon: Sparkles },
   { key: 'roles', label: '役職', icon: Crown },
   { key: 'api', label: 'API設定', icon: KeyRound },
 ];
@@ -42,6 +44,8 @@ export default function MemberGuildPage() {
   const [games, setGames] = useState<GamesInfo | null>(null);
   // API設定で自分が「使う人」になっているキーが無ければ「API設定」タブは出さない
   const [apiNotify, setApiNotify] = useState<ApiNotifyInfo | null>(null);
+  // RPG設定でOFFなら「RPG」タブは出さない
+  const [rpg, setRpg] = useState<RpgInfo | null>(null);
   // 招待から来たとき・招待が届いたときに開く対局
   const [openGameId, setOpenGameId] = useState<string | null>(null);
   const [inviteBanner, setInviteBanner] = useState<{ id: string; text: string } | null>(null);
@@ -61,6 +65,7 @@ export default function MemberGuildPage() {
     setGacha(null);
     setGames(null);
     setApiNotify(null);
+    setRpg(null);
     setError('');
     (async () => {
       try {
@@ -110,6 +115,13 @@ export default function MemberGuildPage() {
         if (!cancelled && res.ok && data?.has_key) setApiNotify(data);
       } catch {}
     })();
+    (async () => {
+      try {
+        const res = await memberFetch(`/api/member/guilds/${guildId}/rpg`);
+        const data = await res.json().catch(() => null);
+        if (!cancelled && res.ok && data?.enabled) setRpg(data);
+      } catch {}
+    })();
     setTab('profile');
     (async () => {
       try {
@@ -141,7 +153,7 @@ export default function MemberGuildPage() {
   const icon = profile ? guildIconUrl(profile.guild) : cachedGuild ? guildIconUrl(cachedGuild) : null;
 
   const visibleTabs = TABS.filter(
-    (t) => (t.key !== 'casino' || casino) && (t.key !== 'shop' || shop) && (t.key !== 'gacha' || gacha) && (t.key !== 'games' || games) && (t.key !== 'api' || apiNotify)
+    (t) => (t.key !== 'casino' || casino) && (t.key !== 'shop' || shop) && (t.key !== 'gacha' || gacha) && (t.key !== 'games' || games) && (t.key !== 'rpg' || rpg) && (t.key !== 'api' || apiNotify)
   );
 
   // ゲームタブ以外を見ているあいだに対局の申し込みが届いたら、上にお知らせを出す
@@ -241,7 +253,7 @@ export default function MemberGuildPage() {
             <Loader2 className="w-6 h-6 animate-spin" />
           </div>
         ) : tab === 'profile' ? (
-          <ProfileTab guildId={guildId} profile={profile} />
+          <ProfileTab guildId={guildId} profile={profile} rpg={rpg} />
         ) : tab === 'transfer' ? (
           <TransferPanel
             guildId={guildId}
@@ -276,6 +288,8 @@ export default function MemberGuildPage() {
           />
         ) : tab === 'games' && games ? (
           <Games key={guildId} guildId={guildId} info={games} onChanged={refreshProfile} openGameId={openGameId} onOpened={() => setOpenGameId(null)} />
+        ) : tab === 'rpg' && rpg ? (
+          <RpgTab guildId={guildId} info={rpg} />
         ) : tab === 'api' && apiNotify ? (
           <ApiSettings guildId={guildId} info={apiNotify} onChange={setApiNotify} />
         ) : tab === 'casino' && casino ? (

@@ -1,0 +1,359 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { ArrowLeft, Loader2, Volume2, VolumeX } from 'lucide-react';
+import { keepMemberSessionAlive, loadMemberState, memberFetch } from '@/lib/memberClient';
+import type { RpgCharacter, RpgMilestone, RpgSave, RpgSettings } from '@/lib/rpg/shared';
+import { loadCustomChar, loadCustomChars } from '@/lib/rpg/game/custom';
+import { RPG_MILESTONES, hasReachedMilestone } from '@/lib/rpg/shared';
+import { Game, H, Key, W } from '@/lib/rpg/game/engine';
+
+interface RpgInfo {
+  enabled: true;
+  settings: RpgSettings;
+  currency_name: string;
+  display_name: string;
+  save: RpgSave | null;
+  claimed: string[];
+  npcs?: Record<string, RpgCharacter>;
+  avatar?: RpgCharacter | null;
+}
+
+const KEYMAP: Record<string, Key> = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  w: 'up',
+  s: 'down',
+  a: 'left',
+  d: 'right',
+  W: 'up',
+  S: 'down',
+  A: 'left',
+  D: 'right',
+  z: 'a',
+  Z: 'a',
+  Enter: 'a',
+  ' ': 'a',
+  x: 'b',
+  X: 'b',
+  Escape: 'b',
+  Backspace: 'b',
+};
+
+const LOCAL_KEY = (guildId: string) => `elysia_rpg_backup_${guildId}`;
+
+/** ELYSIA RPG（ドット絵RPG）。メンバー画面の「RPG」から開く全画面のゲーム */
+export default function RpgPage() {
+  const router = useRouter();
+  const { guild_id: guildId } = useParams<{ guild_id: string }>();
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const gameRef = useRef<Game | null>(null);
+  const claimedRef = useRef<Set<string>>(new Set());
+  const [info, setInfo] = useState<RpgInfo | null>(null);
+  const [error, setError] = useState('');
+  const [disabled, setDisabled] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [nameAsk, setNameAsk] = useState<{ value: string; resolve: (v: string) => void } | null>(null);
+  const [touch, setTouch] = useState(false);
+
+  // ドット絵向けのフォント（読めなくても動く）
+  useEffect(() => {
+    const id = 'elysia-font';
+    if (document.getElementById(id)) return;
+    const link = document.createElement('link');
+    link.id = id;
+    link.rel = 'stylesheet';
+    link.href = 'https://fonts.googleapis.com/css2?family=DotGothic16&display=swap';
+    document.head.appendChild(link);
+  }, []);
+
+  useEffect(() => {
+    setTouch(typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
+  }, []);
+
+  useEffect(() => {
+    if (!loadMemberState()) {
+      router.replace(`/login${window.location.search}`);
+      return;
+    }
+    keepMemberSessionAlive();
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await memberFetch(`/api/member/guilds/${guildId}/rpg`);
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (!res.ok) setError(data.error || 'RPGの情報を取得できませんでした');
+        else if (!data.enabled) setDisabled(true);
+        else {
+          claimedRef.current = new Set(data.claimed ?? []);
+          setInfo(data);
+        }
+      } catch {
+        if (!cancelled) setError('サーバーに接続できませんでした');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [guildId, router]);
+
+  const claim = useCallback(
+    async (key: RpgMilestone): Promise<string | null> => {
+      if (claimedRef.current.has(key)) return null;
+      const res = await memberFetch(`/api/member/guilds/${guildId}/rpg/reward`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ milestone: key }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return null;
+      claimedRef.current.add(key);
+      if (data.already || !data.amount) return null;
+      const label = RPG_MILESTONES.find((m) => m.key === key)?.label ?? key;
+      return `🎁「${label}」の報酬として\n${Number(data.amount).toLocaleString('ja-JP')} ${data.currency_name ?? ''} を受け取った！\n（サーバーの残高に追加されました）`;
+    },
+    [guildId]
+  );
+
+  // ゲームを起動
+  useEffect(() => {
+    if (!info || !canvasRef.current) return;
+    const save = async (s: RpgSave) => {
+      try {
+        localStorage.setItem(LOCAL_KEY(guildId), JSON.stringify(s));
+      } catch {}
+      try {
+        const res = await memberFetch(`/api/member/guilds/${guildId}/rpg`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ save: s }),
+        });
+        return res.ok;
+      } catch {
+        return false;
+      }
+    };
+    const canvas = canvasRef.current;
+    let cancelled = false;
+    let game: Game | null = null;
+    (async () => {
+      // 自分のキャラ・NPC の画像を先に読み込む
+      const [avatar, npcs] = await Promise.all([loadCustomChar(info.avatar), loadCustomChars(info.npcs)]);
+      if (cancelled) return;
+      game = new Game({
+        canvas,
+        avatar,
+        npcs,
+        settings: info.settings,
+        currencyName: info.currency_name,
+        displayName: info.display_name,
+        save: info.save,
+        onSave: save,
+        onMilestone: async (key, s) => {
+          if (!(await save(s))) return '（通信に失敗したため、報酬は次にセーブしたときに受け取ります）';
+          return claim(key);
+        },
+        onRestart: async () => {
+          try {
+            const res = await memberFetch(`/api/member/guilds/${guildId}/rpg`, { method: 'DELETE' });
+            if (res.ok) localStorage.removeItem(LOCAL_KEY(guildId));
+            return res.ok;
+          } catch {
+            return false;
+          }
+        },
+        requestName: (def) =>
+          new Promise<string>((resolve) => {
+            setNameAsk({ value: def, resolve });
+          }),
+      });
+      const g = game;
+      gameRef.current = g;
+      // 動作確認用（localStorage に elysia_debug=1 があるときだけ。ゲームはもともとブラウザ側で動くので、公開しても困るものは無い）
+      try {
+        if (localStorage.getItem('elysia_debug') === '1') (window as any).__TMP_GAME__ = g;
+      } catch {}
+      g.start();
+      // 前回受け取れなかった報酬があれば受け取る
+      if (info.save) {
+        const s = info.save;
+        (async () => {
+          for (const m of RPG_MILESTONES) {
+            if (hasReachedMilestone(s, m.key) && !claimedRef.current.has(m.key)) {
+              const msg = await claim(m.key).catch(() => null);
+              if (msg) g.toast(`${m.label}の報酬を受け取りました`);
+            }
+          }
+        })();
+      }
+    })();
+    return () => {
+      cancelled = true;
+      game?.destroy();
+      gameRef.current = null;
+    };
+  }, [info, guildId, claim]);
+
+  // キーボード
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (nameAsk) return;
+      const k = KEYMAP[e.key];
+      if (!k) return;
+      e.preventDefault();
+      gameRef.current?.press(k);
+    };
+    const up = (e: KeyboardEvent) => {
+      const k = KEYMAP[e.key];
+      if (k) gameRef.current?.release(k);
+    };
+    const blur = () => gameRef.current?.releaseAll();
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', blur);
+    };
+  }, [nameAsk]);
+
+  const pad = (k: Key) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      e.preventDefault();
+      (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+      gameRef.current?.press(k);
+    },
+    onPointerUp: () => gameRef.current?.release(k),
+    onPointerCancel: () => gameRef.current?.release(k),
+    onPointerLeave: () => gameRef.current?.release(k),
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  });
+
+  const submitName = (value: string) => {
+    if (!nameAsk) return;
+    nameAsk.resolve(value.trim().slice(0, 12) || nameAsk.value);
+    setNameAsk(null);
+  };
+
+  if (error || disabled) {
+    return (
+      <main className="min-h-screen bg-zinc-950 text-white flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <p className="text-zinc-300">{error || 'このサーバーでは、RPGは今は遊べません。'}</p>
+        <button onClick={() => router.push(`/member/${guildId}`)} className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm">
+          もどる
+        </button>
+      </main>
+    );
+  }
+
+  return (
+    <main className="fixed inset-0 bg-[#07051a] text-white flex flex-col items-center select-none touch-none overflow-hidden">
+      <div className="w-full max-w-[960px] flex items-center justify-between px-3 py-2 text-xs text-zinc-400">
+        <button onClick={() => router.push(`/member/${guildId}`)} className="flex items-center gap-1 hover:text-white">
+          <ArrowLeft className="w-4 h-4" /> もどる
+        </button>
+        <span className="font-bold tracking-widest text-amber-200/80">{info?.settings.title ?? 'ELYSIA'}</span>
+        <button
+          onClick={() => {
+            const g = gameRef.current;
+            if (!g) return;
+            g.muted = !g.muted;
+            setMuted(g.muted);
+          }}
+          className="flex items-center gap-1 hover:text-white"
+          aria-label="音のオン・オフ"
+        >
+          {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+        </button>
+      </div>
+
+      <div className="flex-1 min-h-0 w-full flex items-center justify-center px-2">
+        {!info ? (
+          <Loader2 className="w-8 h-8 animate-spin text-amber-300" />
+        ) : (
+          <canvas
+            ref={canvasRef}
+            width={W}
+            height={H}
+            className="max-w-full max-h-full border-2 border-amber-700/40 rounded"
+            style={{ imageRendering: 'pixelated', aspectRatio: `${W} / ${H}`, width: 'min(100%, calc((100dvh - 230px) * 4 / 3), 960px)' }}
+          />
+        )}
+      </div>
+
+      {/* タッチ操作のボタン（スマホ・Discordアプリ用。PCでもクリックで使える） */}
+      <div className={`w-full max-w-[640px] flex items-center justify-between px-6 pb-5 pt-2 ${touch ? '' : 'opacity-80'}`}>
+        <div className="grid grid-cols-3 grid-rows-3 w-40 h-40 gap-1">
+          <div />
+          <PadButton label="▲" {...pad('up')} />
+          <div />
+          <PadButton label="◀" {...pad('left')} />
+          <div className="rounded-lg bg-zinc-900/60" />
+          <PadButton label="▶" {...pad('right')} />
+          <div />
+          <PadButton label="▼" {...pad('down')} />
+          <div />
+        </div>
+        <div className="hidden sm:block text-[11px] text-zinc-500 text-center leading-relaxed">
+          移動: 十字キー / WASD
+          <br />
+          決定・話す: Z / Enter
+          <br />
+          メニュー・もどる: X / Esc
+        </div>
+        <div className="flex items-end gap-4">
+          <button
+            {...pad('b')}
+            className="w-16 h-16 rounded-full bg-sky-900/70 border-2 border-sky-500/60 text-xl font-black active:scale-95 active:bg-sky-700"
+          >
+            B
+          </button>
+          <button
+            {...pad('a')}
+            className="w-20 h-20 mb-6 rounded-full bg-rose-900/70 border-2 border-rose-500/60 text-2xl font-black active:scale-95 active:bg-rose-700"
+          >
+            A
+          </button>
+        </div>
+      </div>
+
+      {nameAsk && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-6 z-50">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              submitName(new FormData(e.currentTarget).get('name') as string);
+            }}
+            className="w-full max-w-sm bg-[#0e0a26] border-2 border-amber-600/70 rounded-xl p-5 space-y-4"
+          >
+            <p className="text-amber-200 font-bold">あなたの名前を教えてください</p>
+            <input
+              name="name"
+              defaultValue={nameAsk.value}
+              maxLength={12}
+              autoFocus
+              className="w-full bg-black/50 border border-zinc-600 rounded-lg px-3 py-2 text-white outline-none focus:border-amber-400"
+            />
+            <p className="text-xs text-zinc-400">12文字まで。ゲームの中で呼ばれる名前です。</p>
+            <button type="submit" className="w-full py-2 rounded-lg bg-amber-500 text-zinc-900 font-black">
+              決定
+            </button>
+          </form>
+        </div>
+      )}
+    </main>
+  );
+}
+
+function PadButton({ label, ...rest }: { label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button {...rest} className="rounded-lg bg-zinc-800/90 border border-zinc-600 text-zinc-200 text-lg active:bg-amber-600 active:text-black">
+      {label}
+    </button>
+  );
+}

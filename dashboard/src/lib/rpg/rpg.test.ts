@@ -1,0 +1,206 @@
+import { describe, expect, it } from 'vitest';
+import { TILE_INFO } from './game/art';
+import { templateRows } from './game/chars';
+import { ENEMIES, EQUIPS, ITEMS, SPELLS, ATTRS } from './game/data';
+import { MAPS, LOOKS, respawnPoint } from './game/maps';
+import {
+  DEFAULT_RPG_SETTINGS,
+  RPG_IMAGE_MAX_CHARS,
+  RPG_NPC_CHARACTERS,
+  hasReachedMilestone,
+  isRpgImage,
+  normalizeRpgSettings,
+  sanitizeRpgCharacter,
+  sanitizeRpgSave,
+  type RpgSave,
+} from './shared';
+
+const walkable = (m: (typeof MAPS)[string], x: number, y: number) => {
+  const ch = m.tiles[y]?.[x];
+  return ch !== undefined && !TILE_INFO[ch]?.solid;
+};
+
+/** (sx,sy) から歩いて行けるマス（宝箱・NPC はふさぐ。ワープのマスは入れる） */
+function reachable(m: (typeof MAPS)[string], sx: number, sy: number) {
+  const blocked = new Set([...m.chests.map((c) => `${c.x},${c.y}`), ...m.npcs.map((n) => `${n.x},${n.y}`)]);
+  const seen = new Set<string>([`${sx},${sy}`]);
+  const q: [number, number][] = [[sx, sy]];
+  while (q.length) {
+    const [x, y] = q.shift()!;
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const nx = x + dx;
+      const ny = y + dy;
+      const k = `${nx},${ny}`;
+      if (seen.has(k) || blocked.has(k) || !walkable(m, nx, ny)) continue;
+      seen.add(k);
+      q.push([nx, ny]);
+    }
+  }
+  return seen;
+}
+const adjacentTo = (set: Set<string>, x: number, y: number) =>
+  [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ].some(([dx, dy]) => set.has(`${x + dx},${y + dy}`));
+
+describe('RPG のマップ', () => {
+  for (const m of Object.values(MAPS)) {
+    describe(m.id, () => {
+      it('行の長さがそろっていて、知らない文字が無い', () => {
+        const w = m.tiles[0].length;
+        m.tiles.forEach((row, y) => {
+          expect(row.length, `${m.id} の ${y} 行目`).toBe(w);
+          for (const ch of row) expect(TILE_INFO[ch], `${m.id} の文字 "${ch}"`).toBeDefined();
+        });
+      });
+
+      it('ワープ先が歩けるマスで、ワープ自体も入れる', () => {
+        for (const w of m.warps) {
+          const to = MAPS[w.to];
+          expect(to, `${m.id} → ${w.to}`).toBeDefined();
+          expect(walkable(to, w.tx, w.ty), `${m.id} → ${w.to} (${w.tx},${w.ty})`).toBe(true);
+          expect(walkable(m, w.x, w.y), `${m.id} のワープ (${w.x},${w.y})`).toBe(true);
+        }
+      });
+
+      it('NPC・宝箱が床の上にあり、入口から話しかけ・開けられる', () => {
+        const entries = Object.values(MAPS).flatMap((o) => o.warps.filter((w) => w.to === m.id).map((w) => [w.tx, w.ty] as const));
+        if (m.id === 'gate') entries.push([10, 17]);
+        expect(entries.length).toBeGreaterThan(0);
+        const area = new Set<string>();
+        for (const [x, y] of entries) reachable(m, x, y).forEach((k) => area.add(k));
+        for (const n of m.npcs) {
+          expect(walkable(m, n.x, n.y), `${m.id} の ${n.id}`).toBe(true);
+          if (typeof n.look === 'string') expect(LOOKS[n.look], n.id).toBeDefined();
+          // カウンター越しに話す相手（店員など）は、カウンターの向こうから届けばよい
+          const reach =
+            adjacentTo(area, n.x, n.y) ||
+            [
+              [0, 2],
+              [0, -2],
+              [2, 0],
+              [-2, 0],
+            ].some(([dx, dy]) => area.has(`${n.x + dx},${n.y + dy}`) && ['C', 't'].includes(m.tiles[n.y + dy / 2]?.[n.x + dx / 2]));
+          expect(reach, `${m.id} の ${n.id} に話しかけられない`).toBe(true);
+        }
+        for (const c of m.chests) {
+          expect(walkable(m, c.x, c.y), `${m.id} の宝箱 ${c.id}`).toBe(true);
+          expect(adjacentTo(area, c.x, c.y), `${m.id} の宝箱 ${c.id} に届かない`).toBe(true);
+          if (c.item) expect(ITEMS[c.item]).toBeDefined();
+          if (c.equip) expect(EQUIPS[c.equip]).toBeDefined();
+        }
+        for (const w of m.warps) expect(adjacentTo(area, w.x, w.y) || area.has(`${w.x},${w.y}`), `${m.id} のワープ (${w.x},${w.y})`).toBe(true);
+      });
+
+      it('出てくる敵が定義されている', () => {
+        for (const g of m.encounter?.groups ?? []) for (const e of g) expect(ENEMIES[e], e).toBeDefined();
+      });
+    });
+  }
+
+  it('倒れたときの戻り先が歩けるマス', () => {
+    for (const chapter of [0, 1, 3]) {
+      const p = respawnPoint({ chapter } as RpgSave);
+      expect(walkable(MAPS[p.map], p.x, p.y)).toBe(true);
+    }
+  });
+
+  it('属性ごとの魔法がすべて定義されている', () => {
+    for (const a of Object.values(ATTRS)) for (const s of a.spells) expect(SPELLS[s.id], s.id).toBeDefined();
+  });
+});
+
+describe('RPG の設定・セーブデータ', () => {
+  it('設定の足りない値は既定値で埋め、範囲外は丸める', () => {
+    const s = normalizeRpgSettings({ is_enabled: true, exp_rate: 99999, rewards: { exam_pass: -5, tower_clear: '200' }, difficulty: 'nightmare' });
+    expect(s.is_enabled).toBe(true);
+    expect(s.exp_rate).toBe(1000);
+    expect(s.rewards.exam_pass).toBe(0);
+    expect(s.rewards.tower_clear).toBe(200);
+    expect(s.rewards.forest_clear).toBe(DEFAULT_RPG_SETTINGS.rewards.forest_clear);
+    expect(s.difficulty).toBe('normal');
+    expect(s.title).toBe('ELYSIA');
+  });
+
+  it('おかしなセーブデータは弾くか丸める', () => {
+    expect(sanitizeRpgSave(null)).toBeNull();
+    expect(sanitizeRpgSave({ attr: 'dark' })).toBeNull();
+    const s = sanitizeRpgSave({
+      attr: 'fire',
+      lv: 999,
+      gold: -10,
+      items: { potion: 500, 'bad key!': 3, ether: 0 },
+      flags: ['exam_pass', 'exam_pass', 'DROP TABLE', 12],
+      bonds: { rio: 9, mina: 2 },
+      chapter: 7,
+      name: '  ',
+    })!;
+    expect(s.lv).toBe(50);
+    expect(s.gold).toBe(0);
+    expect(s.items).toEqual({ potion: 99 });
+    expect(s.flags).toEqual(['exam_pass']);
+    expect(s.bonds).toEqual({ rio: 3, mina: 2, seira: 0 });
+    expect(s.chapter).toBe(3);
+    expect(s.name).toBe('新入生');
+  });
+
+  it('節目の達成はフラグと絆で判定する', () => {
+    const s = sanitizeRpgSave({ attr: 'water', flags: ['exam_pass'], bonds: { rio: 3, mina: 3, seira: 2 } })!;
+    expect(hasReachedMilestone(s, 'exam_pass')).toBe(true);
+    expect(hasReachedMilestone(s, 'forest_clear')).toBe(false);
+    expect(hasReachedMilestone(s, 'bonds_max')).toBe(false);
+    s.bonds.seira = 3;
+    expect(hasReachedMilestone(s, 'bonds_max')).toBe(true);
+  });
+});
+
+describe('RPG のキャラの見た目', () => {
+  const png = 'data:image/png;base64,iVBORw0KGgo=';
+
+  it('正しい上書きは残し、おかしな値は捨てる', () => {
+    const c = sanitizeRpgCharacter(
+      {
+        look: { hair: '#ff0000', robe: '#123', style: 'mohawk', eye: 'red', glasses: 'yes', hat: '#abcdef' },
+        sprite: png,
+        sprite_layout: 'weird',
+        portrait: 'javascript:alert(1)',
+        name: '  先生\n  ',
+      },
+      { allowName: true }
+    )!;
+    expect(c.look).toEqual({ hair: '#ff0000', robe: '#123', style: 'short', hat: '#abcdef' });
+    expect(c.sprite).toBe(png);
+    expect(c.sprite_layout).toBe('sheet');
+    expect(c.portrait).toBeUndefined();
+    expect(c.name).toBe('先生');
+  });
+
+  it('プレイヤーは名前を変えられず、空なら null', () => {
+    expect(sanitizeRpgCharacter({ name: 'なまえ' })).toBeNull();
+    expect(sanitizeRpgCharacter({ look: { hair: '#fff' } })).toBeNull();
+    expect(sanitizeRpgCharacter(null)).toBeNull();
+  });
+
+  it('大きすぎる画像・画像以外は受け付けない', () => {
+    expect(isRpgImage('data:image/png;base64,' + 'A'.repeat(RPG_IMAGE_MAX_CHARS))).toBe(false);
+    expect(isRpgImage('data:image/svg+xml;base64,AAAA')).toBe(false);
+    expect(isRpgImage('data:image/png;base64,AA"><script>')).toBe(false);
+    expect(isRpgImage(png)).toBe(true);
+  });
+
+  it('変えられる NPC はすべて見た目が定義されている', () => {
+    for (const c of RPG_NPC_CHARACTERS) expect(LOOKS[c.key], c.key).toBeDefined();
+  });
+
+  it('キャラの型紙はどの行も16文字', () => {
+    for (const g of templateRows()) for (const row of g) expect(row.length).toBe(16);
+  });
+});

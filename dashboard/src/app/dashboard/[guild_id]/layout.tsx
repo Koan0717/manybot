@@ -48,6 +48,8 @@ import {
   BadgeCheck,
   FileText,
   Handshake,
+  Sparkles,
+  UserRound,
 } from 'lucide-react';
 
 
@@ -56,7 +58,7 @@ interface NavItem {
   path: string;
   roles: string[];
   icon: LucideIcon;
-  group: '評価鯖' | '雑談鯖' | 'マイクラ' | 'その他';
+  group: '評価鯖' | '雑談鯖' | 'マイクラ' | 'RPG' | 'その他';
 }
 
 interface NavSection {
@@ -168,6 +170,14 @@ export default function DashboardLayout({
       ],
     },
     {
+      section: 'ELYSIA RPG',
+      items: [
+        { label: 'RPG設定', path: `/dashboard/${guildId}/rpg`, roles: ['admin', 'subadmin'], icon: Sparkles, group: 'RPG' },
+        { label: 'RPGキャラクター設定', path: `/dashboard/${guildId}/rpg/characters`, roles: ['admin', 'subadmin'], icon: UserRound, group: 'RPG' },
+        { label: 'RPGプレイヤー一覧', path: `/dashboard/${guildId}/rpg/players`, roles: ['admin', 'subadmin'], icon: Users, group: 'RPG' },
+      ],
+    },
+    {
       section: '運用・モデレーション',
       items: [
         { label: 'コマンド設定', path: `/dashboard/${guildId}/commands`, roles: ['admin', 'subadmin'], icon: Terminal, group: 'その他' },
@@ -193,11 +203,12 @@ export default function DashboardLayout({
     },
   ];
 
-  const GROUP_ORDER: Array<'評価鯖' | '雑談鯖' | 'マイクラ' | 'その他'> = ['評価鯖', '雑談鯖', 'マイクラ', 'その他'];
+  const GROUP_ORDER: Array<'評価鯖' | '雑談鯖' | 'マイクラ' | 'RPG' | 'その他'> = ['評価鯖', '雑談鯖', 'マイクラ', 'RPG', 'その他'];
   const GROUP_LABELS: Record<string, string> = {
     '評価鯖': '評価鯖の設定',
     '雑談鯖': '雑談鯖用の設定',
     'マイクラ': 'マイクラ連携の設定',
+    'RPG': 'RPGの設定',
     'その他': 'その他の設定',
   };
 
@@ -214,14 +225,17 @@ export default function DashboardLayout({
       .filter(section => section.items.length > 0),
   })).filter(g => g.sections.length > 0);
 
-  // マイクラシステムはサーバー選択画面の「マイクラシステム」から入る独立した画面にする。
+  // マイクラシステム（と RPG設定）はサーバー選択画面から入る独立した画面にする。
   // メインのダッシュボードのメニューには出さず、マイクラの画面にいるときはマイクラのメニューだけを出す。
   // （サーバー単位のサブアカウントはサーバー選択画面を使えないので、従来どおり全部出す）
   const isMinecraftArea = pathname === `/dashboard/${guildId}/minecraft` || pathname.startsWith(`/dashboard/${guildId}/minecraft/`);
+  // RPG設定もマイクラと同じく、サーバー選択画面の「RPG設定」から入る独立した画面にする
+  const isRpgArea = pathname === `/dashboard/${guildId}/rpg` || pathname.startsWith(`/dashboard/${guildId}/rpg/`);
   const separateMinecraft = !isSubAccount;
+  const areaGroup = isMinecraftArea ? 'マイクラ' : isRpgArea ? 'RPG' : null;
 
   const filteredGroups = groupedNavGroups
-    .filter(g => !separateMinecraft || (isMinecraftArea ? g.group === 'マイクラ' : g.group !== 'マイクラ'))
+    .filter(g => !separateMinecraft || (areaGroup ? g.group === areaGroup : g.group !== 'マイクラ' && g.group !== 'RPG'))
     .map(g => ({
       ...g,
       sections: g.sections

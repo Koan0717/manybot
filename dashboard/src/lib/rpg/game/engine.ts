@@ -1,0 +1,2332 @@
+import type { RpgFriend, RpgMilestone, RpgSave, RpgSettings } from '../shared';
+import { RPG_FRIENDS, CHAPTER_LABELS } from '../shared';
+import { TILE, TILE_INFO, TileAtlas, Sprite, buildMonsters, buildObjects, buildPerson, buildTiles, makeCanvas, rng } from './art';
+import { ATTRS, BOND_NAMES, DIFFICULTY_RATE, ENEMIES, EQUIPS, EnemyDef, FRIENDS, ITEMS, MAX_LEVEL, SPELLS, expToNext, knownSpells, statsAt } from './data';
+import { Dir, LOOKS, MAPS, MapDef, NpcDef, respawnPoint } from './maps';
+import { runNpc, runSign, runOpening } from './story';
+import { renderMap, type RenderedMap } from './mapRender';
+import { buildCustomSprite, spriteDrawSize, type CustomChar } from './custom';
+import { buildBattleBg, buildNightCastle, BG_H } from './battleBg';
+
+// ───────────────────────── 定数 ─────────────────────────
+
+export const W = 640;
+export const H = 480;
+const S = 2; // ドットの拡大率
+const T = TILE * S; // 画面上の1タイル（32px）
+const FONT = '"DotGothic16", "Hiragino Kaku Gothic ProN", "Noto Sans JP", monospace';
+const WALK_MS = 210;
+/** 戦闘画面の床の高さ（敵の足元） */
+const FLOOR = 246;
+
+const DIRS: Record<Dir, [number, number]> = { 0: [0, 1], 1: [-1, 0], 2: [1, 0], 3: [0, -1] };
+
+export type Key = 'up' | 'down' | 'left' | 'right' | 'a' | 'b';
+
+export interface GameOptions {
+  canvas: HTMLCanvasElement;
+  settings: RpgSettings;
+  currencyName: string;
+  displayName: string;
+  save: RpgSave | null;
+  /** セーブ（サーバーへ）。成功したら true */
+  onSave: (save: RpgSave) => Promise<boolean>;
+  /** 節目の報酬を受け取る。表示する文（受け取れなかった・0 のときは null） */
+  onMilestone: (key: RpgMilestone, save: RpgSave) => Promise<string | null>;
+  /** セーブデータを消して最初から（許可されていないときは false） */
+  onRestart: () => Promise<boolean>;
+  /** 名前の入力（ゲームの外の入力欄を出す） */
+  requestName: (defaultName: string) => Promise<string>;
+  /** 自分のキャラ（プロフィールで設定） */
+  avatar?: CustomChar | null;
+  /** ダッシュボードで変えた NPC（キーは LOOKS のキー） */
+  npcs?: Record<string, CustomChar>;
+}
+
+// ───────────────────────── 描画の小物 ─────────────────────────
+
+function font(size: number, bold = false) {
+  return `${bold ? 'bold ' : ''}${size}px ${FONT}`;
+}
+
+export function wrapText(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
+  const out: string[] = [];
+  for (const para of text.split('\n')) {
+    let line = '';
+    for (const ch of Array.from(para)) {
+      if (ctx.measureText(line + ch).width > maxW && line) {
+        // 句読点は行頭に来ないよう前の行に入れる
+        if ('、。！？」』）'.includes(ch)) {
+          out.push(line + ch);
+          line = '';
+          continue;
+        }
+        out.push(line);
+        line = ch;
+      } else line += ch;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+function drawWindow(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, alpha = 0.93) {
+  ctx.fillStyle = `rgba(14, 10, 38, ${alpha})`;
+  ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+  ctx.fillStyle = '#c9a227';
+  ctx.fillRect(x + 4, y, w - 8, 2);
+  ctx.fillRect(x + 4, y + h - 2, w - 8, 2);
+  ctx.fillRect(x, y + 4, 2, h - 8);
+  ctx.fillRect(x + w - 2, y + 4, 2, h - 8);
+  ctx.fillRect(x + 2, y + 2, 2, 2);
+  ctx.fillRect(x + w - 4, y + 2, 2, 2);
+  ctx.fillRect(x + 2, y + h - 4, 2, 2);
+  ctx.fillRect(x + w - 4, y + h - 4, 2, 2);
+  ctx.fillStyle = 'rgba(240, 208, 96, 0.35)';
+  ctx.fillRect(x + 6, y + 4, w - 12, 1);
+}
+
+function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, color = '#f4f0ff', size = 20, align: CanvasTextAlign = 'left') {
+  ctx.font = font(size);
+  ctx.textAlign = align;
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillText(s, x + 2, y + 2);
+  ctx.fillStyle = color;
+  ctx.fillText(s, x, y);
+}
+
+function bar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, ratio: number, color: string) {
+  ctx.fillStyle = '#1a1230';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = color;
+  ctx.fillRect(x + 1, y + 1, Math.max(0, Math.round((w - 2) * Math.max(0, Math.min(1, ratio)))), h - 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.25)';
+  ctx.fillRect(x + 1, y + 1, Math.max(0, Math.round((w - 2) * Math.max(0, Math.min(1, ratio)))), 2);
+}
+
+const fmtTime = (sec: number) => {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  return `${h}:${String(m).padStart(2, '0')}`;
+};
+
+// ───────────────────────── 入力 ─────────────────────────
+
+class Input {
+  held = new Set<Key>();
+  private pressed = new Set<Key>();
+  private repeatAt = new Map<Key, number>();
+
+  down(k: Key) {
+    if (!this.held.has(k)) {
+      this.pressed.add(k);
+      this.repeatAt.set(k, performance.now() + 320);
+    }
+    this.held.add(k);
+  }
+  up(k: Key) {
+    this.held.delete(k);
+    this.repeatAt.delete(k);
+  }
+  clearAll() {
+    this.held.clear();
+    this.pressed.clear();
+    this.repeatAt.clear();
+  }
+  /** 押された瞬間（1フレームに1回だけ true） */
+  hit(k: Key) {
+    if (this.pressed.has(k)) {
+      this.pressed.delete(k);
+      return true;
+    }
+    return false;
+  }
+  /** 押された瞬間 + 押しっぱなしの連続入力（メニューのカーソル用） */
+  rep(k: Key) {
+    if (this.hit(k)) return true;
+    const at = this.repeatAt.get(k);
+    if (this.held.has(k) && at !== undefined && performance.now() >= at) {
+      this.repeatAt.set(k, performance.now() + 90);
+      return true;
+    }
+    return false;
+  }
+  endFrame() {
+    this.pressed.clear();
+  }
+}
+
+// ───────────────────────── ウィンドウ（モーダル） ─────────────────────────
+
+interface Modal {
+  done: boolean;
+  update(g: Game, dt: number): void;
+  render(g: Game, ctx: CanvasRenderingContext2D): void;
+}
+
+class DialogModal implements Modal {
+  done = false;
+  private page = 0;
+  private shown = 0;
+  private lines: string[][] = [];
+  constructor(
+    private pages: string[],
+    private speaker: string | undefined,
+    private resolve: () => void
+  ) {}
+  update(g: Game, dt: number) {
+    if (!this.lines.length) {
+      g.ctx.font = font(21);
+      this.lines = this.pages.map((p) => wrapText(g.ctx, p, W - 88));
+    }
+    const total = this.lines[this.page].join('').length;
+    this.shown = Math.min(total, this.shown + dt * 0.055);
+    if (g.input.hit('a') || g.input.hit('b')) {
+      if (this.shown < total) this.shown = total;
+      else if (this.page < this.pages.length - 1) {
+        this.page++;
+        this.shown = 0;
+      } else {
+        this.done = true;
+        this.resolve();
+      }
+    }
+  }
+  render(g: Game, ctx: CanvasRenderingContext2D) {
+    if (!this.lines.length) return;
+    const y = H - 150;
+    drawWindow(ctx, 16, y, W - 32, 136);
+    const face = this.speaker ? g.talkSprite : null;
+    if (face) {
+      // 顔（下向きの頭を拡大）
+      drawWindow(ctx, 16, y - 118, 112, 112);
+      const grad = ctx.createLinearGradient(0, y - 112, 0, y - 12);
+      grad.addColorStop(0, '#3a2a6a');
+      grad.addColorStop(1, '#1a1238');
+      ctx.fillStyle = grad;
+      ctx.fillRect(22, y - 112, 100, 100);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(22, y - 112, 100, 100);
+      ctx.clip();
+      if (face.portrait) ctx.drawImage(face.portrait, 24, y - 110, 96, 96);
+      ctx.restore();
+    }
+    if (this.speaker) {
+      ctx.font = font(18);
+      const w = ctx.measureText(this.speaker).width + 28;
+      const nx = face ? 136 : 28;
+      drawWindow(ctx, nx, y - 30, w, 34);
+      text(ctx, this.speaker, nx + 14, y - 23, '#f0d060', 18);
+    }
+    let left = Math.floor(this.shown);
+    const lines = this.lines[this.page];
+    // 4行を超える分は下の行を見せる
+    const start = Math.max(0, lines.length - 4);
+    lines.forEach((ln, i) => {
+      const part = ln.slice(0, Math.max(0, left));
+      left -= ln.length;
+      if (i >= start) text(ctx, part, 40, y + 18 + (i - start) * 28, '#f4f0ff', 21);
+    });
+    if (this.shown >= lines.join('').length && Math.floor(g.time / 300) % 2 === 0) {
+      text(ctx, '▼', W - 52, y + 106, '#f0d060', 16);
+    }
+  }
+}
+
+export interface ListItem {
+  label: string;
+  right?: string;
+  disabled?: boolean;
+  color?: string;
+}
+
+interface ListOpts {
+  items: ListItem[];
+  x: number;
+  y: number;
+  w: number;
+  rows?: number;
+  title?: string;
+  cancel?: boolean;
+  start?: number;
+  /** 選んでいる項目の説明（下に出す） */
+  desc?: (i: number) => string;
+  /** その上に出す文（質問） */
+  prompt?: string;
+  /** 質問の枠の位置（省略すると画面の下） */
+  promptRect?: { x: number; y: number; w: number; h: number };
+  /** カーソルが動いたとき */
+  onMove?: (i: number) => void;
+}
+
+class ListModal implements Modal {
+  done = false;
+  idx: number;
+  private top = 0;
+  constructor(
+    public o: ListOpts,
+    private resolve: (i: number) => void
+  ) {
+    this.idx = Math.max(0, Math.min(o.items.length - 1, o.start ?? 0));
+  }
+  get rows() {
+    return Math.min(this.o.rows ?? this.o.items.length, this.o.items.length);
+  }
+  update(g: Game) {
+    const n = this.o.items.length;
+    const prev = this.idx;
+    if (g.input.rep('up')) this.idx = (this.idx - 1 + n) % n;
+    if (g.input.rep('down')) this.idx = (this.idx + 1) % n;
+    if (this.idx !== prev) {
+      g.sfx('cursor');
+      this.o.onMove?.(this.idx);
+    }
+    if (this.idx < this.top) this.top = this.idx;
+    if (this.idx >= this.top + this.rows) this.top = this.idx - this.rows + 1;
+    if (g.input.hit('a')) {
+      if (this.o.items[this.idx]?.disabled) g.sfx('buzz');
+      else {
+        g.sfx('ok');
+        this.done = true;
+        this.resolve(this.idx);
+      }
+    } else if (this.o.cancel !== false && g.input.hit('b')) {
+      g.sfx('cancel');
+      this.done = true;
+      this.resolve(-1);
+    }
+  }
+  render(g: Game, ctx: CanvasRenderingContext2D) {
+    const { x, y, w, title, prompt, desc } = this.o;
+    if (prompt) {
+      const r = this.o.promptRect ?? { x: 16, y: H - 150, w: W - 32, h: 136 };
+      drawWindow(ctx, r.x, r.y, r.w, r.h);
+      ctx.font = font(21);
+      wrapText(ctx, prompt, r.w - 56)
+        .slice(0, Math.floor((r.h - 20) / 28))
+        .forEach((ln, i) => text(ctx, ln, r.x + 24, r.y + 18 + i * 28, '#f4f0ff', 21));
+    }
+    const head = title ? 34 : 0;
+    const h = head + this.rows * 32 + 20;
+    drawWindow(ctx, x, y, w, h);
+    if (title) text(ctx, title, x + 18, y + 12, '#f0d060', 18);
+    for (let r = 0; r < this.rows; r++) {
+      const i = this.top + r;
+      const it = this.o.items[i];
+      if (!it) continue;
+      const iy = y + head + 12 + r * 32;
+      const col = it.disabled ? '#7a7090' : (it.color ?? '#f4f0ff');
+      if (i === this.idx) {
+        ctx.fillStyle = 'rgba(240, 208, 96, 0.16)';
+        ctx.fillRect(x + 8, iy - 3, w - 16, 30);
+        text(ctx, '▶', x + 12, iy + 2, '#f0d060', 18);
+      }
+      text(ctx, it.label, x + 36, iy, col, 20);
+      if (it.right) text(ctx, it.right, x + w - 18, iy, col, 20, 'right');
+    }
+    if (this.top > 0) text(ctx, '▲', x + w / 2, y + head + 0, '#f0d060', 12, 'center');
+    if (this.top + this.rows < this.o.items.length) text(ctx, '▼', x + w / 2, y + h - 16, '#f0d060', 12, 'center');
+    if (desc && !prompt) {
+      const d = desc(this.idx);
+      if (d) {
+        drawWindow(ctx, 16, H - 92, W - 32, 78);
+        ctx.font = font(18);
+        wrapText(ctx, d, W - 80)
+          .slice(0, 2)
+          .forEach((ln, i) => text(ctx, ln, 36, H - 76 + i * 26, '#dcd6f0', 18));
+      }
+    }
+  }
+}
+
+/** A/B を押すまで何かを表示する（ステータス画面など） */
+class ViewModal implements Modal {
+  done = false;
+  constructor(
+    private draw: (g: Game, ctx: CanvasRenderingContext2D) => void,
+    private resolve: () => void
+  ) {}
+  update(g: Game) {
+    if (g.input.hit('a') || g.input.hit('b')) {
+      g.sfx('cancel');
+      this.done = true;
+      this.resolve();
+    }
+  }
+  render(g: Game, ctx: CanvasRenderingContext2D) {
+    this.draw(g, ctx);
+  }
+}
+
+/** 戦闘中のメッセージ（少し待つか A で次へ） */
+class BattleMsgModal implements Modal {
+  done = false;
+  private t = 0;
+  constructor(
+    private msg: string,
+    private ms: number,
+    private resolve: () => void
+  ) {}
+  update(g: Game, dt: number) {
+    this.t += dt;
+    if (this.t > this.ms || (this.t > 120 && g.input.hit('a'))) {
+      this.done = true;
+      this.resolve();
+    }
+  }
+  render(g: Game, ctx: CanvasRenderingContext2D) {
+    drawWindow(ctx, 16, H - 124, W - 32, 110);
+    ctx.font = font(21);
+    wrapText(ctx, this.msg, W - 88)
+      .slice(0, 3)
+      .forEach((ln, i) => text(ctx, ln, 40, H - 104 + i * 28, '#f4f0ff', 21));
+  }
+}
+
+// ───────────────────────── 戦闘の状態 ─────────────────────────
+
+interface BEnemy {
+  key: string;
+  def: EnemyDef;
+  name: string;
+  hp: number;
+  maxhp: number;
+  atk: number;
+  df: number;
+  mag: number;
+  spd: number;
+  flash: number;
+  dying: number;
+  alive: boolean;
+}
+
+interface Popup {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  t: number;
+}
+
+interface BattleState {
+  enemies: BEnemy[];
+  bg: MapDef['bg'];
+  popups: Popup[];
+  shake: number;
+  burst: { color: string; t: number; x: number; y: number; all: boolean } | null;
+  usedFriends: Set<string>;
+  target: number | null;
+  boss: boolean;
+}
+
+// ───────────────────────── フィールドのキャラ ─────────────────────────
+
+interface Actor {
+  x: number;
+  y: number;
+  dir: Dir;
+  /** 移動中なら 0→1 */
+  moving: number;
+  fromX: number;
+  fromY: number;
+  frame: number;
+  sprite: Sprite | null;
+  npc?: NpcDef;
+  monster?: string;
+  wanderT?: number;
+}
+
+type Mode = 'loading' | 'title' | 'create' | 'field' | 'battle' | 'ending';
+
+// ───────────────────────── 本体 ─────────────────────────
+
+export class Game {
+  ctx: CanvasRenderingContext2D;
+  input = new Input();
+  time = 0;
+  mode: Mode = 'loading';
+  save!: RpgSave;
+  settings: RpgSettings;
+  map!: MapDef;
+  player!: Actor;
+  npcs: Actor[] = [];
+
+  private tiles!: TileAtlas;
+  private monsters!: Record<string, HTMLCanvasElement>;
+  private objects!: Record<string, HTMLCanvasElement>;
+  private spriteCache = new Map<string, Sprite>();
+  /** 会話中の相手（会話ウィンドウに顔を出す） */
+  talkSprite: Sprite | null = null;
+  private renderedMaps = new Map<string, RenderedMap>();
+  private battleBgs = new Map<string, HTMLCanvasElement>();
+  private nightCastle: HTMLCanvasElement | null = null;
+  private rendered: RenderedMap | null = null;
+  private darkCanvas: HTMLCanvasElement | null = null;
+  private modals: Modal[] = [];
+  private timers: { at: number; resolve: () => void }[] = [];
+  private busy = false;
+  private fade = 0;
+  private fadeTarget = 0;
+  private fadeResolve: (() => void) | null = null;
+  private mapBanner = 0;
+  private stepsSinceBattle = 0;
+  private battle: BattleState | null = null;
+  private ending: { lines: string[]; t: number } | null = null;
+  private stars: { x: number; y: number; s: number; p: number }[] = [];
+  private raf = 0;
+  private last = 0;
+  private destroyed = false;
+  private audio: AudioContext | null = null;
+  muted = false;
+  private createSel = 0;
+  private toastMsg: { text: string; t: number } | null = null;
+
+  constructor(public o: GameOptions) {
+    this.ctx = o.canvas.getContext('2d')!;
+    this.ctx.imageSmoothingEnabled = false;
+    this.settings = o.settings;
+    const r = rng(42);
+    for (let i = 0; i < 90; i++) this.stars.push({ x: r() * W, y: r() * H * 0.75, s: r() < 0.15 ? 2 : 1, p: r() * 6 });
+  }
+
+  // ───── ライフサイクル ─────
+
+  start() {
+    this.tiles = buildTiles();
+    this.monsters = buildMonsters();
+    this.objects = buildObjects();
+    this.last = performance.now();
+    const loop = (now: number) => {
+      if (this.destroyed) return;
+      const dt = Math.min(50, now - this.last);
+      this.last = now;
+      this.update(dt);
+      this.render();
+      this.input.endFrame();
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+    this.main().catch((e) => console.error('rpg main failed', e));
+  }
+
+  destroy() {
+    this.destroyed = true;
+    cancelAnimationFrame(this.raf);
+    this.audio?.close().catch(() => {});
+  }
+
+  press(k: Key) {
+    this.unlockAudio();
+    this.input.down(k);
+  }
+  release(k: Key) {
+    this.input.up(k);
+  }
+  releaseAll() {
+    this.input.clearAll();
+  }
+
+  // ───── 効果音（WebAudio の短い音） ─────
+
+  private unlockAudio() {
+    if (this.audio || typeof window === 'undefined') return;
+    try {
+      const AC = (window as any).AudioContext || (window as any).webkitAudioContext;
+      if (AC) this.audio = new AC();
+    } catch {}
+  }
+
+  sfx(kind: 'cursor' | 'ok' | 'cancel' | 'buzz' | 'hit' | 'magic' | 'heal' | 'level' | 'damage' | 'chest' | 'door' | 'win') {
+    const a = this.audio;
+    if (!a || this.muted) return;
+    const now = a.currentTime;
+    const tone = (f: number, t0: number, dur: number, type: OscillatorType = 'square', vol = 0.05, f2?: number) => {
+      const o = a.createOscillator();
+      const gn = a.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f, now + t0);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, now + t0 + dur);
+      gn.gain.setValueAtTime(vol, now + t0);
+      gn.gain.exponentialRampToValueAtTime(0.0001, now + t0 + dur);
+      o.connect(gn).connect(a.destination);
+      o.start(now + t0);
+      o.stop(now + t0 + dur + 0.02);
+    };
+    switch (kind) {
+      case 'cursor':
+        tone(880, 0, 0.04, 'square', 0.025);
+        break;
+      case 'ok':
+        tone(988, 0, 0.05, 'square', 0.035);
+        tone(1318, 0.05, 0.07, 'square', 0.035);
+        break;
+      case 'cancel':
+        tone(660, 0, 0.06, 'square', 0.03);
+        break;
+      case 'buzz':
+        tone(140, 0, 0.15, 'sawtooth', 0.04);
+        break;
+      case 'hit':
+        tone(220, 0, 0.12, 'square', 0.06, 60);
+        break;
+      case 'damage':
+        tone(160, 0, 0.2, 'sawtooth', 0.06, 50);
+        break;
+      case 'magic':
+        tone(523, 0, 0.1, 'triangle', 0.06, 1046);
+        tone(784, 0.08, 0.18, 'triangle', 0.05, 1568);
+        break;
+      case 'heal':
+        [523, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.06, 0.12, 'triangle', 0.05));
+        break;
+      case 'level':
+        [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, i * 0.09, 0.14, 'square', 0.04));
+        break;
+      case 'chest':
+        [659, 784, 988, 1318].forEach((f, i) => tone(f, i * 0.07, 0.1, 'square', 0.035));
+        break;
+      case 'door':
+        tone(330, 0, 0.08, 'triangle', 0.05);
+        tone(247, 0.08, 0.12, 'triangle', 0.05);
+        break;
+      case 'win':
+        [784, 784, 784, 1046].forEach((f, i) => tone(f, i * 0.12, i === 3 ? 0.4 : 0.1, 'square', 0.04));
+        break;
+    }
+  }
+
+  // ───── 非同期の道具（ストーリーから使う） ─────
+
+  wait(ms: number) {
+    return new Promise<void>((resolve) => this.timers.push({ at: this.time + ms, resolve }));
+  }
+
+  private push<T>(make: (resolve: (v: T) => void) => Modal): Promise<T> {
+    return new Promise<T>((resolve) => this.modals.push(make(resolve)));
+  }
+
+  say(textOrPages: string | string[], speaker?: string) {
+    const pages = Array.isArray(textOrPages) ? textOrPages : [textOrPages];
+    return this.push<void>((r) => new DialogModal(pages, speaker, r));
+  }
+
+  choose(prompt: string, options: string[], cancel = false) {
+    const w = 220;
+    return this.push<number>(
+      (r) => new ListModal({ items: options.map((label) => ({ label })), x: W - w - 16, y: H - 160 - (options.length * 32 + 20), w, prompt, cancel }, r)
+    );
+  }
+
+  list(o: ListOpts) {
+    return this.push<number>((r) => new ListModal(o, r));
+  }
+
+  view(draw: (g: Game, ctx: CanvasRenderingContext2D) => void) {
+    return this.push<void>((r) => new ViewModal(draw, r));
+  }
+
+  toast(msg: string) {
+    this.toastMsg = { text: msg, t: 2600 };
+  }
+
+  private fadeTo(v: number) {
+    this.fadeTarget = v;
+    return new Promise<void>((resolve) => {
+      this.fadeResolve = resolve;
+    });
+  }
+
+  hasFlag(f: string) {
+    return this.save.flags.includes(f);
+  }
+  setFlag(f: string) {
+    if (!this.save.flags.includes(f)) this.save.flags.push(f);
+  }
+
+  get name() {
+    return this.save.name;
+  }
+
+  // ───── 能力値 ─────
+
+  stats() {
+    const s = statsAt(this.save.attr, this.save.lv);
+    const w = EQUIPS[this.save.weapon];
+    const a = EQUIPS[this.save.armor];
+    return {
+      maxhp: s.hp,
+      maxmp: s.mp,
+      atk: s.atk + (w?.atk ?? 0) + (a?.atk ?? 0),
+      def: s.def + (w?.def ?? 0) + (a?.def ?? 0),
+      mag: s.mag + (w?.mag ?? 0) + (a?.mag ?? 0),
+      spd: s.spd,
+    };
+  }
+
+  fullHeal() {
+    const st = this.stats();
+    this.save.hp = st.maxhp;
+    this.save.mp = st.maxmp;
+  }
+
+  spells() {
+    return knownSpells(this.save.attr, this.save.lv, this.save.extra_spells);
+  }
+
+  addItem(id: string, n = 1) {
+    this.save.items[id] = Math.min(99, (this.save.items[id] ?? 0) + n);
+  }
+
+  // ───── セーブ・報酬 ─────
+
+  private syncPosition() {
+    if (!this.player) return;
+    this.save.map = this.map.id;
+    this.save.x = this.player.x;
+    this.save.y = this.player.y;
+    this.save.dir = this.player.dir;
+  }
+
+  async saveGame(): Promise<boolean> {
+    this.syncPosition();
+    try {
+      return await this.o.onSave(JSON.parse(JSON.stringify(this.save)));
+    } catch {
+      return false;
+    }
+  }
+
+  async milestone(key: RpgMilestone) {
+    this.syncPosition();
+    try {
+      const msg = await this.o.onMilestone(key, JSON.parse(JSON.stringify(this.save)));
+      if (msg) {
+        this.sfx('chest');
+        await this.say(msg);
+      }
+    } catch {}
+  }
+
+  // ───── マップ ─────
+
+  private sprite(look: NpcDef['look']): Sprite {
+    const key = typeof look === 'string' ? look : JSON.stringify(look);
+    let s = this.spriteCache.get(key);
+    if (!s) {
+      const custom = typeof look === 'string' ? this.o.npcs?.[look] : undefined;
+      const base = typeof look === 'string' ? (LOOKS[look] ?? LOOKS.student_a) : look;
+      s = custom ? buildCustomSprite(custom, base) : buildPerson(base);
+      this.spriteCache.set(key, s);
+    }
+    return s;
+  }
+
+  /** 自分のキャラ（プロフィールで設定した見た目・画像があればそれ） */
+  private playerSprite(attr: RpgSave['attr']): Sprite {
+    const key = `player:${attr}`;
+    let s = this.spriteCache.get(key);
+    if (!s) {
+      s = this.o.avatar ? buildCustomSprite(this.o.avatar, ATTRS[attr].look) : buildPerson(ATTRS[attr].look);
+      this.spriteCache.set(key, s);
+    }
+    return s;
+  }
+
+  /** ダッシュボードで名前を変えた NPC の名前 */
+  npcName(key: string, fallback: string): string {
+    return this.o.npcs?.[key]?.name || fallback;
+  }
+
+  friendName(f: RpgFriend): string {
+    return this.npcName(f, FRIENDS[f].name);
+  }
+
+  private loadMap(id: string, x: number, y: number, dir: Dir) {
+    this.map = MAPS[id] ?? MAPS.gate;
+    let r = this.renderedMaps.get(this.map.id);
+    if (!r) {
+      r = renderMap(this.map, this.tiles);
+      this.renderedMaps.set(this.map.id, r);
+    }
+    this.rendered = r;
+    this.player = { x, y, dir, moving: 0, fromX: x, fromY: y, frame: 0, sprite: this.playerSprite(this.save.attr) };
+    this.refreshNpcs();
+    this.mapBanner = 2200;
+    this.stepsSinceBattle = 0;
+  }
+
+  /** フラグが変わったときなど、出てくる NPC を選び直す */
+  refreshNpcs() {
+    const keep = new Map(this.npcs.map((a) => [a.npc?.id, a]));
+    this.npcs = this.map.npcs
+      .filter((n) => !n.cond || n.cond(this.save))
+      .map((n) => {
+        const prev = keep.get(n.id);
+        if (prev && prev.npc === n) return prev;
+        return {
+          x: n.x,
+          y: n.y,
+          dir: n.dir ?? 0,
+          moving: 0,
+          fromX: n.x,
+          fromY: n.y,
+          frame: 0,
+          sprite: n.monster ? null : this.sprite(n.look),
+          npc: n,
+          monster: n.monster,
+          wanderT: 1000 + Math.random() * 2500,
+        };
+      });
+  }
+
+  async warp(id: string, x: number, y: number, dir: Dir) {
+    this.sfx('door');
+    await this.fadeTo(1);
+    this.loadMap(id, x, y, dir);
+    await this.wait(80);
+    await this.fadeTo(0);
+  }
+
+  tileAt(x: number, y: number) {
+    const row = this.map.tiles[y];
+    if (!row || x < 0 || x >= row.length) return ' ';
+    return row[x];
+  }
+
+  private chestAt(x: number, y: number) {
+    return this.map.chests.find((c) => c.x === x && c.y === y);
+  }
+
+  private blocked(x: number, y: number, self?: Actor) {
+    const info = TILE_INFO[this.tileAt(x, y)] ?? TILE_INFO[' '];
+    if (info.solid) return true;
+    if (this.chestAt(x, y)) return true;
+    if (self !== this.player && this.player.x === x && this.player.y === y) return true;
+    if (self !== this.player && this.player.moving > 0 && this.player.fromX === x && this.player.fromY === y) return true;
+    return this.npcs.some((n) => n !== self && ((n.x === x && n.y === y) || (n.moving > 0 && n.fromX === x && n.fromY === y)));
+  }
+
+  // ───── メインの流れ ─────
+
+  private async main() {
+    // フォントの読み込みを少し待つ（無くても動く）
+    try {
+      await Promise.race([document.fonts.load(`20px ${FONT}`), new Promise((r) => setTimeout(r, 2500))]);
+    } catch {}
+    this.mode = 'title';
+    await this.fadeTo(0);
+    for (;;) {
+      const hasSave = !!this.o.save;
+      const items: string[] = [];
+      if (hasSave) items.push('つづきから');
+      if (!hasSave || this.settings.allow_restart) items.push('はじめから');
+      await this.waitTitleStart();
+      const i = await this.list({ items: items.map((label) => ({ label })), x: W / 2 - 110, y: 330, w: 220, cancel: true });
+      if (i < 0) continue;
+      const choice = items[i];
+      if (choice === 'つづきから' && this.o.save) {
+        this.save = this.o.save;
+        await this.fadeTo(1);
+        this.mode = 'field';
+        this.loadMap(this.save.map, this.save.x, this.save.y, this.save.dir);
+        // 地形が変わっていて埋まっていたら安全な場所へ
+        if (TILE_INFO[this.tileAt(this.save.x, this.save.y)]?.solid) {
+          const p = respawnPoint(this.save);
+          this.loadMap(p.map, p.x, p.y, p.dir);
+        }
+        await this.fadeTo(0);
+        return;
+      }
+      if (choice === 'はじめから') {
+        if (hasSave) {
+          const c = await this.choose('今までの記録を消して、最初からはじめますか？\n（受け取った報酬は、もう一度は受け取れません）', [
+            'やめる',
+            '最初からはじめる',
+          ]);
+          if (c !== 1) continue;
+          const ok = await this.o.onRestart();
+          if (!ok) {
+            await this.say('最初からやり直すことはできませんでした。');
+            continue;
+          }
+          this.o.save = null;
+        }
+        await this.newGame();
+        return;
+      }
+    }
+  }
+
+  private titlePressed = false;
+  private waitTitleStart() {
+    return new Promise<void>((resolve) => {
+      const check = () => {
+        if (this.titlePressed) {
+          resolve();
+          return;
+        }
+        this.timers.push({ at: this.time + 30, resolve: check });
+      };
+      check();
+    });
+  }
+
+  private async newGame() {
+    await this.fadeTo(1);
+    // 導入文
+    this.mode = 'ending';
+    const lines = this.settings.intro_text
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    this.ending = { lines: [], t: 0 };
+    await this.fadeTo(0);
+    for (const ln of lines) {
+      this.ending.lines.push(ln);
+      await this.say(ln);
+    }
+    await this.fadeTo(1);
+    // キャラクター作成
+    this.mode = 'create';
+    this.ending = null;
+    await this.fadeTo(0);
+    const attrs = ['fire', 'water', 'wind', 'light'] as const;
+    let attr: (typeof attrs)[number] = 'fire';
+    for (;;) {
+      const i = await this.list({
+        title: 'あなたの魔力の属性は？',
+        items: attrs.map((a) => ({ label: `${ATTRS[a].name}の属性`, color: ATTRS[a].color })),
+        x: 16,
+        y: 16,
+        w: 250,
+        cancel: false,
+        start: this.createSel,
+        onMove: (i) => (this.createSel = i),
+        desc: (i) => ATTRS[attrs[i]].desc,
+      });
+      attr = attrs[i];
+      this.createSel = i;
+      const c = await this.choose(`${ATTRS[attr].name}の属性でよろしいですか？`, ['はい', 'えらびなおす']);
+      if (c === 0) break;
+    }
+    let name = (this.o.displayName || '新入生').slice(0, 12);
+    try {
+      name = ((await this.o.requestName(name)) || name).trim().slice(0, 12) || name;
+    } catch {}
+    this.input.clearAll();
+    const base = statsAt(attr, 1);
+    this.save = {
+      v: 1,
+      name,
+      attr,
+      lv: 1,
+      exp: 0,
+      hp: base.hp,
+      mp: base.mp,
+      gold: 50,
+      items: { potion: 3 },
+      weapon: 'wand_novice',
+      armor: 'uniform',
+      extra_spells: [],
+      map: 'gate',
+      x: 10,
+      y: 17,
+      dir: 3,
+      chapter: 0,
+      flags: [],
+      bonds: { rio: 0, mina: 0, seira: 0 },
+      play_seconds: 0,
+    };
+    this.fullHeal();
+    await this.fadeTo(1);
+    this.mode = 'field';
+    this.loadMap('gate', 10, 17, 3);
+    await this.fadeTo(0);
+    this.busy = true;
+    try {
+      await runOpening(this);
+    } finally {
+      this.busy = false;
+    }
+    await this.saveGame();
+  }
+
+  // ───── 更新 ─────
+
+  private update(dt: number) {
+    this.time += dt;
+    // タイマー
+    if (this.timers.length) {
+      const due = this.timers.filter((t) => t.at <= this.time);
+      if (due.length) {
+        this.timers = this.timers.filter((t) => t.at > this.time);
+        due.forEach((t) => t.resolve());
+      }
+    }
+    // フェード
+    if (this.fade !== this.fadeTarget) {
+      const step = dt / 260;
+      this.fade = this.fade < this.fadeTarget ? Math.min(this.fadeTarget, this.fade + step) : Math.max(this.fadeTarget, this.fade - step);
+    } else if (this.fadeResolve) {
+      const r = this.fadeResolve;
+      this.fadeResolve = null;
+      r();
+    }
+    if (this.toastMsg) {
+      this.toastMsg.t -= dt;
+      if (this.toastMsg.t <= 0) this.toastMsg = null;
+    }
+    if (this.mode === 'field' || this.mode === 'battle') this.save.play_seconds += dt / 1000;
+    if (this.battle) this.updateBattleFx(dt);
+    if (this.mapBanner > 0) this.mapBanner -= dt;
+
+    // ウィンドウがあれば一番上だけ操作する
+    const top = this.modals[this.modals.length - 1];
+    if (top) {
+      top.update(this, dt);
+      if (top.done) this.modals.splice(this.modals.indexOf(top), 1);
+      if (this.mode === 'field') this.updateActors(dt, false);
+      return;
+    }
+    if (this.mode === 'title') {
+      if (this.input.hit('a')) {
+        this.sfx('ok');
+        this.titlePressed = true;
+      }
+      return;
+    }
+    if (this.mode === 'field') this.updateActors(dt, !this.busy && this.fade === 0);
+  }
+
+  private updateActors(dt: number, control: boolean) {
+    const p = this.player;
+    if (!p) return;
+    // プレイヤーの移動
+    if (p.moving > 0) {
+      p.moving = Math.min(1, p.moving + dt / WALK_MS);
+      if (p.moving >= 1) {
+        p.moving = 0;
+        p.frame ^= 1;
+        this.onStep();
+      }
+    } else if (control) {
+      const dirKey: [Key, Dir][] = [
+        ['down', 0],
+        ['left', 1],
+        ['right', 2],
+        ['up', 3],
+      ];
+      // 最後に押した方向を優先したいので、押している方向のうち先に見つかったもの
+      const held = dirKey.find(([k]) => this.input.held.has(k));
+      if (this.input.hit('a')) {
+        this.interact();
+      } else if (this.input.hit('b')) {
+        this.runScript(() => this.fieldMenu());
+      } else if (held) {
+        const d = held[1];
+        p.dir = d;
+        const [dx, dy] = DIRS[d];
+        const nx = p.x + dx;
+        const ny = p.y + dy;
+        const warp = this.map.warps.find((w) => w.x === nx && w.y === ny);
+        const why = warp?.block?.(this.save) ?? null;
+        if (why) {
+          this.runScript(() => this.say(why));
+        } else if (!this.blocked(nx, ny, p) || (warp && !this.npcs.some((n) => n.x === nx && n.y === ny))) {
+          p.fromX = p.x;
+          p.fromY = p.y;
+          p.x = nx;
+          p.y = ny;
+          p.moving = 0.0001;
+        }
+      }
+    }
+    // NPC がうろうろする
+    for (const n of this.npcs) {
+      if (n.moving > 0) {
+        n.moving = Math.min(1, n.moving + dt / (WALK_MS * 1.6));
+        if (n.moving >= 1) {
+          n.moving = 0;
+          n.frame ^= 1;
+        }
+        continue;
+      }
+      if (!n.npc?.wander || this.busy || this.modals.length) continue;
+      n.wanderT = (n.wanderT ?? 0) - dt;
+      if (n.wanderT > 0) continue;
+      n.wanderT = 1200 + Math.random() * 2600;
+      const d = Math.floor(Math.random() * 4) as Dir;
+      n.dir = d;
+      const nx = n.x + DIRS[d][0];
+      const ny = n.y + DIRS[d][1];
+      if (Math.abs(nx - n.npc.x) > 2 || Math.abs(ny - n.npc.y) > 2) continue;
+      if (this.blocked(nx, ny, n) || this.map.warps.some((w) => w.x === nx && w.y === ny)) continue;
+      n.fromX = n.x;
+      n.fromY = n.y;
+      n.x = nx;
+      n.y = ny;
+      n.moving = 0.0001;
+    }
+  }
+
+  private runScript(fn: () => Promise<void>) {
+    if (this.busy) return;
+    this.busy = true;
+    fn()
+      .catch((e) => console.error('rpg script failed', e))
+      .finally(() => {
+        this.busy = false;
+        this.input.clearAll();
+      });
+  }
+
+  private onStep() {
+    const p = this.player;
+    const warp = this.map.warps.find((w) => w.x === p.x && w.y === p.y);
+    if (warp) {
+      this.runScript(() => this.warp(warp.to, warp.tx, warp.ty, warp.dir));
+      return;
+    }
+    const enc = this.map.encounter;
+    if (enc && TILE_INFO[this.tileAt(p.x, p.y)]?.wild) {
+      this.stepsSinceBattle++;
+      if (this.stepsSinceBattle > 5 && Math.random() < enc.rate) {
+        this.stepsSinceBattle = 0;
+        const group = enc.groups[Math.floor(Math.random() * enc.groups.length)];
+        this.runScript(async () => {
+          await this.fight(group);
+        });
+      }
+    }
+  }
+
+  private interact() {
+    const p = this.player;
+    const [dx, dy] = DIRS[p.dir];
+    let tx = p.x + dx;
+    let ty = p.y + dy;
+    let npc = this.npcs.find((n) => n.x === tx && n.y === ty && n.moving === 0);
+    // カウンター・机ごしに話す
+    if (!npc && ['C', 't'].includes(this.tileAt(tx, ty))) {
+      npc = this.npcs.find((n) => n.x === tx + dx && n.y === ty + dy);
+      if (npc) {
+        tx += dx;
+        ty += dy;
+      }
+    }
+    if (npc) {
+      const n = npc;
+      if (!n.monster) n.dir = (p.dir === 0 ? 3 : p.dir === 3 ? 0 : p.dir === 1 ? 2 : 1) as Dir;
+      this.runScript(async () => {
+        this.talkSprite = n.monster ? null : n.sprite;
+        try {
+          await runNpc(this, n.npc!.id);
+        } finally {
+          this.talkSprite = null;
+        }
+        this.refreshNpcs();
+      });
+      return;
+    }
+    const chest = this.chestAt(tx, ty);
+    if (chest) {
+      this.runScript(async () => {
+        const flag = `chest_${chest.id}`;
+        if (this.hasFlag(flag)) {
+          await this.say('宝箱は空っぽだ。');
+          return;
+        }
+        this.setFlag(flag);
+        this.sfx('chest');
+        if (chest.item) {
+          this.addItem(chest.item);
+          await this.say(`宝箱を開けた！\n${ITEMS[chest.item].name}を手に入れた！`);
+        } else if (chest.gold) {
+          this.save.gold += chest.gold;
+          await this.say(`宝箱を開けた！\n${chest.gold} G を手に入れた！`);
+        } else if (chest.equip) {
+          const e = EQUIPS[chest.equip];
+          const cur = EQUIPS[e.slot === 'weapon' ? this.save.weapon : this.save.armor];
+          const better = (e.atk ?? 0) + (e.mag ?? 0) + (e.def ?? 0) > (cur?.atk ?? 0) + (cur?.mag ?? 0) + (cur?.def ?? 0);
+          if (better) {
+            if (e.slot === 'weapon') this.save.weapon = chest.equip;
+            else this.save.armor = chest.equip;
+            await this.say(`宝箱を開けた！\n${e.name}を手に入れて、装備した！`);
+          } else {
+            this.save.gold += Math.floor(e.price / 2);
+            await this.say(`宝箱を開けた！\n${e.name}が入っていたが、今の装備のほうが良いので売った。（${Math.floor(e.price / 2)} G）`);
+          }
+        }
+      });
+      return;
+    }
+    const sign = this.map.signs.find((s) => s.x === tx && s.y === ty);
+    if (sign) {
+      this.runScript(() => runSign(this, sign.id));
+      return;
+    }
+    const tile = this.tileAt(tx, ty);
+    if (tile === 'b') {
+      this.runScript(() => this.rest());
+    } else if (tile === 'B') {
+      this.runScript(() => this.say('本棚には難しそうな魔導書がぎっしり並んでいる。'));
+    } else if (tile === 'F') {
+      this.runScript(async () => {
+        this.fullHeal();
+        this.sfx('heal');
+        await this.say('澄んだ泉の水を飲んだ。\n体の奥から魔力があふれてくる……！\n（HPとMPが全回復した）');
+      });
+    }
+  }
+
+  async rest() {
+    const c = await this.choose('ベッドで休みますか？（HP・MP回復とセーブ）', ['休む', 'やめる']);
+    if (c !== 0) return;
+    await this.fadeTo(1);
+    this.fullHeal();
+    await this.wait(500);
+    await this.fadeTo(0);
+    this.sfx('heal');
+    const ok = await this.saveGame();
+    await this.say(ok ? 'ぐっすり眠って元気になった！\n（記録しました）' : 'ぐっすり眠って元気になった！\n（記録に失敗しました。通信を確かめてください）');
+  }
+
+  // ───── フィールドのメニュー ─────
+
+  private async fieldMenu() {
+    this.syncPosition();
+    let sel = 0;
+    for (;;) {
+      const items = ['ステータス', 'まほう', 'どうぐ', 'きずな', 'セーブ', 'とじる'];
+      const i = await this.list({ items: items.map((label) => ({ label })), x: W - 196, y: 16, w: 180, start: sel });
+      if (i < 0 || items[i] === 'とじる') return;
+      sel = i;
+      switch (items[i]) {
+        case 'ステータス':
+          await this.view((g, ctx) => g.drawStatus(ctx));
+          break;
+        case 'まほう':
+          await this.spellMenu(false);
+          break;
+        case 'どうぐ':
+          await this.itemMenu(false);
+          break;
+        case 'きずな':
+          await this.view((g, ctx) => g.drawBonds(ctx));
+          break;
+        case 'セーブ': {
+          const ok = await this.saveGame();
+          this.sfx(ok ? 'ok' : 'buzz');
+          await this.say(ok ? '冒険の記録を残しました。' : '記録に失敗しました。通信を確かめてから、もう一度試してください。');
+          break;
+        }
+      }
+    }
+  }
+
+  /** 戦闘中なら選んだ魔法の id を返す（使うのは呼んだ側） */
+  async spellMenu(inBattle: boolean): Promise<string | null> {
+    const ids = this.spells();
+    if (!ids.length) {
+      await (inBattle ? this.bmsg('まだ魔法を覚えていない。') : this.say('まだ魔法を覚えていない。'));
+      return null;
+    }
+    for (;;) {
+      const i = await this.list({
+        title: `まほう　MP ${this.save.mp}/${this.stats().maxmp}`,
+        items: ids.map((id) => {
+          const sp = SPELLS[id];
+          const usable = this.save.mp >= sp.mp && (inBattle || sp.kind === 'heal');
+          return { label: sp.name, right: `${sp.mp}`, disabled: !usable };
+        }),
+        x: inBattle ? 16 : 120,
+        y: inBattle ? 96 : 40,
+        w: 360,
+        rows: 6,
+        desc: (i) => SPELLS[ids[i]].desc,
+      });
+      if (i < 0) return null;
+      const id = ids[i];
+      if (inBattle) return id;
+      const sp = SPELLS[id];
+      const st = this.stats();
+      this.save.mp -= sp.mp;
+      const before = this.save.hp;
+      this.save.hp = Math.min(st.maxhp, this.save.hp + Math.round(sp.power + st.mag * 0.8));
+      this.sfx('heal');
+      await this.say(`${this.name}は${sp.name}を唱えた！\nHPが ${this.save.hp - before} 回復した。`);
+    }
+  }
+
+  async itemMenu(inBattle: boolean): Promise<boolean> {
+    const ids = Object.keys(this.save.items).filter((k) => ITEMS[k] && this.save.items[k] > 0);
+    if (!ids.length) {
+      await (inBattle ? this.bmsg('道具を持っていない。') : this.say('道具を持っていない。'));
+      return false;
+    }
+    const i = await this.list({
+      title: 'どうぐ',
+      items: ids.map((id) => ({ label: ITEMS[id].name, right: `×${this.save.items[id]}` })),
+      x: inBattle ? 16 : 120,
+      y: inBattle ? 96 : 40,
+      w: 360,
+      rows: 6,
+      desc: (i) => ITEMS[ids[i]].desc,
+    });
+    if (i < 0) return false;
+    const id = ids[i];
+    const it = ITEMS[id];
+    const st = this.stats();
+    this.save.items[id]--;
+    if (this.save.items[id] <= 0) delete this.save.items[id];
+    const hp0 = this.save.hp;
+    const mp0 = this.save.mp;
+    if (it.hp) this.save.hp = Math.min(st.maxhp, this.save.hp + it.hp);
+    if (it.mp) this.save.mp = Math.min(st.maxmp, this.save.mp + it.mp);
+    this.sfx('heal');
+    const parts = [];
+    if (this.save.hp > hp0) parts.push(`HPが ${this.save.hp - hp0}`);
+    if (this.save.mp > mp0) parts.push(`MPが ${this.save.mp - mp0}`);
+    const msg = `${this.name}は${it.name}を使った！\n${parts.length ? parts.join('、') + ' 回復した。' : 'しかし何も起こらなかった。'}`;
+    if (inBattle) await this.bmsg(msg, 1100);
+    else await this.say(msg);
+    return true;
+  }
+
+  async shop() {
+    for (;;) {
+      const c = await this.choose(`いらっしゃい！ 何にする？\n（所持金 ${this.save.gold} G）`, ['道具を買う', '装備を買う', 'やめる'], true);
+      if (c < 0 || c === 2) {
+        await this.say('またおいで！', '購買のおばちゃん');
+        return;
+      }
+      if (c === 0) {
+        const ids = ['potion', 'hipotion', 'ether', 'elixir'];
+        let start = 0;
+        for (;;) {
+          const i = await this.list({
+            title: `道具　所持金 ${this.save.gold} G`,
+            items: ids.map((id) => ({ label: ITEMS[id].name, right: `${ITEMS[id].price} G`, disabled: this.save.gold < ITEMS[id].price })),
+            x: 120,
+            y: 40,
+            w: 400,
+            start,
+            desc: (i) => `${ITEMS[ids[i]].desc}（持っている数: ${this.save.items[ids[i]] ?? 0}）`,
+          });
+          if (i < 0) break;
+          start = i;
+          const it = ITEMS[ids[i]];
+          if ((this.save.items[ids[i]] ?? 0) >= 99) {
+            await this.say('これ以上は持てないよ！');
+            continue;
+          }
+          this.save.gold -= it.price;
+          this.addItem(ids[i]);
+          this.sfx('chest');
+          this.toast(`${it.name}を買った！`);
+        }
+      } else {
+        const ids = Object.keys(EQUIPS).filter((k) => EQUIPS[k].price > 0 && EQUIPS[k].chapter <= Math.max(1, this.save.chapter));
+        let start = 0;
+        for (;;) {
+          const i = await this.list({
+            title: `装備　所持金 ${this.save.gold} G`,
+            items: ids.map((id) => {
+              const e = EQUIPS[id];
+              const owned = this.save.weapon === id || this.save.armor === id;
+              return { label: e.name, right: owned ? '装備中' : `${e.price} G`, disabled: owned || this.save.gold < e.price };
+            }),
+            x: 100,
+            y: 40,
+            w: 440,
+            rows: 6,
+            start,
+            desc: (i) => {
+              const e = EQUIPS[ids[i]];
+              const cur = EQUIPS[e.slot === 'weapon' ? this.save.weapon : this.save.armor];
+              const fmt = (k: 'atk' | 'mag' | 'def', label: string) => ((e[k] ?? 0) || (cur?.[k] ?? 0) ? `${label} ${cur?.[k] ?? 0}→${e[k] ?? 0}` : '');
+              return [e.slot === 'weapon' ? '杖' : 'ローブ', fmt('atk', '攻撃'), fmt('mag', '魔力'), fmt('def', '防御')].filter(Boolean).join('　');
+            },
+          });
+          if (i < 0) break;
+          start = i;
+          const e = EQUIPS[ids[i]];
+          const ok = await this.choose(`${e.name}を ${e.price} G で買って装備しますか？\n（今の装備は手放します）`, ['買う', 'やめる']);
+          if (ok !== 0) continue;
+          this.save.gold -= e.price;
+          if (e.slot === 'weapon') this.save.weapon = ids[i];
+          else this.save.armor = ids[i];
+          this.sfx('chest');
+          await this.say(`${e.name}を装備した！`);
+        }
+      }
+    }
+  }
+
+  learnSpell(id: string) {
+    if (!this.save.extra_spells.includes(id)) this.save.extra_spells.push(id);
+  }
+
+  /** 絆を上げる（その章で上がる上限まで）。上がったら true */
+  raiseBond(f: (typeof RPG_FRIENDS)[number], to: number) {
+    if (this.save.bonds[f] >= to) return false;
+    this.save.bonds[f] = to;
+    return true;
+  }
+
+  // ───── 戦闘 ─────
+
+  private bmsg(msg: string, ms = 900) {
+    return this.push<void>((r) => new BattleMsgModal(msg, ms, r));
+  }
+
+  private enemyX(i: number, n: number) {
+    const gap = n === 1 ? 0 : n === 2 ? 200 : 190;
+    return W / 2 + (i - (n - 1) / 2) * gap;
+  }
+
+  /** 戦闘。'win' | 'lose' | 'escape' */
+  async fight(group: string[], opts: { boss?: boolean; noEscape?: boolean; scale?: number; sparring?: boolean } = {}): Promise<'win' | 'lose' | 'escape'> {
+    const rate = DIFFICULTY_RATE[this.settings.difficulty] * (opts.scale ?? 1);
+    const enemies: BEnemy[] = group.map((key) => {
+      const d = ENEMIES[key];
+      const hp = Math.round(d.hp * rate);
+      return {
+        key,
+        def: d,
+        name: d.name,
+        hp,
+        maxhp: hp,
+        atk: Math.round(d.atk * (0.5 + rate * 0.5)),
+        df: Math.round(d.def * (0.5 + rate * 0.5)),
+        mag: Math.round(d.mag * (0.5 + rate * 0.5)),
+        spd: d.spd,
+        flash: 0,
+        dying: 0,
+        alive: true,
+      };
+    });
+    // 同じ敵が複数なら A・B を付ける
+    const counts: Record<string, number> = {};
+    for (const e of enemies) counts[e.key] = (counts[e.key] ?? 0) + 1;
+    const seen: Record<string, number> = {};
+    for (const e of enemies) {
+      if (counts[e.key] > 1) {
+        seen[e.key] = (seen[e.key] ?? 0) + 1;
+        e.name = `${e.def.name}${'ABC'[seen[e.key] - 1]}`;
+      }
+    }
+    this.sfx('buzz');
+    // 画面を白く光らせてから戦闘へ
+    await this.fadeTo(1);
+    this.battle = { enemies, bg: this.map.bg, popups: [], shake: 0, burst: null, usedFriends: new Set(), target: null, boss: !!opts.boss };
+    this.mode = 'battle';
+    await this.fadeTo(0);
+    const b = this.battle;
+    const names = Array.from(new Set(enemies.map((e) => e.def.name)));
+    await this.bmsg(opts.boss ? `${names.join('と')}が 立ちはだかった！` : `${names.join('と')}が あらわれた！`, 1000);
+
+    let result: 'win' | 'lose' | 'escape' = 'lose';
+    for (;;) {
+      const alive = b.enemies.filter((e) => e.alive);
+      if (!alive.length) {
+        result = 'win';
+        break;
+      }
+      if (this.save.hp <= 0) {
+        result = 'lose';
+        break;
+      }
+      // コマンド
+      const act = await this.chooseAction(b, !!(opts.boss || opts.noEscape));
+      if (!act) continue;
+      if (act.kind === 'escape') {
+        const st = this.stats();
+        const maxSpd = Math.max(...alive.map((e) => e.spd));
+        const chance = 0.55 + (st.spd - maxSpd) * 0.04;
+        await this.bmsg(`${this.name}は逃げ出した！`, 600);
+        if (Math.random() < chance) {
+          result = 'escape';
+          break;
+        }
+        await this.bmsg('しかし、回り込まれてしまった！', 800);
+        await this.enemiesTurn(b);
+        continue;
+      }
+      // 素早さで先攻を決める
+      const st = this.stats();
+      const enemyFirst = alive.some((e) => e.spd * (0.8 + Math.random() * 0.4) > st.spd * (0.8 + Math.random() * 0.4) * 1.15);
+      if (enemyFirst && act.kind !== 'item') {
+        await this.enemiesTurn(b);
+        if (this.save.hp <= 0) continue;
+        await this.playerTurn(b, act);
+      } else {
+        await this.playerTurn(b, act);
+        if (b.enemies.some((e) => e.alive)) await this.enemiesTurn(b);
+      }
+    }
+
+    if (result === 'win') {
+      this.sfx('win');
+      const expRate = this.settings.exp_rate / 100;
+      const goldRate = this.settings.gold_rate / 100;
+      const exp = Math.round(b.enemies.reduce((a, e) => a + e.def.exp, 0) * expRate * (opts.sparring ? 0.8 : 1));
+      const gold = Math.round(b.enemies.reduce((a, e) => a + e.def.gold, 0) * goldRate * (opts.sparring ? 0.5 : 1));
+      await this.bmsg(`${opts.boss ? b.enemies[0].def.name : 'まものたち'}を やっつけた！`, 1000);
+      if (exp > 0 || gold > 0) await this.bmsg(`${exp} の経験値と ${gold} G を手に入れた！`, 1300);
+      this.save.gold += gold;
+      // 戦利品
+      for (const e of b.enemies) {
+        if (e.def.drop && Math.random() < e.def.drop.rate) {
+          this.addItem(e.def.drop.item);
+          await this.bmsg(`${e.def.name}は ${ITEMS[e.def.drop.item].name}を落としていった！`, 1100);
+        }
+      }
+      await this.gainExp(exp);
+    } else if (result === 'lose') {
+      await this.bmsg(`${this.name}は力尽きてしまった……`, 1500);
+    }
+
+    await this.fadeTo(1);
+    this.battle = null;
+    this.mode = 'field';
+    if (result === 'lose') {
+      const p = respawnPoint(this.save);
+      this.save.gold = Math.floor(this.save.gold / 2);
+      this.fullHeal();
+      this.loadMap(p.map, p.x, p.y, p.dir);
+      await this.fadeTo(0);
+      await this.say(
+        this.save.chapter >= 1
+          ? '……気がつくと、寮のベッドの上にいた。\n仲間が運んでくれたらしい。（所持金が半分になった）'
+          : '……気がつくと、学院の門の前に倒れていた。\n試験官が助けてくれたらしい。（所持金が半分になった）'
+      );
+    } else {
+      await this.fadeTo(0);
+    }
+    return result;
+  }
+
+  private async gainExp(exp: number) {
+    this.save.exp += exp;
+    while (this.save.lv < MAX_LEVEL && this.save.exp >= expToNext(this.save.lv)) {
+      this.save.exp -= expToNext(this.save.lv);
+      const before = statsAt(this.save.attr, this.save.lv);
+      const known = this.spells();
+      this.save.lv++;
+      const after = statsAt(this.save.attr, this.save.lv);
+      this.save.hp += after.hp - before.hp;
+      this.save.mp += after.mp - before.mp;
+      this.sfx('level');
+      await this.bmsg(`${this.name}は レベル ${this.save.lv} に上がった！`, 1400);
+      for (const id of this.spells()) {
+        if (!known.includes(id)) await this.bmsg(`新しい魔法「${SPELLS[id].name}」を覚えた！`, 1400);
+      }
+    }
+    if (this.save.lv >= MAX_LEVEL) this.save.exp = 0;
+  }
+
+  private async chooseAction(
+    b: BattleState,
+    noEscape: boolean
+  ): Promise<{ kind: 'attack' | 'spell' | 'item' | 'friend' | 'escape'; id?: string; target?: number } | null> {
+    const friends = RPG_FRIENDS.filter((f) => this.save.bonds[f] > 0);
+    const cmds: ListItem[] = [
+      { label: 'たたかう' },
+      { label: 'まほう' },
+      { label: 'どうぐ' },
+      { label: 'きずな', disabled: !friends.length || friends.every((f) => b.usedFriends.has(f)) },
+      { label: 'にげる', disabled: noEscape },
+    ];
+    const c = await this.list({
+      items: cmds,
+      x: 16,
+      y: H - 196,
+      w: 170,
+      cancel: false,
+      prompt: `${this.name}は どうする？`,
+      promptRect: { x: 192, y: H - 196, w: W - 208, h: 180 },
+    });
+    if (c === 0) {
+      const t = await this.pickTarget(b);
+      return t === null ? null : { kind: 'attack', target: t };
+    }
+    if (c === 1) {
+      const id = await this.spellMenu(true);
+      if (!id) return null;
+      const sp = SPELLS[id];
+      if (sp.kind === 'attack' && sp.target === 'one') {
+        const t = await this.pickTarget(b);
+        return t === null ? null : { kind: 'spell', id, target: t };
+      }
+      return { kind: 'spell', id };
+    }
+    if (c === 2) {
+      const used = await this.itemMenu(true);
+      // 道具はその場で使うので、敵の番だけ残す
+      return used ? { kind: 'item' } : null;
+    }
+    if (c === 3) {
+      const avail = friends;
+      const i = await this.list({
+        title: 'きずな　仲間の力を借りる',
+        items: avail.map((f) => ({ label: `${this.friendName(f)}「${FRIENDS[f].skill}」`, disabled: b.usedFriends.has(f) })),
+        x: 16,
+        y: 96,
+        w: 470,
+        desc: (i) => `${FRIENDS[avail[i]].skillDesc}（絆Lv${this.save.bonds[avail[i]]} ${BOND_NAMES[this.save.bonds[avail[i]]]}・戦闘ごとに1回）`,
+      });
+      if (i < 0) return null;
+      return { kind: 'friend', id: avail[i] };
+    }
+    return { kind: 'escape' };
+  }
+
+  private async pickTarget(b: BattleState): Promise<number | null> {
+    const alive = b.enemies.map((e, i) => [e, i] as const).filter(([e]) => e.alive);
+    if (alive.length === 1) return alive[0][1];
+    const i = await this.list({
+      title: 'だれに？',
+      items: alive.map(([e]) => ({ label: e.name })),
+      x: 16,
+      y: 96,
+      w: 300,
+      onMove: (k) => (b.target = alive[k][1]),
+    });
+    b.target = null;
+    return i < 0 ? null : alive[i][1];
+  }
+
+  private hitEnemy(b: BattleState, e: BEnemy, dmg: number, color = '#ffffff') {
+    const idx = b.enemies.indexOf(e);
+    e.hp = Math.max(0, e.hp - dmg);
+    e.flash = 300;
+    b.popups.push({ x: this.enemyX(idx, b.enemies.length), y: FLOOR - 90, text: String(dmg), color, t: 900 });
+  }
+
+  private async defeatCheck(b: BattleState) {
+    for (const e of b.enemies) {
+      if (e.alive && e.hp <= 0) {
+        e.alive = false;
+        e.dying = 500;
+        await this.bmsg(`${e.name}を たおした！`, 700);
+      }
+    }
+  }
+
+  private async playerTurn(b: BattleState, act: { kind: string; id?: string; target?: number }) {
+    const st = this.stats();
+    const firstAlive = () => b.enemies.find((e) => e.alive);
+    if (act.kind === 'item') return;
+    if (act.kind === 'attack') {
+      let e = b.enemies[act.target ?? 0];
+      if (!e?.alive) e = firstAlive()!;
+      await this.bmsg(`${this.name}の こうげき！`, 450);
+      const crit = Math.random() < 0.07;
+      const dmg = Math.max(1, Math.round((st.atk - e.df * 0.5) * (0.85 + Math.random() * 0.3) * (crit ? 1.8 : 1)));
+      this.sfx('hit');
+      this.hitEnemy(b, e, dmg);
+      await this.bmsg(crit ? `会心の一撃！ ${e.name}に ${dmg} のダメージ！` : `${e.name}に ${dmg} のダメージ！`, 800);
+      await this.defeatCheck(b);
+      return;
+    }
+    if (act.kind === 'spell' && act.id) {
+      const sp = SPELLS[act.id];
+      this.save.mp -= sp.mp;
+      await this.bmsg(`${this.name}は ${sp.name}を唱えた！`, 600);
+      if (sp.kind === 'heal') {
+        const before = this.save.hp;
+        this.save.hp = Math.min(st.maxhp, this.save.hp + Math.round(sp.power + st.mag * 0.8));
+        this.sfx('heal');
+        await this.bmsg(`HPが ${this.save.hp - before} 回復した！`, 900);
+        return;
+      }
+      this.sfx('magic');
+      const targets = sp.target === 'all' ? b.enemies.filter((e) => e.alive) : [b.enemies[act.target ?? 0]?.alive ? b.enemies[act.target ?? 0] : firstAlive()!];
+      const ti = sp.target === 'all' ? -1 : b.enemies.indexOf(targets[0]);
+      b.burst = { color: sp.color, t: 500, x: ti < 0 ? W / 2 : this.enemyX(ti, b.enemies.length), y: FLOOR - 80, all: sp.target === 'all' };
+      await this.wait(350);
+      for (const e of targets) {
+        const dmg = Math.max(1, Math.round((sp.power + st.mag * 1.1 - e.df * 0.25) * (0.9 + Math.random() * 0.2)));
+        this.hitEnemy(b, e, dmg, sp.color);
+      }
+      if (targets.length === 1) await this.bmsg(`${targets[0].name}に ${b.popups[b.popups.length - 1]?.text} のダメージ！`, 800);
+      else await this.bmsg(`敵全体に ダメージを与えた！`, 800);
+      await this.defeatCheck(b);
+      return;
+    }
+    if (act.kind === 'friend' && act.id) {
+      const f = act.id as (typeof RPG_FRIENDS)[number];
+      const bond = this.save.bonds[f];
+      const mult = 0.6 + 0.4 * bond;
+      const lv = this.save.lv;
+      b.usedFriends.add(f);
+      await this.bmsg(`${this.friendName(f)}「${this.name}、まかせて！」`, 900);
+      await this.bmsg(`${this.friendName(f)}の ${FRIENDS[f].skill}！`, 600);
+      if (f === 'rio') {
+        this.sfx('magic');
+        b.burst = { color: '#ff6a3d', t: 500, x: W / 2, y: FLOOR - 80, all: true };
+        await this.wait(350);
+        for (const e of b.enemies.filter((x) => x.alive)) {
+          const dmg = Math.max(1, Math.round((22 + lv * 6) * mult * (0.9 + Math.random() * 0.2) - e.df * 0.2));
+          this.hitEnemy(b, e, dmg, '#ff6a3d');
+        }
+        await this.bmsg('炎の嵐が 敵全体を包み込んだ！', 900);
+        await this.defeatCheck(b);
+      } else if (f === 'mina') {
+        const before = this.save.hp;
+        this.save.hp = Math.min(st.maxhp, this.save.hp + Math.round((40 + lv * 12) * mult));
+        this.sfx('heal');
+        await this.bmsg(`やさしい光に包まれ、HPが ${this.save.hp - before} 回復した！`, 1000);
+      } else {
+        const before = this.save.mp;
+        this.save.mp = Math.min(st.maxmp, this.save.mp + Math.round((8 + lv * 1.6) * mult));
+        this.sfx('magic');
+        const e = firstAlive();
+        if (e) {
+          const idx = b.enemies.indexOf(e);
+          b.burst = { color: '#b28cff', t: 500, x: this.enemyX(idx, b.enemies.length), y: FLOOR - 80, all: false };
+          await this.wait(300);
+          const dmg = Math.max(1, Math.round((16 + lv * 4.5) * mult * (0.9 + Math.random() * 0.2)));
+          this.hitEnemy(b, e, dmg, '#b28cff');
+        }
+        await this.bmsg(`星の導きで MPが ${this.save.mp - before} 回復した！`, 1000);
+        await this.defeatCheck(b);
+      }
+    }
+  }
+
+  private async enemiesTurn(b: BattleState) {
+    const st = this.stats();
+    for (const e of b.enemies) {
+      if (!e.alive || this.save.hp <= 0) continue;
+      const skills = e.def.skills ?? [];
+      let sk = skills.find((s) => Math.random() < s.rate) ?? null;
+      if (sk?.kind === 'heal' && e.hp > e.maxhp * 0.6) sk = null;
+      if (sk?.kind === 'heal') {
+        const amt = Math.round(sk.power * DIFFICULTY_RATE[this.settings.difficulty]);
+        e.hp = Math.min(e.maxhp, e.hp + amt);
+        this.sfx('heal');
+        await this.bmsg(`${e.name}の ${sk.name}！\n${e.name}の傷がふさがっていく……`, 1000);
+        continue;
+      }
+      let dmg: number;
+      if (sk?.kind === 'magic') {
+        await this.bmsg(`${e.name}の ${sk.name}！`, 600);
+        dmg = Math.max(1, Math.round((sk.power * DIFFICULTY_RATE[this.settings.difficulty] + e.mag * 0.6 - st.def * 0.3) * (0.9 + Math.random() * 0.2)));
+      } else {
+        await this.bmsg(sk ? `${e.name}の ${sk.name}！` : `${e.name}の こうげき！`, 500);
+        const miss = Math.random() < Math.min(0.2, Math.max(0.03, (st.spd - e.spd) * 0.01));
+        if (miss) {
+          await this.bmsg(`${this.name}は ひらりと身をかわした！`, 700);
+          continue;
+        }
+        dmg = Math.max(1, Math.round((e.atk * (sk?.power ?? 1) - st.def * 0.5) * (0.85 + Math.random() * 0.3)));
+      }
+      this.save.hp = Math.max(0, this.save.hp - dmg);
+      b.shake = 300;
+      this.sfx('damage');
+      await this.bmsg(`${this.name}は ${dmg} のダメージを受けた！`, 800);
+    }
+  }
+
+  private updateBattleFx(dt: number) {
+    const b = this.battle!;
+    b.shake = Math.max(0, b.shake - dt);
+    for (const e of b.enemies) {
+      e.flash = Math.max(0, e.flash - dt);
+      e.dying = Math.max(0, e.dying - dt);
+    }
+    for (const p of b.popups) {
+      p.t -= dt;
+      p.y -= dt * 0.04;
+    }
+    b.popups = b.popups.filter((p) => p.t > 0);
+    if (b.burst) {
+      b.burst.t -= dt;
+      if (b.burst.t <= 0) b.burst = null;
+    }
+  }
+
+  // ───── エンディング ─────
+
+  async playEnding(lines: string[]) {
+    await this.fadeTo(1);
+    const prev = this.mode;
+    this.mode = 'ending';
+    this.ending = { lines: [], t: 0 };
+    await this.fadeTo(0);
+    for (const ln of lines) {
+      this.ending.lines.push(ln);
+      await this.wait(ln ? 1400 : 500);
+    }
+    await this.wait(1500);
+    await this.say('Welcome to ELYSIA.\n— Your story begins here.');
+    await this.fadeTo(1);
+    this.ending = null;
+    this.mode = prev === 'ending' ? 'field' : prev;
+    await this.fadeTo(0);
+  }
+
+  // ───── 描画 ─────
+
+  private render() {
+    const ctx = this.ctx;
+    ctx.imageSmoothingEnabled = false;
+    ctx.save();
+    if (this.battle?.shake) ctx.translate(Math.round((Math.random() - 0.5) * 8), Math.round((Math.random() - 0.5) * 6));
+    switch (this.mode) {
+      case 'loading':
+        ctx.fillStyle = '#07051a';
+        ctx.fillRect(0, 0, W, H);
+        break;
+      case 'title':
+        this.drawTitle(ctx);
+        break;
+      case 'create':
+        this.drawCreate(ctx);
+        break;
+      case 'field':
+        this.drawField(ctx);
+        break;
+      case 'battle':
+        this.drawBattle(ctx);
+        break;
+      case 'ending':
+        this.drawEnding(ctx);
+        break;
+    }
+    ctx.restore();
+    for (const m of this.modals) m.render(this, ctx);
+    if (this.toastMsg) {
+      ctx.font = font(18);
+      const w = ctx.measureText(this.toastMsg.text).width + 40;
+      drawWindow(ctx, (W - w) / 2, 20, w, 44);
+      text(ctx, this.toastMsg.text, W / 2, 32, '#f0d060', 18, 'center');
+    }
+    if (this.fade > 0) {
+      ctx.fillStyle = `rgba(4, 2, 14, ${this.fade})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  private skyGradient(ctx: CanvasRenderingContext2D) {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#07051a');
+    g.addColorStop(0.6, '#1d1450');
+    g.addColorStop(1, '#3a2a6a');
+    return g;
+  }
+
+  private drawSky(ctx: CanvasRenderingContext2D) {
+    ctx.fillStyle = this.skyGradient(ctx);
+    ctx.fillRect(0, 0, W, H);
+    for (const s of this.stars) {
+      const a = 0.4 + 0.6 * Math.abs(Math.sin(this.time / 700 + s.p));
+      ctx.fillStyle = `rgba(255, 250, 220, ${a})`;
+      ctx.fillRect(Math.round(s.x), Math.round(s.y), s.s, s.s);
+    }
+  }
+
+  private drawCastle(ctx: CanvasRenderingContext2D) {
+    // 月
+    ctx.fillStyle = '#fff6d0';
+    ctx.beginPath();
+    ctx.arc(520, 90, 34, 0, Math.PI * 2);
+    ctx.fill();
+    // 三日月: 空と同じ色で欠けさせる
+    ctx.fillStyle = this.skyGradient(ctx);
+    ctx.beginPath();
+    ctx.arc(506, 80, 30, 0, Math.PI * 2);
+    ctx.fill();
+    // 学院（夜のお城）
+    if (!this.nightCastle) this.nightCastle = buildNightCastle();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.nightCastle, 0, 0, W, H);
+    // 窓の灯りがゆらぐ
+    ctx.fillStyle = `rgba(255,200,120,${0.04 + 0.03 * Math.sin(this.time / 700)})`;
+    ctx.fillRect(0, 180, W, 220);
+  }
+
+  private drawTitle(ctx: CanvasRenderingContext2D) {
+    this.drawSky(ctx);
+    this.drawCastle(ctx);
+    const title = this.settings.title;
+    const bob = Math.sin(this.time / 900) * 3;
+    ctx.font = font(72, true);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillText(title, W / 2 + 4, 70 + bob + 4);
+    const g = ctx.createLinearGradient(0, 70, 0, 150);
+    g.addColorStop(0, '#fff6c0');
+    g.addColorStop(0.5, '#f0c040');
+    g.addColorStop(1, '#b07818');
+    ctx.fillStyle = g;
+    ctx.fillText(title, W / 2, 70 + bob);
+    text(ctx, `— ${this.settings.subtitle} —`, W / 2, 160 + bob, '#e8e0ff', 24, 'center');
+    if (!this.modals.length && Math.floor(this.time / 600) % 2 === 0) {
+      text(ctx, 'PRESS  A / ENTER', W / 2, 340, '#f0d060', 22, 'center');
+    }
+    text(ctx, 'Welcome to ELYSIA. — Your story begins here.', W / 2, H - 30, '#8a80b0', 14, 'center');
+  }
+
+  private drawCreate(ctx: CanvasRenderingContext2D) {
+    this.drawSky(ctx);
+    const attrs = ['fire', 'water', 'wind', 'light'] as const;
+    const a = attrs[this.createSel] ?? 'fire';
+    const def = ATTRS[a];
+    const spr = this.playerSprite(a);
+    const frame = [1, 0, 2, 0][Math.floor(this.time / 200) % 4];
+    const dir = (Math.floor(this.time / 1500) % 4) as Dir;
+    // 魔法陣
+    ctx.strokeStyle = def.color;
+    ctx.lineWidth = 3;
+    ctx.globalAlpha = 0.6 + 0.3 * Math.sin(this.time / 300);
+    ctx.beginPath();
+    ctx.ellipse(440, 250, 120, 40, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(440, 244, 26, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.drawImage(spr[[0, 1, 3, 2][dir]][frame], 440 - 32, 244 - 96 + 4, 64, 96);
+    // 確認の質問が出ている間は能力の枠を隠す（重なるので）
+    if (this.modals.length > 1) return;
+    const st = statsAt(a, 1);
+    drawWindow(ctx, 300, 290, 320, 96);
+    text(ctx, `HP ${st.hp}  MP ${st.mp}  素早さ ${st.spd}`, 318, 304, '#f4f0ff', 18);
+    text(ctx, `攻撃 ${st.atk}  防御 ${st.def}  魔力 ${st.mag}`, 318, 332, '#f4f0ff', 18);
+    text(ctx, `最初の魔法: ${SPELLS[def.spells[0].id].name}`, 318, 358, def.color, 16);
+  }
+
+  private drawEnding(ctx: CanvasRenderingContext2D) {
+    this.drawSky(ctx);
+    if (!this.ending) return;
+    const lines = this.ending.lines;
+    const visible = lines.slice(-9);
+    ctx.font = font(20);
+    let y = 60;
+    visible.forEach((ln, i) => {
+      const a = Math.min(1, 0.35 + (i + 1) / visible.length);
+      ctx.globalAlpha = a;
+      for (const w of wrapText(ctx, ln, W - 100)) {
+        text(ctx, w, W / 2, y, '#efe8ff', 20, 'center');
+        y += 28;
+      }
+      y += 8;
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  private camera() {
+    const p = this.player;
+    const px = (p.moving > 0 ? p.fromX + (p.x - p.fromX) * p.moving : p.x) * T + T / 2;
+    const py = (p.moving > 0 ? p.fromY + (p.y - p.fromY) * p.moving : p.y) * T + T / 2;
+    const mw = this.map.tiles[0].length * T;
+    const mh = this.map.tiles.length * T;
+    const cx = mw <= W ? (mw - W) / 2 : Math.max(0, Math.min(mw - W, px - W / 2));
+    // 空があるマップ（お城の前など）は少し上を広く見せる
+    const bias = this.map.tiles[0].includes('V') ? 80 : 0;
+    const cy = mh <= H ? (mh - H) / 2 : Math.max(0, Math.min(mh - H, py - H / 2 - bias));
+    return { cx: Math.round(cx), cy: Math.round(cy) };
+  }
+
+  private drawField(ctx: CanvasRenderingContext2D) {
+    ctx.fillStyle = '#07051a';
+    ctx.fillRect(0, 0, W, H);
+    if (!this.map || !this.player) return;
+    const { cx, cy } = this.camera();
+    const frame = Math.floor(this.time / 500) % 2;
+    const rm = this.rendered!;
+    const mw = this.map.tiles[0].length * T;
+    const mh = this.map.tiles.length * T;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(rm.base[frame], -cx, -cy, mw, mh);
+    // 宝箱
+    for (const c of this.map.chests) {
+      const img = this.hasFlag(`chest_${c.id}`) ? this.objects.chest_open : this.objects.chest;
+      ctx.drawImage(img, c.x * T - cx, c.y * T - cy, T, T);
+    }
+    // キャラ（下にいるものを手前に）
+    const actors = [...this.npcs, this.player].sort((a, b) => this.actorY(a) - this.actorY(b));
+    for (const a of actors) this.drawActor(ctx, a, cx, cy);
+    ctx.drawImage(rm.over, -cx, -cy, mw, mh);
+    this.drawAtmosphere(ctx, cx, cy);
+    // 学院祭の飾り
+    if (this.map.id === 'campus' && this.save.chapter === 2) this.drawFestival(ctx, cx, cy);
+    // マップ名
+    if (this.mapBanner > 0) {
+      ctx.globalAlpha = Math.min(1, this.mapBanner / 400);
+      ctx.font = font(20);
+      const w = ctx.measureText(this.map.name).width + 48;
+      drawWindow(ctx, 16, 16, w, 44);
+      text(ctx, this.map.name, 40, 28, '#f0d060', 20);
+      ctx.globalAlpha = 1;
+    }
+    if (!this.modals.length && !this.busy) text(ctx, 'B/X: メニュー', W - 14, H - 26, 'rgba(255,255,255,0.45)', 14, 'right');
+  }
+
+  /** 光・粒・影などの空気感 */
+  private drawAtmosphere(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
+    const m = this.map;
+    const t = this.time;
+    const outdoor = m.bg === 'field' || m.bg === 'forest';
+    // 雲の影（外）
+    if (outdoor) {
+      ctx.fillStyle = m.bg === 'forest' ? 'rgba(0,10,20,0.10)' : 'rgba(20,30,60,0.08)';
+      for (let i = 0; i < 4; i++) {
+        const span = this.map.tiles[0].length * T + 600;
+        const x = ((t / 60 + i * 397) % span) - 300 - cx;
+        const y = ((i * 263) % (this.map.tiles.length * T)) - cy;
+        ctx.beginPath();
+        ctx.ellipse(x, y, 170 + i * 30, 70 + (i % 2) * 30, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // 森: 木もれ日
+    if (m.bg === 'forest') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 5; i++) {
+        const a = 0.05 + 0.035 * Math.sin(t / 1400 + i * 1.7);
+        const x = ((i * 173 + 40) % W) - ((cx * 0.3) % 200);
+        const g = ctx.createLinearGradient(x, 0, x + 120, H);
+        g.addColorStop(0, `rgba(255,250,200,${a})`);
+        g.addColorStop(1, 'rgba(255,250,200,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + 46, 0);
+        ctx.lineTo(x + 210, H);
+        ctx.lineTo(x + 120, H);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    // 暗いマップ: 明かり以外を暗くする
+    if (m.dark) {
+      if (!this.darkCanvas) {
+        this.darkCanvas = document.createElement('canvas');
+        this.darkCanvas.width = W;
+        this.darkCanvas.height = H;
+      }
+      const d = this.darkCanvas.getContext('2d')!;
+      d.globalCompositeOperation = 'source-over';
+      d.clearRect(0, 0, W, H);
+      d.fillStyle = m.bg === 'tower' ? 'rgba(10,6,30,0.80)' : 'rgba(6,4,16,0.84)';
+      d.fillRect(0, 0, W, H);
+      d.globalCompositeOperation = 'destination-out';
+      const hole = (x: number, y: number, r: number, a = 1) => {
+        const g = d.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, `rgba(0,0,0,${a})`);
+        g.addColorStop(0.55, `rgba(0,0,0,${a * 0.75})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        d.fillStyle = g;
+        d.fillRect(x - r, y - r, r * 2, r * 2);
+      };
+      const p = this.player;
+      const ppx = (p.moving > 0 ? p.fromX + (p.x - p.fromX) * p.moving : p.x) * T + T / 2 - cx;
+      const ppy = (p.moving > 0 ? p.fromY + (p.y - p.fromY) * p.moving : p.y) * T + T / 2 - cy;
+      hole(ppx, ppy - 10, 150 + Math.sin(t / 300) * 4);
+      for (const l of this.rendered!.lights) {
+        const fl = l.flicker ? 1 + Math.sin(t / 90 + l.x * 3) * 0.05 + Math.sin(t / 37 + l.y) * 0.03 : 1 + Math.sin(t / 700 + l.x) * 0.06;
+        hole(l.x * T - cx, l.y * T - cy, l.r * T * fl, 0.95);
+      }
+      ctx.drawImage(this.darkCanvas, 0, 0);
+      // 色つきの光
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const l of this.rendered!.lights) {
+        const x = l.x * T - cx;
+        const y = l.y * T - cy;
+        const r = l.r * T * 0.8 * (l.flicker ? 1 + Math.sin(t / 80 + l.x) * 0.06 : 1);
+        if (x < -r || x > W + r || y < -r || y > H + r) continue;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, `rgba(${l.color},0.32)`);
+        g.addColorStop(1, `rgba(${l.color},0)`);
+        ctx.fillStyle = g;
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      ctx.restore();
+    } else if (m.bg === 'hall') {
+      // 室内: 窓からのあたたかい光
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, 'rgba(255,220,150,0.10)');
+      g.addColorStop(1, 'rgba(40,20,60,0.12)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    } else if (outdoor) {
+      // 外: 日ざし（学院祭は夕暮れ）
+      const evening = this.save.chapter === 2 && m.id === 'campus';
+      const g = ctx.createLinearGradient(0, 0, W, H);
+      g.addColorStop(0, evening ? 'rgba(255,140,80,0.20)' : 'rgba(255,240,190,0.10)');
+      g.addColorStop(1, evening ? 'rgba(80,30,120,0.22)' : 'rgba(30,40,90,0.08)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
+    // 舞う粒
+    this.drawParticles(ctx, cx, cy);
+    // 周辺を少し暗く
+    const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.92);
+    v.addColorStop(0, 'rgba(0,0,0,0)');
+    v.addColorStop(1, m.dark ? 'rgba(0,0,10,0.55)' : 'rgba(10,5,30,0.38)');
+    ctx.fillStyle = v;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  private drawParticles(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
+    const m = this.map;
+    const t = this.time;
+    const kind = m.id === 'gate' ? 'petal' : m.bg === 'forest' ? 'firefly' : m.bg === 'field' ? 'mote' : m.dark ? 'dust' : 'mote_in';
+    const n = kind === 'petal' ? 26 : kind === 'firefly' ? 22 : kind === 'dust' ? 30 : 16;
+    const ox = -((cx * 0.6) % W);
+    const oy = -((cy * 0.6) % H);
+    for (let i = 0; i < n; i++) {
+      const seed = i * 9301 + 49297;
+      const r1 = ((seed * 233) % 1000) / 1000;
+      const r2 = ((seed * 571) % 1000) / 1000;
+      const r3 = ((seed * 877) % 1000) / 1000;
+      let x: number;
+      let y: number;
+      if (kind === 'petal') {
+        const sp = 0.03 + r3 * 0.03;
+        y = ((r2 * H + t * sp) % (H + 40)) - 20;
+        x = (((r1 * W + t * sp * 0.8 + Math.sin(t / 700 + i) * 30 + ox) % W) + W) % W;
+        const flip = Math.sin(t / 240 + i * 2);
+        ctx.fillStyle = i % 3 === 0 ? '#ffffff' : i % 2 ? '#ffc6dc' : '#ff9ec4';
+        ctx.fillRect(Math.round(x), Math.round(y), 4, Math.max(1, Math.round(3 * Math.abs(flip))) + 1);
+      } else if (kind === 'firefly') {
+        x = (((r1 * W + Math.sin(t / (1500 + r3 * 900) + i) * 60 + ox) % W) + W) % W;
+        y = (((r2 * H + Math.cos(t / (1700 + r1 * 900) + i * 1.3) * 40 + oy) % H) + H) % H;
+        const a = Math.max(0, Math.sin(t / (500 + r3 * 400) + i * 7));
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(x, y, 0, x, y, 12);
+        g.addColorStop(0, `rgba(220,255,120,${0.55 * a})`);
+        g.addColorStop(1, 'rgba(220,255,120,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x - 12, y - 12, 24, 24);
+        ctx.fillStyle = `rgba(255,255,200,${a})`;
+        ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3);
+        ctx.restore();
+      } else {
+        const sp = kind === 'dust' ? 0.006 : 0.015;
+        y = H - (((r2 * H + t * sp * (0.6 + r3)) % (H + 20)) - 10);
+        x = (((r1 * W + Math.sin(t / 1300 + i) * 18 + ox) % W) + W) % W;
+        const a = 0.35 + 0.35 * Math.sin(t / 400 + i * 3);
+        ctx.fillStyle =
+          kind === 'dust'
+            ? `rgba(200,190,230,${a * 0.6})`
+            : kind === 'mote_in'
+              ? `rgba(255,230,160,${a * 0.6})`
+              : i % 2
+                ? `rgba(255,240,150,${a})`
+                : `rgba(190,230,255,${a})`;
+        const sz = kind === 'dust' ? 2 : 2 + (i % 2);
+        ctx.fillRect(Math.round(x), Math.round(y), sz, sz);
+      }
+    }
+  }
+
+  private drawFestival(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
+    const cols = ['#ff6a3d', '#ffd84a', '#5fd38a', '#3da5ff', '#b28cff'];
+    for (let i = 0; i < 30; i++) {
+      const x = 5 * T + i * T * 0.7 - cx;
+      const y = 8 * T - 10 - cy + Math.sin(i * 0.9) * 4;
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 12, y);
+      ctx.lineTo(x + 6, y + 12);
+      ctx.fill();
+    }
+    // 光の粒
+    for (let i = 0; i < 18; i++) {
+      const t = (this.time / 30 + i * 53) % 480;
+      const x = ((i * 97) % 30) * T - cx;
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.globalAlpha = 0.7;
+      ctx.fillRect(x, H - t, 4, 4);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  private actorY(a: Actor) {
+    return a.moving > 0 ? a.fromY + (a.y - a.fromY) * a.moving : a.y;
+  }
+
+  private drawActor(ctx: CanvasRenderingContext2D, a: Actor, cx: number, cy: number) {
+    const fx = a.moving > 0 ? a.fromX + (a.x - a.fromX) * a.moving : a.x;
+    const fy = a.moving > 0 ? a.fromY + (a.y - a.fromY) * a.moving : a.y;
+    const sx = Math.round(fx * T - cx);
+    const sy = Math.round(fy * T - cy);
+    if (a.monster) {
+      const img = this.monsters[a.monster];
+      const sc = img.width >= 48 ? 1.5 : 2;
+      const w = img.width * sc;
+      const bob = Math.round(Math.sin(this.time / 400) * 3);
+      ctx.drawImage(img, sx + T / 2 - w / 2, sy + T - w + bob, w, w);
+      return;
+    }
+    if (!a.sprite) return;
+    const dirIdx = a.dir;
+    const walking = a.moving > 0;
+    const frame = walking && a.moving < 0.5 ? 1 + a.frame : 0;
+    const img = a.sprite[dirIdx][frame];
+    ctx.fillStyle = 'rgba(10,6,20,0.32)';
+    ctx.beginPath();
+    ctx.ellipse(sx + T / 2, sy + T - 3, 11, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const size = spriteDrawSize(img, a.sprite.custom);
+    // 画像のキャラは歩くときに少し弾ませる
+    const hop = a.sprite.custom && walking ? -Math.round(Math.abs(Math.sin(a.moving * Math.PI)) * 3) : 0;
+    ctx.imageSmoothingEnabled = size.smooth;
+    ctx.drawImage(img, Math.round(sx + T / 2 - size.w / 2), sy + T - size.h + 2 + hop, size.w, size.h);
+    ctx.imageSmoothingEnabled = false;
+  }
+
+  drawStatus(ctx: CanvasRenderingContext2D) {
+    const s = this.save;
+    const st = this.stats();
+    drawWindow(ctx, 40, 30, W - 80, H - 60);
+    const spr = this.player?.sprite ?? this.playerSprite(s.attr);
+    if (spr.portrait) ctx.drawImage(spr.portrait, 60, 44, 80, 80);
+    text(ctx, s.name, 150, 56, '#ffffff', 26);
+    text(ctx, `${ATTRS[s.attr].name}の属性　Lv ${s.lv}`, 150, 92, ATTRS[s.attr].color, 20);
+    const rows: [string, string][] = [
+      ['HP', `${s.hp} / ${st.maxhp}`],
+      ['MP', `${s.mp} / ${st.maxmp}`],
+      ['攻撃', `${st.atk}`],
+      ['防御', `${st.def}`],
+      ['魔力', `${st.mag}`],
+      ['素早さ', `${st.spd}`],
+    ];
+    rows.forEach(([k, v], i) => {
+      text(ctx, k, 72, 146 + i * 30, '#c9b8ff', 20);
+      text(ctx, v, 300, 146 + i * 30, '#ffffff', 20, 'right');
+    });
+    const right: [string, string][] = [
+      ['杖', EQUIPS[s.weapon]?.name ?? '-'],
+      ['ローブ', EQUIPS[s.armor]?.name ?? '-'],
+      ['次のLvまで', s.lv >= MAX_LEVEL ? 'MAX' : `${expToNext(s.lv) - s.exp}`],
+      ['所持金', `${s.gold} G`],
+      ['プレイ時間', fmtTime(s.play_seconds)],
+      ['進行', CHAPTER_LABELS[s.chapter] ?? ''],
+    ];
+    right.forEach(([k, v], i) => {
+      text(ctx, k, 332, 146 + i * 30, '#c9b8ff', 20);
+      text(ctx, v, W - 64, 146 + i * 30, '#ffffff', 20, 'right');
+    });
+    text(
+      ctx,
+      `覚えている魔法: ${
+        this.spells()
+          .map((id) => SPELLS[id].name)
+          .join('・') || 'なし'
+      }`,
+      72,
+      340,
+      '#dcd6f0',
+      16
+    );
+    text(ctx, 'A/B: もどる', W - 64, H - 64, '#8a80b0', 14, 'right');
+  }
+
+  drawBonds(ctx: CanvasRenderingContext2D) {
+    drawWindow(ctx, 40, 30, W - 80, H - 60);
+    text(ctx, 'きずな　— 学院で出会った仲間たち —', 64, 50, '#f0d060', 20);
+    RPG_FRIENDS.forEach((f, i) => {
+      const d = FRIENDS[f];
+      const lv = this.save.bonds[f];
+      const y = 96 + i * 108;
+      const spr = this.sprite(LOOKS[f] ? f : d.look);
+      if (spr.portrait) ctx.drawImage(spr.portrait, 60, y - 6, 64, 64);
+      text(ctx, `${lv > 0 ? this.friendName(f) : '？？？'}　${lv > 0 ? d.title : ''}`, 140, y, '#ffffff', 20);
+      text(ctx, `絆Lv ${lv}　${lv > 0 ? BOND_NAMES[lv] : 'まだ出会っていない'}`, 140, y + 28, '#c9b8ff', 18);
+      for (let k = 0; k < 3; k++) text(ctx, k < lv ? '♥' : '♡', 420 + k * 26, y + 26, k < lv ? '#ff7aa8' : '#6a6090', 22);
+      if (lv > 0) text(ctx, `戦闘「きずな」: ${d.skill}（${d.skillDesc}）`, 140, y + 56, '#a8a0c8', 15);
+    });
+    text(ctx, '仲間と話すと、章が進むごとに絆が深まる。', 64, H - 72, '#8a80b0', 15);
+  }
+
+  private drawBattle(ctx: CanvasRenderingContext2D) {
+    const b = this.battle;
+    if (!b) return;
+    let bgImg = this.battleBgs.get(b.bg);
+    if (!bgImg) {
+      bgImg = buildBattleBg(b.bg);
+      this.battleBgs.set(b.bg, bgImg);
+    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#0a0818';
+    ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(bgImg, 0, 0, W, BG_H * 2);
+    // 床の円
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(W / 2, FLOOR, 280, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 敵
+    b.enemies.forEach((e, i) => {
+      if (!e.alive && e.dying <= 0) return;
+      const img = this.monsters[e.def.sprite];
+      const sc = img.width >= 48 ? 3.2 : b.enemies.length >= 3 ? 3.4 : 4;
+      const w = img.width * sc;
+      const x = this.enemyX(i, b.enemies.length) - w / 2;
+      const bob = Math.sin(this.time / 380 + i) * 4;
+      const y = FLOOR - w + 8 + bob;
+      ctx.save();
+      if (!e.alive) {
+        ctx.globalAlpha = e.dying / 500;
+        ctx.filter = 'brightness(2.5) saturate(0)';
+      } else if (e.flash > 0 && Math.floor(e.flash / 60) % 2 === 0) ctx.globalAlpha = 0.25;
+      if (b.target === i) {
+        ctx.fillStyle = 'rgba(240,208,96,0.25)';
+        ctx.beginPath();
+        ctx.ellipse(x + w / 2, FLOOR + 2, w / 2, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.drawImage(img, Math.round(x), Math.round(y), w, w);
+      ctx.restore();
+      if (e.alive) {
+        const bw = b.boss ? 240 : 90;
+        bar(ctx, this.enemyX(i, b.enemies.length) - bw / 2, FLOOR + 6, bw, 8, e.hp / e.maxhp, b.boss ? '#c04af0' : '#e85a5a');
+        text(ctx, e.name, this.enemyX(i, b.enemies.length), FLOOR + 17, '#f4f0ff', 15, 'center');
+      }
+    });
+    // 魔法の光
+    if (b.burst) {
+      const k = 1 - b.burst.t / 500;
+      ctx.globalAlpha = Math.max(0, 0.8 - k * 0.8);
+      ctx.fillStyle = b.burst.color;
+      if (b.burst.all) {
+        ctx.fillRect(0, 90, W, (FLOOR - 90) * Math.min(1, k * 2));
+      } else {
+        ctx.beginPath();
+        ctx.arc(b.burst.x, b.burst.y, 20 + k * 110, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    for (const p of b.popups) {
+      ctx.globalAlpha = Math.min(1, p.t / 300);
+      text(ctx, p.text, p.x, p.y, p.color, 28, 'center');
+      ctx.globalAlpha = 1;
+    }
+    // 主人公のステータス
+    const st = this.stats();
+    drawWindow(ctx, 16, 12, W - 32, 72);
+    text(ctx, `${this.save.name}`, 36, 24, '#ffffff', 20);
+    text(ctx, `Lv ${this.save.lv}`, 36, 52, '#c9b8ff', 16);
+    text(ctx, `HP ${this.save.hp}/${st.maxhp}`, 210, 24, this.save.hp < st.maxhp * 0.3 ? '#ff8a8a' : '#ffffff', 18);
+    bar(ctx, 210, 52, 180, 10, this.save.hp / st.maxhp, this.save.hp < st.maxhp * 0.3 ? '#e85a5a' : '#5ad07a');
+    text(ctx, `MP ${this.save.mp}/${st.maxmp}`, 420, 24, '#ffffff', 18);
+    bar(ctx, 420, 52, 180, 10, this.save.mp / st.maxmp, '#5a9af0');
+  }
+}
+
+export { makeCanvas };
