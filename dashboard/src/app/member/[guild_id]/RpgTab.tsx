@@ -35,6 +35,7 @@ export default function RpgTab({ guildId, info, onProfile }: { guildId: string; 
   const [claiming, setClaiming] = useState(false);
   // 持ち物を読み直すきっかけ（買った・受け取ったとき）
   const [itemsKey, setItemsKey] = useState(0);
+  const [shopKey, setShopKey] = useState(0);
 
   const claim = async () => {
     setClaiming(true);
@@ -44,6 +45,7 @@ export default function RpgTab({ guildId, info, onProfile }: { guildId: string; 
       if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
       setPending([]);
       setItemsKey((k) => k + 1);
+      setShopKey((k) => k + 1);
       if (d.profile) onProfile?.(d.profile);
       toast.success(d.claimed?.length ? 'イベント報酬を受け取りました' : '受け取れる報酬はありませんでした');
     } catch (e: any) {
@@ -118,7 +120,7 @@ export default function RpgTab({ guildId, info, onProfile }: { guildId: string; 
 
       <RpgItems guildId={guildId} reloadKey={itemsKey} onProfile={onProfile} />
 
-      <RpgShop guildId={guildId} onBought={() => setItemsKey((k) => k + 1)} />
+      <RpgShop guildId={guildId} reloadKey={shopKey} onBought={() => setItemsKey((k) => k + 1)} />
 
       <RpgAvatar guildId={guildId} attr={save?.attr} />
 

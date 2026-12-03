@@ -104,10 +104,33 @@ describe('プロフィールの装備', () => {
           ],
         };
     });
-    const p = await loadRpgProfile(pool, '1', '2', settings);
+    const p = await loadRpgProfile(pool, '1', '2', settings, 'main');
     expect(p.equipment.weapon?.id).toBe('iron_sword');
     expect(p.equipment.armor?.id).toBe('leather_coat');
     expect(p.equipment.title).toBeNull();
     expect(p.gear_bonus).toEqual({ hp: 10, atk: 6, mag: 0, def: 4 });
+    expect(p.gear_blocked).toEqual([]);
+  });
+
+  it('ランクが足りなくなった装備は上乗せされず、gear_blocked に出る（装備の記録は消さない）', async () => {
+    const wand = defs.get('crystal_wand')!; // サブ以上
+    const { pool, calls } = fakePool((sql) => {
+      if (/FROM rpg_profiles/.test(sql)) return { rows: [{ alloc: {}, equip_weapon: '5', equip_armor: '6', equip_title: null }] };
+      if (/FROM rpg_inventory/.test(sql))
+        return {
+          rows: [
+            { inv_id: '5', data: wand },
+            { inv_id: '6', data: coat },
+          ],
+        };
+    });
+    const low = await loadRpgProfile(pool, '1', '2', settings, 'new');
+    expect(low.equipment.weapon).toBeNull();
+    expect(low.gear_blocked).toEqual(['weapon']);
+    expect(low.gear_bonus).toEqual({ hp: 10, atk: 0, mag: 0, def: 4 });
+    expect(calls.some((c) => /UPDATE rpg_profiles|equip_weapon = /.test(c.sql))).toBe(false);
+    const ok = await loadRpgProfile(pool, '1', '2', settings, 'sub');
+    expect(ok.equipment.weapon?.id).toBe('crystal_wand');
+    expect(ok.gear_blocked).toEqual([]);
   });
 });

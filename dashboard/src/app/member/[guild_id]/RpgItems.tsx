@@ -103,6 +103,7 @@ export default function RpgItems({ guildId, reloadKey, onProfile }: { guildId: s
                       {type === 'material' && <span className="text-xs text-zinc-400">×{o.qty}</span>}
                       <span className="text-[11px] text-sky-300">{statText(o.item)}</span>
                       {o.item.min_rank !== 'none' && <span className="text-[10px] text-zinc-500">{RPG_RANK_LABELS[o.item.min_rank]}以上</span>}
+                      {o.equipped && slot && profile?.gear_blocked?.includes(slot) && <span className="text-[10px] text-red-300">ランク不足で無効</span>}
                     </span>
                     {slot && (
                       <button

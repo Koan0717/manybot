@@ -10,7 +10,7 @@ const wrote = (calls: { sql: string; params: any[] }[]) => calls.filter((c) => /
 describe('VCポイントの保存（サーバー）', () => {
   it('users に行が無い人は VCレベル1・0ポイント', async () => {
     const { pool } = fakePool(() => undefined);
-    const p = await loadRpgProfile(pool, '1', '2', settings);
+    const p = await loadRpgProfile(pool, '1', '2', settings, 'none');
     expect(p).toMatchObject({ vc_level: 1, available: 0, alloc: EMPTY_ALLOC, reset_notice: false });
   });
 
@@ -19,7 +19,7 @@ describe('VCポイントの保存（サーバー）', () => {
       if (/FROM users/.test(sql)) return { rows: [{ vc_level: 2 }] };
       if (/FROM rpg_profiles/.test(sql)) return { rows: [{ alloc: { hp: 5, atk: 0, mag: 0, def: 0 } }] };
     });
-    const p = await loadRpgProfile(pool, '1', '2', settings);
+    const p = await loadRpgProfile(pool, '1', '2', settings, 'none');
     expect(p.reset_notice).toBe(true);
     expect(p.alloc).toEqual(EMPTY_ALLOC);
     const w = wrote(calls);
@@ -33,7 +33,7 @@ describe('VCポイントの保存（サーバー）', () => {
       if (/FROM rpg_profiles/.test(sql)) return { rows: [{ alloc: { hp: 2, atk: 0, mag: 0, def: 0 } }] };
       if (/UPDATE users SET balance/.test(sql)) return { rows: [], rowCount: 0 };
     });
-    const r = await saveRpgAlloc(pool, '1', '2', { hp: 0, atk: 2, mag: 0, def: 0 }, settings);
+    const r = await saveRpgAlloc(pool, '1', '2', { hp: 0, atk: 2, mag: 0, def: 0 }, settings, 'none');
     expect(r).toMatchObject({ ok: false, error: '通貨が足りません' });
     expect(wrote(calls).length).toBe(0);
   });
@@ -43,7 +43,7 @@ describe('VCポイントの保存（サーバー）', () => {
       if (/FROM users/.test(sql)) return { rows: [{ vc_level: 3, balance: 50 }] };
       if (/FROM rpg_profiles/.test(sql)) return { rows: [{ alloc: { hp: 2, atk: 0, mag: 0, def: 0 } }] };
     });
-    const r = await saveRpgAlloc(pool, '1', '2', { hp: 3, atk: 1, mag: 0, def: 0 }, settings);
+    const r = await saveRpgAlloc(pool, '1', '2', { hp: 3, atk: 1, mag: 0, def: 0 }, settings, 'none');
     expect(r).toMatchObject({ ok: true, cost: 0 });
     expect(calls.some((c) => /UPDATE users SET balance/.test(c.sql))).toBe(false);
     expect(wrote(calls).length).toBe(1);
@@ -53,7 +53,7 @@ describe('VCポイントの保存（サーバー）', () => {
     const { pool, calls } = fakePool((sql) => {
       if (/FROM users/.test(sql)) return { rows: [{ vc_level: 2 }] };
     });
-    const r = await saveRpgAlloc(pool, '1', '2', { hp: 4, atk: 0, mag: 0, def: 0 }, settings);
+    const r = await saveRpgAlloc(pool, '1', '2', { hp: 4, atk: 0, mag: 0, def: 0 }, settings, 'none');
     expect(r).toMatchObject({ ok: false, error: 'ポイントが足りません' });
     expect(wrote(calls).length).toBe(0);
   });
@@ -64,7 +64,7 @@ describe('VCポイントの保存（サーバー）', () => {
       if (/FROM rpg_profiles/.test(sql)) return { rows: [{ alloc: { hp: 0, atk: 2, mag: 0, def: 0 } }] };
       if (/UPDATE users SET balance/.test(sql)) return { rows: [{ balance: 4000 }], rowCount: 1 };
     });
-    const r = await saveRpgAlloc(pool, '1', '2', { hp: 3, atk: 0, mag: 0, def: 0 }, settings, { maxCost: 0 });
+    const r = await saveRpgAlloc(pool, '1', '2', { hp: 3, atk: 0, mag: 0, def: 0 }, settings, 'none', { maxCost: 0 });
     expect(r).toMatchObject({ ok: false, status: 409 });
     expect(calls.some((c) => /UPDATE users SET balance/.test(c.sql))).toBe(false);
     expect(wrote(calls).length).toBe(0);

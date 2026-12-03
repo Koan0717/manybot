@@ -8,7 +8,8 @@ import { RPG_RANK_LABELS, rankAtLeast, type RpgRank } from '@/lib/rpg/items';
 import type { RpgShopListing } from '@/lib/rpg/shop';
 
 /** RPG の「サーバーショップ」。運営が並べた品物を鯖内通貨で買う */
-export default function RpgShop({ guildId, onBought }: { guildId: string; onBought?: () => void }) {
+/** reloadKey が変わったら読み直す（報酬で通貨が増えたとき） */
+export default function RpgShop({ guildId, reloadKey, onBought }: { guildId: string; reloadKey?: number; onBought?: () => void }) {
   const [data, setData] = useState<{ listings: RpgShopListing[]; rank: RpgRank; balance: number; currency_name: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -25,7 +26,7 @@ export default function RpgShop({ guildId, onBought }: { guildId: string; onBoug
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, reloadKey]);
 
   const buy = async (l: RpgShopListing) => {
     if (!data || !confirm(`${l.item.name}を ${l.price.toLocaleString('ja-JP')} ${data.currency_name} で買いますか？`)) return;

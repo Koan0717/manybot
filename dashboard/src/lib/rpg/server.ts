@@ -11,7 +11,7 @@ import {
   normalizeRpgSettings,
   sanitizeRpgSave,
 } from './shared';
-import { BASE_ITEM_DEFS, gearBonus, sanitizeItemDef, type RpgItemDef } from './items';
+import { BASE_ITEM_DEFS, gearBonus, rankAtLeast, sanitizeItemDef, type RpgItemDef, type RpgRank } from './items';
 import { EMPTY_ALLOC, allocBonus, allocTotal, availablePoints, planAllocChange, sanitizeAlloc, type RpgAlloc } from './stats';
 
 /**
@@ -352,6 +352,8 @@ export interface RpgProfileView {
   equipment: RpgEquipment;
   /** 装備による上乗せ（武器・防具） */
   gear_bonus: RpgAlloc;
+  /** 装備しているがランクが足りず、今は効いていない枠（ランクが戻れば効く） */
+  gear_blocked: ('weapon' | 'armor' | 'title')[];
 }
 
 export interface RpgEquipment {
@@ -369,14 +371,20 @@ export interface EquipIds {
 
 export type Queryable = Pick<Pool, 'query'>;
 
-const profileView = (vcLevel: number, alloc: RpgAlloc, settings: RpgSettings, reset = false, equipment: RpgEquipment = EMPTY_EQUIPMENT): RpgProfileView => ({
+interface EquipState {
+  equipment: RpgEquipment;
+  blocked: RpgProfileView['gear_blocked'];
+}
+
+const profileView = (vcLevel: number, alloc: RpgAlloc, settings: RpgSettings, reset = false, eq: EquipState): RpgProfileView => ({
   vc_level: vcLevel,
   available: availablePoints(vcLevel, settings.points_per_level),
   alloc,
   bonus: allocBonus(alloc, settings.stat_gain),
   reset_notice: reset,
-  equipment,
-  gear_bonus: gearBonus([equipment.weapon, equipment.armor]),
+  equipment: eq.equipment,
+  gear_bonus: gearBonus([eq.equipment.weapon, eq.equipment.armor]),
+  gear_blocked: eq.blocked,
 });
 
 const idOrNull = (v: unknown) => (v === null || v === undefined ? null : String(v));
@@ -388,10 +396,13 @@ export async function readEquipIds(q: Queryable, guildId: string, userId: string
   return { weapon: idOrNull(row.equip_weapon), armor: idOrNull(row.equip_armor), title: idOrNull(row.equip_title) };
 }
 
-/** 装備している品物の定義。持っていない（手放した）ものは外れている扱い */
-async function readEquipment(q: Queryable, guildId: string, userId: string, ids: EquipIds): Promise<RpgEquipment> {
+/**
+ * 装備している品物の定義。持っていない（手放した）ものは外れている扱い。
+ * 今のランクで装備できない品物（降格・運営がランクを上げた）は効かせず blocked に入れる。記録は消さない。
+ */
+async function readEquipment(q: Queryable, guildId: string, userId: string, ids: EquipIds, rank: RpgRank): Promise<EquipState> {
   const want = [ids.weapon, ids.armor, ids.title].filter((v): v is string => !!v);
-  if (!want.length) return { ...EMPTY_EQUIPMENT };
+  if (!want.length) return { equipment: { ...EMPTY_EQUIPMENT }, blocked: [] };
   const r = await q.query(
     `SELECT i.id::text AS inv_id, d.data FROM rpg_inventory i
        JOIN rpg_item_defs d ON d.guild_id = i.guild_id AND d.id = i.item_id
@@ -399,11 +410,18 @@ async function readEquipment(q: Queryable, guildId: string, userId: string, ids:
     [guildId, userId, want]
   );
   const byId = new Map(r.rows.map((row: any) => [String(row.inv_id), sanitizeItemDef(row.data)]));
-  const pick = (id: string | null, type: RpgItemDef['type']) => {
+  const blocked: EquipState['blocked'] = [];
+  const pick = (id: string | null, type: 'weapon' | 'armor' | 'title') => {
     const d = id ? byId.get(id) : null;
-    return d && d.type === type ? d : null;
+    if (!d || d.type !== type) return null;
+    if (!rankAtLeast(rank, d.min_rank)) {
+      blocked.push(type);
+      return null;
+    }
+    return d;
   };
-  return { weapon: pick(ids.weapon, 'weapon'), armor: pick(ids.armor, 'armor'), title: pick(ids.title, 'title') };
+  const equipment = { weapon: pick(ids.weapon, 'weapon'), armor: pick(ids.armor, 'armor'), title: pick(ids.title, 'title') };
+  return { equipment, blocked };
 }
 
 async function readVcLevel(q: Queryable, guildId: string, userId: string, lock = false): Promise<{ vcLevel: number; exists: boolean }> {
@@ -429,18 +447,18 @@ async function writeAlloc(q: Queryable, guildId: string, userId: string, alloc: 
  * VC ポイントの状態を読む。使えるポイントは毎回 users.vc_level から計算する。
  * VC レベルがリセットされるなどで振り分けが多すぎるときは、無料で白紙に戻す。
  */
-export async function loadRpgProfile(pool: Pool, guildId: string, userId: string, settings: RpgSettings): Promise<RpgProfileView> {
+export async function loadRpgProfile(pool: Pool, guildId: string, userId: string, settings: RpgSettings, rank: RpgRank): Promise<RpgProfileView> {
   await ensureRpgSchema(pool);
   const [{ vcLevel }, alloc, ids] = await Promise.all([
     readVcLevel(pool, guildId, userId),
     readAlloc(pool, guildId, userId),
     readEquipIds(pool, guildId, userId),
   ]);
-  const equipment = await readEquipment(pool, guildId, userId, ids);
-  const view = profileView(vcLevel, alloc, settings, false, equipment);
+  const eq = await readEquipment(pool, guildId, userId, ids, rank);
+  const view = profileView(vcLevel, alloc, settings, false, eq);
   if (allocTotal(alloc) > view.available) {
     await writeAlloc(pool, guildId, userId, { ...EMPTY_ALLOC });
-    return profileView(vcLevel, { ...EMPTY_ALLOC }, settings, true, equipment);
+    return profileView(vcLevel, { ...EMPTY_ALLOC }, settings, true, eq);
   }
   return view;
 }
@@ -454,6 +472,7 @@ export async function saveRpgAlloc(
   userId: string,
   next: RpgAlloc,
   settings: RpgSettings,
+  rank: RpgRank,
   opts: { maxCost?: number } = {}
 ): Promise<SaveAllocResult> {
   await ensureRpgSchema(pool);
@@ -480,7 +499,7 @@ export async function saveRpgAlloc(
       balance = Number(up.rows[0].balance);
     }
     await writeAlloc(client, guildId, userId, next);
-    const equipment = await readEquipment(client, guildId, userId, await readEquipIds(client, guildId, userId));
-    return { ok: true, profile: profileView(vcLevel, next, settings, false, equipment), cost: plan.cost, balance } as const;
+    const eq = await readEquipment(client, guildId, userId, await readEquipIds(client, guildId, userId), rank);
+    return { ok: true, profile: profileView(vcLevel, next, settings, false, eq), cost: plan.cost, balance } as const;
   });
 }
