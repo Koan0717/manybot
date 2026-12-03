@@ -552,6 +552,11 @@ async function readLearnedSpells(q: Queryable, guildId: string, userId: string):
 const idOrNull = (v: unknown) => (v === null || v === undefined ? null : String(v));
 
 /** 装備している持ち物の ID（rpg_profiles） */
+/** 装備の順番待ち（装備する・出品する・取引の取り消しが同じ人の装備を同時に読み書きしないように）。トランザクションの中で呼ぶ */
+export async function lockEquip(q: Queryable, guildId: string, userId: string): Promise<void> {
+  await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`equip:${guildId}:${userId}`]);
+}
+
 export async function readEquipIds(q: Queryable, guildId: string, userId: string): Promise<EquipIds> {
   const r = await q.query('SELECT equip_weapon, equip_armor, equip_title FROM rpg_profiles WHERE guild_id = $1 AND user_id = $2', [guildId, userId]);
   const row = r.rows[0] ?? {};

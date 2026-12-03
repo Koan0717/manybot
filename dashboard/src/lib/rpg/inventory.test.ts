@@ -13,6 +13,15 @@ const coat = defs.get('leather_coat')!;
 const profileWrites = (calls: { sql: string }[]) => calls.filter((c) => /INSERT INTO rpg_profiles|UPDATE rpg_profiles/.test(c.sql));
 
 describe('装備', () => {
+  it('装備は「装備の順番待ち」を取ってから、持ち物を確かめて書く（出品・取り消しと同時に走らない）', async () => {
+    const { pool, calls } = fakePool((sql) => (/FROM rpg_inventory/.test(sql) ? { rows: [{ item_id: sword.id, data: sword }] } : undefined));
+    expect(await equipItem(pool, '1', '2', 'weapon', '55', 'main')).toMatchObject({ ok: true });
+    const lock = calls.findIndex((c) => /pg_advisory_xact_lock/.test(c.sql) && c.params.includes('equip:1:2'));
+    const read = calls.findIndex((c) => /FROM rpg_inventory/.test(c.sql));
+    expect(lock).toBeGreaterThan(-1);
+    expect(lock).toBeLessThan(read);
+    expect(calls.some((c) => /BEGIN/.test(c.sql))).toBe(true);
+  });
   it('他人の持ち物は装備できない', async () => {
     const { pool, calls } = fakePool(() => undefined);
     const r = await equipItem(pool, '1', '2', 'weapon', '55', 'main');

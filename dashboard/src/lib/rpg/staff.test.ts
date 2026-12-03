@@ -162,6 +162,13 @@ describe('取引の取り消し', () => {
       expect(has(calls, MOVES)).toBe(false);
     }
   });
+  it('買った人の装備の順番待ちを取ってから装備中かを確かめる', async () => {
+    const { pool, calls } = world({ listing: sold({ item_id: 'iron_sword', qty: 1 }), buyerInv: [{ id: '50', qty: 1 }] });
+    expect(await revertSale(pool, 'g', '5', '30')).toMatchObject({ ok: true });
+    const lock = calls.findIndex((c) => /pg_advisory_xact_lock/.test(c.sql) && c.params.includes('equip:g:8'));
+    expect(lock).toBeGreaterThan(-1);
+    expect(lock).toBeLessThan(calls.findIndex((c) => /SELECT equip_weapon/.test(c.sql)));
+  });
   it('買った人が装備しているときも戻せない', async () => {
     const { pool, calls } = world({ listing: sold({ item_id: 'iron_sword', qty: 1 }), buyerInv: [{ id: '50', qty: 1 }], equipped: '50' });
     const r = await revertSale(pool, 'g', '5', '30');

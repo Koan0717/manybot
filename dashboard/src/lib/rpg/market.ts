@@ -5,10 +5,10 @@
  */
 import type { Pool } from 'pg';
 import { withTransaction } from '@/lib/casino/db';
-import { addItems, itemDefMap } from './inventory';
+import { MAX_MATERIAL, addItems, itemDefMap } from './inventory';
 import { sanitizeItemDef, type RpgItemDef } from './items';
 import { jobFeePct, type RpgJob } from './jobs';
-import { ensureRpgSchema, missingItemDef, readEquipIds, type Queryable } from './server';
+import { ensureRpgSchema, lockEquip, missingItemDef, readEquipIds, type Queryable } from './server';
 import { MAX_RPG_REWARD, type RpgSettings } from './shared';
 
 type Fail = { ok: false; error: string; status: number };
@@ -206,6 +206,7 @@ export async function createListing(pool: Pool, guildId: string, me: string, raw
     const have = Number(row.qty);
     if (d.type !== 'material' && qty !== 1) return { ok: false, error: '武器・防具・魔導書は1個ずつ出品します', status: 400 };
     if (qty > have) return { ok: false, error: '数が足りません', status: 400 };
+    await lockEquip(client, guildId, me);
     const eq = await readEquipIds(client, guildId, me);
     if ([eq.weapon, eq.armor, eq.title].includes(invId)) return { ok: false, error: '装備中の品物は出品できません（外してから出してください）', status: 400 };
     if (qty === have) await client.query('DELETE FROM rpg_inventory WHERE id = $1', [invId]);
@@ -237,6 +238,16 @@ export async function buyMarketListing(pool: Pool, guildId: string, me: string, 
     if (l.seller_id === me) return { ok: false, error: '自分の出品は買えません', status: 400 };
     const item = defs.get(l.item_id);
     if (!item) return { ok: false, error: 'この品物は今は買えません', status: 409 };
+    if (item.type === 'material') {
+      // 持てる数を超えると品物だけが消えるので、先に確かめる（addItems と同じ順番待ち）
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1 || ':' || $2 || ':' || $3))", [guildId, me, l.item_id]);
+      const h = await client.query('SELECT COALESCE(SUM(qty), 0)::int AS n FROM rpg_inventory WHERE guild_id = $1 AND user_id = $2 AND item_id = $3', [
+        guildId,
+        me,
+        l.item_id,
+      ]);
+      if (Number(h.rows[0]?.n ?? 0) + l.qty > MAX_MATERIAL) return { ok: false, error: `${item.name} は ${MAX_MATERIAL} 個までしか持てません`, status: 400 };
+    }
     const down = await client.query('UPDATE users SET balance = balance - $1 WHERE guild_id = $2 AND user_id = $3 AND balance >= $1 RETURNING balance', [
       l.price,
       guildId,

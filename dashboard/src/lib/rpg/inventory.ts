@@ -4,7 +4,8 @@
  */
 import type { Pool } from 'pg';
 import { ITEM_ID_RE, RPG_RANK_LABELS, rankAtLeast, sanitizeItemDef, type RpgItemDef, type RpgRank } from './items';
-import { ensureRpgSchema, missingItemDef, readEquipIds, seedItemDefs, type Queryable } from './server';
+import { ensureRpgSchema, lockEquip, missingItemDef, readEquipIds, seedItemDefs, type Queryable } from './server';
+import { withTransaction } from '@/lib/casino/db';
 
 /** 品物の定義の一覧（最初の1回は基本の品物を入れる） */
 export async function listItemDefs(q: Pool, guildId: string, opts: { includeHidden?: boolean } = {}): Promise<RpgItemDef[]> {
@@ -39,7 +40,8 @@ export async function hideItemDef(pool: Pool, guildId: string, id: string): Prom
   await pool.query(`UPDATE rpg_item_defs SET data = jsonb_set(data, '{is_active}', 'false'::jsonb) WHERE guild_id = $1 AND id = $2`, [guildId, id]);
 }
 
-const MAX_MATERIAL = 9999;
+/** 素材を1つの行に持てる数 */
+export const MAX_MATERIAL = 9999;
 
 /**
  * 持ち物を増やす。素材は同じ品物の行に足し、武器・防具・称号は1個ずつ行を作る。
@@ -126,23 +128,27 @@ export async function equipItem(pool: Pool, guildId: string, userId: string, slo
   await ensureRpgSchema(pool);
   const col = SLOT_COLUMN[slot];
   if (!col) return { ok: false, error: '装備する場所が不正です', status: 400 };
-  if (invId !== null) {
-    if (!/^\d{1,19}$/.test(invId)) return { ok: false, error: '持っていない品物です', status: 404 };
-    const r = await pool.query(
-      `SELECT i.item_id, d.data FROM rpg_inventory i
-         LEFT JOIN rpg_item_defs d ON d.guild_id = i.guild_id AND d.id = i.item_id
-        WHERE i.id = $1 AND i.guild_id = $2 AND i.user_id = $3`,
-      [invId, guildId, userId]
+  if (invId !== null && !/^\d{1,19}$/.test(invId)) return { ok: false, error: '持っていない品物です', status: 404 };
+  // 出品・取引の取り消しと同時に走ると、持ち物から消えた品物を装備したままになるので順番待ちする
+  return withTransaction(pool, async (client): Promise<EquipResult> => {
+    await lockEquip(client, guildId, userId);
+    if (invId !== null) {
+      const r = await client.query(
+        `SELECT i.item_id, d.data FROM rpg_inventory i
+           LEFT JOIN rpg_item_defs d ON d.guild_id = i.guild_id AND d.id = i.item_id
+          WHERE i.id = $1 AND i.guild_id = $2 AND i.user_id = $3 FOR UPDATE OF i`,
+        [invId, guildId, userId]
+      );
+      if (!r.rows[0]) return { ok: false, error: '持っていない品物です', status: 404 };
+      const d = sanitizeItemDef(r.rows[0].data);
+      if (!d || d.type !== slot) return { ok: false, error: 'その場所には装備できない品物です', status: 400 };
+      if (!rankAtLeast(rank, d.min_rank)) return { ok: false, error: `${RPG_RANK_LABELS[d.min_rank]}以上で装備できます`, status: 403 };
+    }
+    await client.query(
+      `INSERT INTO rpg_profiles (guild_id, user_id, ${col}, updated_at) VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (guild_id, user_id) DO UPDATE SET ${col} = $3, updated_at = NOW()`,
+      [guildId, userId, invId]
     );
-    if (!r.rows[0]) return { ok: false, error: '持っていない品物です', status: 404 };
-    const d = sanitizeItemDef(r.rows[0].data);
-    if (!d || d.type !== slot) return { ok: false, error: 'その場所には装備できない品物です', status: 400 };
-    if (!rankAtLeast(rank, d.min_rank)) return { ok: false, error: `${RPG_RANK_LABELS[d.min_rank]}以上で装備できます`, status: 403 };
-  }
-  await pool.query(
-    `INSERT INTO rpg_profiles (guild_id, user_id, ${col}, updated_at) VALUES ($1, $2, $3, NOW())
-     ON CONFLICT (guild_id, user_id) DO UPDATE SET ${col} = $3, updated_at = NOW()`,
-    [guildId, userId, invId]
-  );
-  return { ok: true };
+    return { ok: true };
+  });
 }

@@ -46,6 +46,13 @@ const listing = (extra: any = {}) => ({
 });
 
 describe('出品', () => {
+  it('装備の順番待ちを取ってから装備中かを確かめる', async () => {
+    const { pool, calls } = world({ inv: { id: '1', item_id: 'iron_sword', qty: 1 } });
+    expect((await createListing(pool, 'g', '2', { inv_id: '1', qty: 1, price: 500 }, settings, 'student')).ok).toBe(true);
+    const lock = calls.findIndex((c) => /pg_advisory_xact_lock/.test(c.sql) && c.params.includes('equip:g:2'));
+    expect(lock).toBeGreaterThan(-1);
+    expect(lock).toBeLessThan(calls.findIndex((c) => /SELECT equip_weapon/.test(c.sql)));
+  });
   it('素材は持っている数まで。出したぶんだけ持ち物から減らし、手数料率と期限を固定して記録する', async () => {
     const { pool, calls } = world({ inv: { id: '1', item_id: 'herb', qty: 5 } });
     const r = await createListing(pool, 'g', '2', { inv_id: '1', qty: 3, price: 500 }, settings, 'merchant');
@@ -83,6 +90,17 @@ describe('出品', () => {
 });
 
 describe('購入', () => {
+  it('素材が持てる数（9999）を超えるなら買えず、お金も動かない', async () => {
+    const { pool, calls } = fakePool((sql) => {
+      if (/FROM rpg_market_bans/.test(sql)) return { rows: [] };
+      if (/FROM rpg_item_defs/.test(sql) && !/JOIN/.test(sql)) return { rows: defRows() };
+      if (/FROM rpg_market_listings/.test(sql) && /FOR UPDATE/.test(sql)) return { rows: [listing({ qty: 50 })] };
+      if (/SUM\(qty\)/.test(sql)) return { rows: [{ n: 9990 }] };
+      if (/UPDATE users/.test(sql)) return { rows: [{ balance: 1 }], rowCount: 1 };
+    });
+    expect(await buyMarketListing(pool, 'g', '2', '30')).toMatchObject({ ok: false, status: 400 });
+    expect(has(calls, /UPDATE users|INSERT INTO rpg_inventory|UPDATE rpg_inventory|UPDATE rpg_market_listings/)).toBe(false);
+  });
   it('買う人の残高を減らし、売る人に代金（手数料を引く）を足し、品物を移す（1つのトランザクション）', async () => {
     const { pool, calls } = world({ listing: listing() });
     const r = await buyMarketListing(pool, 'g', '2', '30');

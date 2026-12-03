@@ -9,7 +9,7 @@ import { idsFrom } from '@/lib/webAccess';
 import { addItems, itemDefMap, listItemDefs } from './inventory';
 import type { RpgItemDef } from './items';
 import { listingCols, logMarket, returnListing, toListingRow } from './market';
-import { ensureRpgSchema, readEquipIds, type Queryable } from './server';
+import { ensureRpgSchema, lockEquip, readEquipIds, type Queryable } from './server';
 import { deleteListing, listShop, saveListing, type RpgShopListing } from './shop';
 
 export type StaffRole = 'manager' | 'employee';
@@ -92,6 +92,7 @@ export async function revertSale(pool: Pool, guildId: string, actor: string, id:
       'SELECT id::text AS id, qty FROM rpg_inventory WHERE guild_id = $1 AND user_id = $2 AND item_id = $3 ORDER BY id DESC FOR UPDATE',
       [guildId, buyer, l.item_id]
     );
+    if (!material) await lockEquip(client, guildId, buyer);
     const eq = material ? null : await readEquipIds(client, guildId, buyer);
     const rows = inv.rows
       .map((x: any) => ({ id: String(x.id), qty: Number(x.qty) }))
