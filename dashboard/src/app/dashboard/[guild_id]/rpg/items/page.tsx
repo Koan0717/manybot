@@ -5,7 +5,17 @@ import { useParams } from 'next/navigation';
 import { toast } from 'react-hot-toast';
 import { EyeOff, Loader2, Package, Pencil, Plus, Save, X } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
-import { ITEM_ID_RE, RPG_ITEM_TYPES, RPG_ITEM_TYPE_LABELS, RPG_RANKS, RPG_RANK_LABELS, type RpgItemDef, type RpgItemType } from '@/lib/rpg/items';
+import {
+  ITEM_ID_RE,
+  SPELL_LIMITS,
+  RPG_ITEM_TYPES,
+  RPG_ITEM_TYPE_LABELS,
+  RPG_RANKS,
+  RPG_RANK_LABELS,
+  type RpgItemDef,
+  type RpgItemType,
+  type RpgSpellSpec,
+} from '@/lib/rpg/items';
 import { EMPTY_ALLOC, RPG_STAT_KEYS, RPG_STAT_LABELS } from '@/lib/rpg/stats';
 import { Section, adminApi, btnGhost, btnPrimary, input } from '../ui';
 
@@ -20,6 +30,11 @@ const blank = (): RpgItemDef => ({
   is_active: true,
 });
 const isGear = (t: RpgItemType) => t === 'weapon' || t === 'armor';
+
+const DEFAULT_SPELL: RpgSpellSpec = { name: '', mp: 5, kind: 'attack', target: 'one', power: 20, desc: '', color: '#9ad8ff' };
+
+const spellText = (sp: RpgSpellSpec) =>
+  `魔法「${sp.name}」${sp.kind === 'heal' ? '回復' : sp.target === 'all' ? '全体攻撃' : '攻撃'} 威力${sp.power} MP${sp.mp}`;
 
 const statText = (it: RpgItemDef) =>
   RPG_STAT_KEYS.filter((k) => it.stats[k])
@@ -53,7 +68,8 @@ export default function RpgItemsPage() {
     if (edit.isNew && items?.some((x) => x.id === it.id)) return toast.error('同じ ID の品物があります');
     setSaving(true);
     try {
-      await adminApi(`/api/guilds/${guildId}/rpg/items`, 'PUT', { item: { ...it, stats: isGear(it.type) ? it.stats : EMPTY_ALLOC } });
+      const item = { ...it, stats: isGear(it.type) ? it.stats : EMPTY_ALLOC, spell: it.type === 'tome' ? (it.spell ?? DEFAULT_SPELL) : undefined };
+      await adminApi(`/api/guilds/${guildId}/rpg/items`, 'PUT', { item });
       toast.success('保存しました');
       setEdit(null);
       load();
@@ -142,6 +158,7 @@ export default function RpgItemsPage() {
               <input type="checkbox" checked={edit.item.is_active} onChange={(e) => set('is_active', e.target.checked)} />
               <span className="text-sm text-zinc-300">表示する（ショップ・報酬で選べる）</span>
             </label>
+            {edit.item.type === 'tome' && <SpellFields spell={edit.item.spell ?? DEFAULT_SPELL} onChange={(sp) => set('spell', sp)} />}
             {isGear(edit.item.type) && (
               <div className="md:col-span-2">
                 <span className="font-tech text-xs text-zinc-400">装備したときの上乗せ（マイナスも可）</span>
@@ -213,6 +230,7 @@ export default function RpgItemsPage() {
                   </span>
                   <span className="block text-xs text-zinc-500 truncate">
                     {statText(it) && <span className="text-sky-300 mr-2">{statText(it)}</span>}
+                    {it.spell && <span className="text-violet-300 mr-2">{spellText(it.spell)}</span>}
                     {it.desc}
                   </span>
                 </span>
@@ -236,6 +254,72 @@ export default function RpgItemsPage() {
           </ul>
         )}
       </Section>
+    </div>
+  );
+}
+
+/** 魔導書で覚える魔法の入力欄。上限はサーバーと同じ（範囲の外は保存で断られる） */
+function SpellFields({ spell, onChange }: { spell: RpgSpellSpec; onChange: (sp: RpgSpellSpec) => void }) {
+  const set = <K extends keyof RpgSpellSpec>(k: K, v: RpgSpellSpec[K]) => onChange({ ...spell, [k]: v });
+  const heal = spell.kind === 'heal';
+  const [pMin, pMax] = heal ? SPELL_LIMITS.healPower : SPELL_LIMITS.attackPower;
+  return (
+    <div className="md:col-span-2 grid md:grid-cols-3 gap-3 border border-violet-900/50 rounded-lg p-3">
+      <span className="md:col-span-3 font-tech text-xs text-violet-300">読むと覚える魔法（威力の計算はストーリーの魔法と同じ）</span>
+      <label className="block">
+        <span className="font-tech text-xs text-zinc-400">魔法の名前（{SPELL_LIMITS.name}文字まで）</span>
+        <input className={input} value={spell.name} maxLength={SPELL_LIMITS.name} onChange={(e) => set('name', e.target.value)} />
+      </label>
+      <label className="block">
+        <span className="font-tech text-xs text-zinc-400">種類</span>
+        <select
+          className={input}
+          value={heal ? 'heal' : spell.target}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === 'heal') onChange({ ...spell, kind: 'heal', target: 'self', power: Math.min(spell.power, SPELL_LIMITS.healPower[1]) });
+            else onChange({ ...spell, kind: 'attack', target: v as 'one' | 'all', power: Math.min(spell.power, SPELL_LIMITS.attackPower[1]) });
+          }}
+        >
+          <option value="one">攻撃（敵1体）</option>
+          <option value="all">攻撃（敵全体）</option>
+          <option value="heal">回復（自分）</option>
+        </select>
+      </label>
+      <label className="block">
+        <span className="font-tech text-xs text-zinc-400">色</span>
+        <input type="color" value={spell.color} onChange={(e) => set('color', e.target.value)} className="h-9 w-12 bg-transparent block" />
+      </label>
+      <label className="block">
+        <span className="font-tech text-xs text-zinc-400">
+          消費MP（{SPELL_LIMITS.mp[0]}〜{SPELL_LIMITS.mp[1]}）
+        </span>
+        <input
+          type="number"
+          min={SPELL_LIMITS.mp[0]}
+          max={SPELL_LIMITS.mp[1]}
+          className={input}
+          value={spell.mp}
+          onChange={(e) => set('mp', Math.round(Number(e.target.value) || 0))}
+        />
+      </label>
+      <label className="block">
+        <span className="font-tech text-xs text-zinc-400">
+          威力（{pMin}〜{pMax}）
+        </span>
+        <input
+          type="number"
+          min={pMin}
+          max={pMax}
+          className={input}
+          value={spell.power}
+          onChange={(e) => set('power', Math.round(Number(e.target.value) || 0))}
+        />
+      </label>
+      <label className="block">
+        <span className="font-tech text-xs text-zinc-400">説明（{SPELL_LIMITS.desc}文字まで）</span>
+        <input className={input} value={spell.desc} maxLength={SPELL_LIMITS.desc} onChange={(e) => set('desc', e.target.value)} />
+      </label>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { toast } from 'react-hot-toast';
-import { ExternalLink, Gift, Loader2, Package, Store, RotateCcw, Save, ScrollText, Settings2, Sparkles, UserRound, Users, Zap } from 'lucide-react';
+import { ExternalLink, Gift, Hammer, Loader2, Package, Store, RotateCcw, Save, ScrollText, Settings2, Sparkles, UserRound, Users, Zap } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import { DEFAULT_RPG_INTRO, DEFAULT_RPG_SETTINGS, RPG_MILESTONES, RpgSettings } from '@/lib/rpg/shared';
 import { RPG_STAT_KEYS, RPG_STAT_LABELS } from '@/lib/rpg/stats';
@@ -157,6 +157,12 @@ export default function RpgSettingsPage() {
           >
             <Gift className="w-3.5 h-3.5" /> イベント報酬
           </Link>
+          <Link
+            href={`/dashboard/${guildId}/rpg/recipes`}
+            className="font-tech text-xs inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 hover:text-white"
+          >
+            <Hammer className="w-3.5 h-3.5" /> 工房のレシピ
+          </Link>
         </div>
       </Section>
 
@@ -213,6 +219,36 @@ export default function RpgSettingsPage() {
           </label>
         </div>
         <p className="font-tech text-[11px] text-zinc-500 mt-2">ゲーム内ゴールド（G）はRPGの中だけのお金です。サーバーの通貨とは別です。</p>
+      </Section>
+
+      <Section icon={Hammer} title="素材集め（工房）">
+        <p className="font-tech text-xs text-zinc-500 mb-4">
+          ストーリーの戦闘に勝つと素材を落とします（何が落ちるかはサーバーが決めます）。森や時計塔などの光っている場所では素材を採集できます。集めた素材は工房のレシピで武器や魔導書になります。
+        </p>
+        <div className="grid md:grid-cols-2 gap-4">
+          <label className="block">
+            <span className="font-tech text-xs text-zinc-400">戦闘で素材を受け取れる1日の回数（0〜200、0 で落とさない）</span>
+            <input
+              type="number"
+              min={0}
+              max={200}
+              className={input}
+              value={s.drop_daily_limit}
+              onChange={(e) => set('drop_daily_limit', Number(e.target.value))}
+            />
+          </label>
+          <label className="block">
+            <span className="font-tech text-xs text-zinc-400">同じ採集場所で次に採れるまで（分、5〜1440）</span>
+            <input
+              type="number"
+              min={5}
+              max={1440}
+              className={input}
+              value={s.gather_cooldown_min}
+              onChange={(e) => set('gather_cooldown_min', Number(e.target.value))}
+            />
+          </label>
+        </div>
       </Section>
 
       <Section icon={Zap} title="VCポイント（能力の振り分け）">
