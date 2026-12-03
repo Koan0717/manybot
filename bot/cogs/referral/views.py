@@ -159,8 +159,68 @@ def reward_log_embed(guild_id: int, invitee_id: int, inviter_id: int, reward: di
     return embed
 
 
+LOG_EVENTS = {
+    "register": ("📝 招待の登録", discord.Color.blurple()),
+    "approve": ("✅ 招待の承認", discord.Color.green()),
+    "decline": ("🚫 招待のお断り", discord.Color.dark_grey()),
+    "cancel": ("↩️ 登録の取り消し（本人）", discord.Color.orange()),
+    "established": ("🤝 招待の成立", discord.Color.gold()),
+    "admin_cancel": ("🗑️ 招待の取り消し（運営）", discord.Color.red()),
+}
+
+
+def _when(dt) -> str:
+    return discord.utils.format_dt(dt, "f") if dt else "不明"
+
+
+def referral_log_embed(event: str, invitee_id: int, inviter_id: int, invitee=None, **info) -> discord.Embed:
+    """ログ「招待の記録」に送る内容。誰が誰の招待になったかと、その時の状態。
+
+    info: status（この後の状態）、mode（approve/select）、entered（入界済みか）、gender、bonus_days、
+          reverted_days、by（操作した人の説明）
+    """
+    title, color = LOG_EVENTS[event]
+    embed = discord.Embed(title=title, color=color, timestamp=discord.utils.utcnow())
+    embed.add_field(name="招待された人", value=f"<@{invitee_id}> ({invitee_id})", inline=True)
+    embed.add_field(name="招待した人", value=f"<@{inviter_id}> ({inviter_id})", inline=True)
+    if "mode" in info:
+        embed.add_field(name="登録のしかた", value="本人が選んで招待した人が承認" if info["mode"] == "approve" else "本人が選ぶだけ", inline=False)
+    if "status" in info:
+        label = "取り消す前の状態" if event in ("cancel", "admin_cancel") else "状態"
+        embed.add_field(name=label, value=life.STATUS_LABELS.get(info["status"], info["status"]), inline=True)
+    if "entered" in info:
+        embed.add_field(name="入界", value="入界済み" if info["entered"] else "まだ", inline=True)
+    if invitee is not None and event == "register":
+        embed.add_field(name="アカウント作成日", value=_when(getattr(invitee, "created_at", None)), inline=True)
+        embed.add_field(name="サーバー参加日", value=_when(getattr(invitee, "joined_at", None)), inline=True)
+    if "gender" in info:
+        embed.add_field(name="性別", value=life.GENDER_LABELS.get(info["gender"], "その他"), inline=True)
+    if "bonus_days" in info:
+        embed.add_field(name="のびた評価期間", value=f"+{info['bonus_days']}日" if info["bonus_days"] else "なし", inline=True)
+    if "reverted_days" in info:
+        embed.add_field(name="戻した評価期間", value=f"-{info['reverted_days']}日" if info["reverted_days"] else "なし", inline=True)
+    if info.get("by"):
+        embed.add_field(name="操作", value=info["by"], inline=False)
+    return embed
+
+
+async def log_event(bot, guild: discord.Guild, event: str, invitee_id: int, inviter_id: int, invitee=None, **info):
+    try:
+        await send_log(bot, guild, "referral", referral_log_embed(event, invitee_id, inviter_id, invitee, **info))
+    except Exception as e:  # noqa: BLE001  ログに失敗しても本来の処理は止めない
+        print(f"[Referral] Failed to send log: {e}")
+
+
+async def log_admin_cancel(bot, guild: discord.Guild, request: str):
+    """ダッシュボードで運営が取り消した記録を残す。request: referral_admin_cancel:<招待された人>:<招待した人>:<状態>:<戻した日数>"""
+    invitee_id, inviter_id, status, reverted = request.split(":", 1)[1].split(":")
+    await log_event(bot, guild, "admin_cancel", int(invitee_id), int(inviter_id), status=status,
+                    reverted_days=int(reverted), by="ダッシュボードから取り消し")
+
+
 async def notify_established(bot, guild: discord.Guild, invitee_id: int, done: dict, dm: bool = True):
-    """成立を招待した人に知らせ（dm=False なら知らせない）、払った報酬をログに残す。"""
+    """成立を招待した人に知らせ（dm=False なら知らせない）、成立と払った報酬をログに残す。"""
+    await log_event(bot, guild, "established", invitee_id, done["inviter_id"], gender=done.get("gender"), bonus_days=done.get("bonus_days", 0))
     currency = currency_name(bot, guild.id)
     rewards = done.get("rewards") or []
     for reward in rewards:
@@ -195,6 +255,8 @@ class DecisionButton(discord.ui.DynamicItem[discord.ui.Button], template=r"refer
             result = await service.approve(interaction.client, guild, interaction.user.id, self.invitee_id)
             if result.get("error"):
                 return await interaction.response.send_message(result["error"], ephemeral=True)
+            await log_event(interaction.client, guild, "approve", self.invitee_id, interaction.user.id, status="approved",
+                            entered=result["status"] == "established", by=f"<@{interaction.user.id}> が承認" + ("（DM）" if interaction.guild is None else ""))
             text = f"<@{self.invitee_id}> さんの招待を承認しました。" + (
                 f"招待が成立し、評価期間が +{result.get('bonus_days', 0)}日 のびました。" if result["status"] == "established" else "入界すると成立します。"
             )
@@ -206,6 +268,8 @@ class DecisionButton(discord.ui.DynamicItem[discord.ui.Button], template=r"refer
         else:
             if not await service.decline(guild.id, interaction.user.id, self.invitee_id):
                 return await interaction.response.send_message("この招待は取り消されたか、もう承認済みです。", ephemeral=True)
+            await log_event(interaction.client, guild, "decline", self.invitee_id, interaction.user.id,
+                            by=f"<@{interaction.user.id}> が「心当たりがない」と回答" + ("（DM）" if interaction.guild is None else ""))
             text = f"<@{self.invitee_id}> さんの登録をお断りしました。"
             await _notify(guild.get_member(self.invitee_id), content=f"🤝 {guild.name}: 招待した人として登録した相手が「心当たりがない」と答えました。もう一度登録し直せます。")
         await interaction.response.send_message(text, ephemeral=True)
@@ -233,6 +297,10 @@ class InviterSelectView(discord.ui.View):
         if result.get("error"):
             return await interaction.response.edit_message(content=result["error"], view=None)
         await interaction.response.edit_message(content=f"{inviter.mention} さんを登録しました。\n{_result_text(result)}", view=None)
+        await log_event(interaction.client, guild, "register", interaction.user.id, inviter.id, interaction.user,
+                        mode="approve" if result["status"] == "pending" else "select",
+                        status="approved" if result["status"] == "established" else result["status"],
+                        entered=service.has_entered(interaction.client, interaction.user))
         if result["status"] == "pending":
             embed = discord.Embed(
                 title="📬 招待の確認",
@@ -278,6 +346,7 @@ class ReferralPanelView(discord.ui.View):
         if result.get("error"):
             return await interaction.response.send_message(result["error"], ephemeral=True)
         await interaction.response.send_message(f"<@{result['inviter_id']}> さんの登録を取り消しました。もう一度登録できます。", ephemeral=True)
+        await log_event(interaction.client, interaction.guild, "cancel", interaction.user.id, result["inviter_id"], status=result["status"])
 
     @discord.ui.button(label="届いた招待", emoji="📬", style=discord.ButtonStyle.secondary, custom_id="referral:panel:inbox", row=0)
     async def inbox(self, interaction: discord.Interaction, button: discord.ui.Button):

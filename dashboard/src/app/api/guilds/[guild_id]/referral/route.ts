@@ -41,7 +41,7 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
     )).rows[0];
     const rows = (await pool.query(
       `SELECT invitee_id::text, inviter_id::text, status, gender, bonus_days, created_at, established_at FROM referrals
-       WHERE guild_id = $1::bigint ORDER BY created_at DESC LIMIT 300`,
+       WHERE guild_id = $1::bigint ORDER BY created_at DESC LIMIT 5000`,
       [guildId]
     )).rows;
     return NextResponse.json({
@@ -50,6 +50,10 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
         reward_milestones: Array.isArray(s.reward_milestones) ? s.reward_milestones : [],
       } : DEFAULT_REFERRAL_SETTINGS,
       referrals: rows,
+      rewards: Object.fromEntries((await pool.query(
+        'SELECT inviter_id::text, SUM(amount)::int AS total FROM referral_rewards WHERE guild_id = $1::bigint GROUP BY inviter_id',
+        [guildId]
+      )).rows.map((r: any) => [r.inviter_id, Number(r.total)])),
       names: rows.length ? await memberNames(guildId) : {},
     });
   } catch (error) {
@@ -111,6 +115,9 @@ export async function DELETE(request: Request, { params }: { params: { guild_id:
       );
       if (res.rowCount) reverted = row.bonus_days;
     }
+    // Bot に「招待の記録」ログへ書いてもらう（channel_id 0 は画面の無い依頼）
+    await pool.query('INSERT INTO panel_requests (guild_id, channel_id, panel_type) VALUES ($1, $2, $3)',
+      [guildId, 0, `referral_admin_cancel:${inviteeId}:${row.inviter_id}:${row.status}:${reverted}`]);
     return NextResponse.json({ success: true, reverted_days: reverted });
   } catch (error) {
     return fail('DELETE', error);
