@@ -1,6 +1,7 @@
 """招待と評価期間（cogs/referral）のテスト。本物の DB で、登録・承認・成立・取り消しと、招待した人の評価期間の延長、
 残り日数の数え方（日付が変わるたびに1日へる）を確かめる。"""
 import datetime
+import json
 import types
 
 import pytest
@@ -34,6 +35,11 @@ def bot(guild_id):
     return FakeBot({guild_id: {"NEW_MEMBER_ROLE_IDS": [TEMP], "MAIN_SUB_MEMBER_ROLE_IDS": [MAIN]}})
 
 
+def go(coro):
+    """登録・承認の結果から、成立したときの詳しい中身（done）を除いたもの。"""
+    return {k: v for k, v in run(coro).items() if k != "done"}
+
+
 def set_settings(guild_id, **over):
     s = {**store.DEFAULT_SETTINGS, "male_role_ids": [MALE], "female_role_ids": [FEMALE], **over}
 
@@ -41,11 +47,15 @@ def set_settings(guild_id, **over):
         p = await store.ensure_schema(guild_id)
         async with p.acquire() as conn:
             await conn.execute(
-                '''INSERT INTO referral_settings VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                '''INSERT INTO referral_settings (guild_id, enabled, mode, male_role_ids, female_role_ids, male_days, female_days,
+                     other_days, max_bonus_days, reward_enabled, reward_mode, reward_per_person, reward_milestones)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb)
                    ON CONFLICT (guild_id) DO UPDATE SET enabled = $2, mode = $3, male_role_ids = $4, female_role_ids = $5,
-                   male_days = $6, female_days = $7, other_days = $8, max_bonus_days = $9''',
+                   male_days = $6, female_days = $7, other_days = $8, max_bonus_days = $9, reward_enabled = $10,
+                   reward_mode = $11, reward_per_person = $12, reward_milestones = $13::jsonb''',
                 guild_id, s["enabled"], s["mode"], s["male_role_ids"], s["female_role_ids"],
                 s["male_days"], s["female_days"], s["other_days"], s["max_bonus_days"],
+                s["reward_enabled"], s["reward_mode"], s["reward_per_person"], json.dumps(s["reward_milestones"]),
             )
     run(go())
 
@@ -107,10 +117,10 @@ def test_select_mode_establishes_on_entry_and_extends_inviter(db, guild_id, bot)
     guild = Guild(guild_id, inviter, invitee)
     start_period(db, guild_id, inviter.id)
 
-    assert run(service.register(bot, guild, invitee, inviter)) == {"status": "approved"}
+    assert go(service.register(bot, guild, invitee, inviter)) == {"status": "approved"}
     assert run(service.establish_if_ready(bot, guild, invitee)) is None  # まだ入界していない
     invitee.roles.append(FakeRole(TEMP))
-    assert run(service.establish_if_ready(bot, guild, invitee)) == {"inviter_id": 1, "gender": "female", "bonus_days": 3}
+    assert run(service.establish_if_ready(bot, guild, invitee)) == {"inviter_id": 1, "gender": "female", "bonus_days": 3, "rewards": []}
     assert period_days(db, guild_id, inviter.id) == 17
     assert run(service.establish_if_ready(bot, guild, invitee)) is None  # 2回は延ばさない
     assert period_days(db, guild_id, inviter.id) == 17
@@ -129,13 +139,13 @@ def test_approve_mode(db, guild_id, bot):
     guild = Guild(guild_id, inviter, invitee, other)
     start_period(db, guild_id, inviter.id)
 
-    assert run(service.register(bot, guild, invitee, inviter)) == {"status": "pending"}
+    assert go(service.register(bot, guild, invitee, inviter)) == {"status": "pending"}
     assert run(service.establish_if_ready(bot, guild, invitee)) is None  # 承認前は成立しない
-    assert run(service.approve(bot, guild, other.id, invitee.id)) == {"error": "この招待は取り消されたか、見つかりません。"}
+    assert go(service.approve(bot, guild, other.id, invitee.id)) == {"error": "この招待は取り消されたか、見つかりません。"}
     assert run(service.decline(guild_id, other.id, invitee.id)) is False
-    assert run(service.approve(bot, guild, inviter.id, invitee.id)) == {"status": "established", "bonus_days": 2}
+    assert go(service.approve(bot, guild, inviter.id, invitee.id)) == {"status": "established", "bonus_days": 2}
     assert period_days(db, guild_id, inviter.id) == 16
-    assert run(service.approve(bot, guild, inviter.id, invitee.id)) == {"error": "この招待はすでに承認済みです。"}
+    assert go(service.approve(bot, guild, inviter.id, invitee.id)) == {"error": "この招待はすでに承認済みです。"}
 
 
 @requires_db
@@ -143,16 +153,16 @@ def test_decline_and_cancel_allow_registering_again(db, guild_id, bot):
     set_settings(guild_id, mode="approve")
     a, b, invitee = member(guild_id, 1), member(guild_id, 4), member(guild_id, 2)
     guild = Guild(guild_id, a, b, invitee)
-    run(service.register(bot, guild, invitee, a))
-    assert run(service.register(bot, guild, invitee, b)) == {"error": "招待してくれた人はすでに登録済みです（登録は1回だけです）。"}
+    go(service.register(bot, guild, invitee, a))
+    assert go(service.register(bot, guild, invitee, b)) == {"error": "招待してくれた人はすでに登録済みです（登録は1回だけです）。"}
     assert run(service.decline(guild_id, a.id, invitee.id)) is True
-    assert run(service.register(bot, guild, invitee, b)) == {"status": "pending"}
+    assert go(service.register(bot, guild, invitee, b)) == {"status": "pending"}
     assert run(service.cancel(guild_id, invitee.id)) == {"inviter_id": b.id}
     assert run(service.cancel(guild_id, invitee.id)) == {"error": "まだ招待してくれた人を登録していません。"}
 
     set_settings(guild_id, mode="select")
     invitee.roles.append(FakeRole(TEMP))
-    assert run(service.register(bot, guild, invitee, a)) == {"status": "established", "bonus_days": 0}  # a は評価期間なし
+    assert go(service.register(bot, guild, invitee, a)) == {"status": "established", "bonus_days": 0}  # a は評価期間なし
     assert run(service.cancel(guild_id, invitee.id)) == {"error": "招待はもう成立しているので取り消せません。"}
     assert run(service.decline(guild_id, a.id, invitee.id)) is False
 
@@ -162,11 +172,11 @@ def test_register_rejects_bad_targets_and_disabled(db, guild_id, bot):
     set_settings(guild_id)
     me = member(guild_id, 2)
     guild = Guild(guild_id, me)
-    assert run(service.register(bot, guild, me, None)) == {"error": "そのメンバーはこのサーバーにいません。"}
-    assert run(service.register(bot, guild, me, member(guild_id, 9, bot=True))) == {"error": "Bot は選べません。"}
-    assert run(service.register(bot, guild, me, me)) == {"error": "自分自身は選べません。"}
+    assert go(service.register(bot, guild, me, None)) == {"error": "そのメンバーはこのサーバーにいません。"}
+    assert go(service.register(bot, guild, me, member(guild_id, 9, bot=True))) == {"error": "Bot は選べません。"}
+    assert go(service.register(bot, guild, me, me)) == {"error": "自分自身は選べません。"}
     set_settings(guild_id, enabled=False)
-    assert run(service.register(bot, guild, me, member(guild_id, 1))) == {"error": "招待の登録は現在受け付けていません。"}
+    assert go(service.register(bot, guild, me, member(guild_id, 1))) == {"error": "招待の登録は現在受け付けていません。"}
     assert run(store.get_referral(guild_id, me.id)) is None
 
 
@@ -177,7 +187,7 @@ def test_bonus_stops_at_max_and_ended_period_gets_none(db, guild_id, bot):
     invitees = [member(guild_id, 100 + i, FEMALE, TEMP) for i in range(3)]
     guild = Guild(guild_id, inviter, *invitees)
     start_period(db, guild_id, inviter.id)
-    got = [run(service.register(bot, guild, m, inviter)).get("bonus_days") for m in invitees]
+    got = [go(service.register(bot, guild, m, inviter)).get("bonus_days") for m in invitees]
     assert got == [3, 1, 0]
     assert period_days(db, guild_id, inviter.id) == 18
     assert run(store.ranking(guild_id)) == [{"inviter_id": 1, "count": 3, "male": 0, "female": 3, "other": 0, "days": 4}]
@@ -187,7 +197,7 @@ def test_bonus_stops_at_max_and_ended_period_gets_none(db, guild_id, bot):
     start_period(db, guild_id, ended.id, days=3, start=datetime.datetime.now(JST) - datetime.timedelta(days=10))
     late = member(guild_id, 200, MALE, TEMP)
     guild.members.update({5: ended, 200: late})
-    assert run(service.register(bot, guild, late, ended)) == {"status": "established", "bonus_days": 0}
+    assert go(service.register(bot, guild, late, ended)) == {"status": "established", "bonus_days": 0}
     assert [(r["inviter_id"], r["count"], r["male"], r["days"]) for r in run(store.ranking(guild_id))] == [(1, 3, 0, 4), (5, 1, 1, 0)]
 
 
@@ -228,3 +238,119 @@ def test_ranking_embed():
     empty = views.ranking_embed([], viewer_id=3).to_dict()
     assert (empty["description"], empty["fields"][0]["value"]) == ("まだ成立した招待はありません。", "まだランク外（成立 0人）")
     assert "fields" not in views.ranking_embed(rows).to_dict()
+
+
+# ───────────── 報酬（通貨） ─────────────
+
+def test_rewards_due_and_milestone_parsing():
+    base = {**store.DEFAULT_SETTINGS, "reward_enabled": True}
+    assert life.rewards_due({**base, "reward_per_person": 100}, 7, 1) == [{"kind": "person", "key": 7, "amount": 100}]
+    assert life.rewards_due({**base, "reward_per_person": 0}, 7, 1) == []
+    assert life.rewards_due({**base, "reward_per_person": 100, "reward_enabled": False}, 7, 1) == []
+    ms = {**base, "reward_mode": "milestone", "reward_milestones": [{"count": 1, "amount": 50}, {"count": 3, "amount": 500}]}
+    assert [r["key"] for r in life.rewards_due(ms, 7, 2)] == [1]
+    assert life.rewards_due(ms, 7, 3) == [{"kind": "milestone", "key": 1, "amount": 50}, {"kind": "milestone", "key": 3, "amount": 500}]
+    assert store._milestones('[{"count": 3, "amount": 5}, {"count": 1, "amount": 2}, {"count": 0, "amount": 9}, {"count": 2}, "x", {"count": 1, "amount": 4}]') == [
+        {"count": 1, "amount": 4}, {"count": 3, "amount": 5}]
+    assert store._milestones("壊れた") == [] and store._milestones(None) == []
+
+
+def balance(db, guild_id, user_id):
+    return run(db.get_user(guild_id, user_id))["balance"]
+
+
+@requires_db
+def test_per_person_reward_is_paid_once_per_invitee(db, guild_id, bot):
+    set_settings(guild_id, mode="select", reward_enabled=True, reward_per_person=300)
+    assert run(store.load_settings(guild_id))["reward_per_person"] == 300
+    inviter = member(guild_id, 1)
+    a, b = member(guild_id, 2, TEMP), member(guild_id, 3, TEMP)
+    guild = Guild(guild_id, inviter, a, b)
+    start = balance(db, guild_id, inviter.id)
+    done = run(service.register(bot, guild, a, inviter))["done"]
+    assert [(r["kind"], r["key"], r["amount"], r["count"], r["balance"]) for r in done["rewards"]] == [("person", 2, 300, 1, start + 300)]
+    run(service.register(bot, guild, b, inviter))
+    assert balance(db, guild_id, inviter.id) == start + 600
+    assert run(store.reward_total(guild_id, inviter.id)) == 600
+
+    # 運営が取り消して登録し直しても、同じ人のぶんは2回払わない
+    async def wipe():
+        p = await store.ensure_schema(guild_id)
+        async with p.acquire() as conn:
+            await conn.execute("DELETE FROM referrals WHERE guild_id = $1 AND invitee_id = $2", guild_id, a.id)
+    run(wipe())
+    assert run(service.register(bot, guild, a, inviter))["done"]["rewards"] == []
+    assert balance(db, guild_id, inviter.id) == start + 600
+
+
+@requires_db
+def test_milestone_rewards(db, guild_id, bot):
+    set_settings(guild_id, mode="select", reward_enabled=True, reward_mode="milestone", reward_per_person=999,
+                 reward_milestones=[{"count": 1, "amount": 100}, {"count": 3, "amount": 500}])
+    inviter = member(guild_id, 1)
+    invitees = [member(guild_id, 10 + i, TEMP) for i in range(4)]
+    guild = Guild(guild_id, inviter, *invitees)
+    start = balance(db, guild_id, inviter.id)
+    # まだ入界していない人（成立前）は人数に数えない
+    run(store.create_referral(guild_id, 99, inviter.id, "approved"))
+    paid = [[r["key"] for r in run(service.register(bot, guild, m, inviter))["done"]["rewards"]] for m in invitees[:3]]
+    assert paid == [[1], [], [3]]
+    assert balance(db, guild_id, inviter.id) == start + 600
+    # 後から段階を足したら、届いていれば次の成立のときに払う
+    set_settings(guild_id, mode="select", reward_enabled=True, reward_mode="milestone",
+                 reward_milestones=[{"count": 1, "amount": 100}, {"count": 2, "amount": 50}, {"count": 3, "amount": 500}])
+    assert [r["key"] for r in run(service.register(bot, guild, invitees[3], inviter))["done"]["rewards"]] == [2]
+    assert balance(db, guild_id, inviter.id) == start + 650
+
+
+@requires_db
+def test_rewards_off_pays_nothing(db, guild_id, bot):
+    set_settings(guild_id, mode="select", reward_enabled=False, reward_per_person=300)
+    inviter, a = member(guild_id, 1), member(guild_id, 2, TEMP)
+    start = balance(db, guild_id, inviter.id)
+    assert run(service.register(bot, Guild(guild_id, inviter, a), a, inviter))["done"]["rewards"] == []
+    assert balance(db, guild_id, inviter.id) == start
+
+
+def test_reward_texts_and_log(monkeypatch):
+    s = {**store.DEFAULT_SETTINGS, "reward_enabled": True, "reward_per_person": 1500}
+    assert views.reward_rules_text(s, "G") == "1人成立ごとに **1,500 G**"
+    assert views.reward_rules_text({**s, "reward_per_person": 0}, "G") is None
+    assert views.reward_rules_text({**s, "reward_enabled": False}, "G") is None
+    ms = {**s, "reward_mode": "milestone", "reward_milestones": [{"count": 3, "amount": 500}, {"count": 5, "amount": 2000}]}
+    assert views.reward_rules_text(ms, "G") == "3人達成 → **500 G**\n5人達成 → **2,000 G**"
+    assert views.reward_rules_text({**ms, "reward_milestones": []}, "G") is None
+    assert "🎁 招待した人への報酬" in str(views.panel_embed("鯖", ms, "G").to_dict())
+    assert "報酬" not in str(views.panel_embed("鯖", store.DEFAULT_SETTINGS).to_dict())
+
+    logs, dms = [], []
+
+    async def fake_log(bot, guild, log_type, embed):
+        logs.append((log_type, embed.to_dict()))
+
+    async def fake_notify(user, **kwargs):
+        dms.append((user, kwargs["content"]))
+    monkeypatch.setattr(views, "send_log", fake_log)
+    monkeypatch.setattr(views, "_notify", fake_notify)
+    bot = FakeBot({5: {"CURRENCY_NAME": "G"}})
+    guild = Guild(5, member(5, 1))
+    guild.name = "鯖"
+    done = {"inviter_id": 1, "bonus_days": 2, "rewards": [
+        {"kind": "person", "key": 2, "amount": 300, "count": 1, "balance": 1300},
+        {"kind": "milestone", "key": 1, "amount": 50, "count": 1, "balance": 1350},
+    ]}
+    run(views.notify_established(bot, guild, 2, done))
+    assert [t for t, _ in logs] == ["referral_reward", "referral_reward"]
+    assert [(f["name"], f["value"]) for f in logs[0][1]["fields"]] == [
+        ("受け取った人", "<@1> (1)"), ("きっかけ", "<@2> (2) の入界で招待が成立"), ("報酬", "招待1人ごと"),
+        ("金額", "300 G"), ("成立人数", "1人"), ("付与後の残高", "1,300 G"),
+    ]
+    assert logs[1][1]["fields"][2]["value"] == "1人達成"
+    assert dms == [(guild.members[1], (
+        "🤝 鯖: <@2> さんの招待が成立しました。評価期間が **+2日** のびました。"
+        "\n🎁 招待1人ごとの報酬 **300 G** を受け取りました。\n🎁 1人達成の報酬 **50 G** を受け取りました。"
+    ))]
+    logs.clear()
+    dms.clear()
+    run(views.notify_established(bot, guild, 2, {**done, "rewards": []}, dm=False))
+    assert (logs, dms) == ([], [])

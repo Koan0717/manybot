@@ -35,7 +35,7 @@ class Referral(commands.Cog):
             print(f"[Referral] Failed to establish for {after.id}: {e}")
             return
         if done:
-            await notify_established(after.guild, after.id, done)
+            await notify_established(self.bot, after.guild, after.id, done)
 
 
 async def setup(bot):

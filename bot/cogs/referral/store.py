@@ -5,6 +5,8 @@ referrals の status:
   approved     承認済み（承認なしの設定では選んだ時点でこれ）。招待された人の入界待ち
   established  成立。招待された人が入界した。招待した人の評価期間を延ばした日数を bonus_days に記録する
 """
+import json
+
 import database
 
 DEFAULT_SETTINGS = {
@@ -16,6 +18,11 @@ DEFAULT_SETTINGS = {
     "female_days": 3,
     "other_days": 0,
     "max_bonus_days": 30,
+    # 招待した人への通貨の報酬。per_person: 1人成立ごと / milestone: 成立人数が count に届いたら
+    "reward_enabled": False,
+    "reward_mode": "per_person",
+    "reward_per_person": 0,
+    "reward_milestones": [],  # [{"count": 3, "amount": 500}, ...]（count の小さい順）
 }
 
 _ensured_pools = set()
@@ -53,6 +60,25 @@ async def ensure_schema(guild_id: int):
             )
         ''')
         await conn.execute('CREATE INDEX IF NOT EXISTS referrals_inviter_idx ON referrals (guild_id, inviter_id)')
+        for col in (
+            "reward_enabled BOOLEAN NOT NULL DEFAULT FALSE",
+            "reward_mode TEXT NOT NULL DEFAULT 'per_person'",
+            "reward_per_person INT NOT NULL DEFAULT 0",
+            "reward_milestones JSONB NOT NULL DEFAULT '[]'",
+        ):
+            await conn.execute(f'ALTER TABLE referral_settings ADD COLUMN IF NOT EXISTS {col}')
+        # 払った報酬。同じ報酬を2回払わないための記録（kind: person なら key は招待された人、milestone なら人数）
+        await conn.execute('''
+            CREATE TABLE IF NOT EXISTS referral_rewards (
+                guild_id BIGINT NOT NULL,
+                inviter_id BIGINT NOT NULL,
+                kind TEXT NOT NULL,
+                key BIGINT NOT NULL,
+                amount INT NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY (guild_id, inviter_id, kind, key)
+            )
+        ''')
     _ensured_pools.add(id(p))
     return p
 
@@ -72,7 +98,49 @@ async def load_settings(guild_id: int) -> dict:
         "female_days": max(0, row["female_days"] or 0),
         "other_days": max(0, row["other_days"] or 0),
         "max_bonus_days": max(0, row["max_bonus_days"] or 0),
+        "reward_enabled": bool(row["reward_enabled"]),
+        "reward_mode": row["reward_mode"] if row["reward_mode"] in ("per_person", "milestone") else "per_person",
+        "reward_per_person": max(0, row["reward_per_person"] or 0),
+        "reward_milestones": _milestones(row["reward_milestones"]),
     }
+
+
+def _milestones(raw) -> list[dict]:
+    """[{count, amount}] を count の小さい順に。おかしな値は捨てる。"""
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return []
+    out = {}
+    for m in raw if isinstance(raw, list) else []:
+        try:
+            count, amount = int(m["count"]), int(m["amount"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if count > 0 and amount > 0:
+            out[count] = amount
+    return [{"count": c, "amount": out[c]} for c in sorted(out)]
+
+
+async def claim_reward(guild_id: int, inviter_id: int, kind: str, key: int, amount: int) -> bool:
+    """報酬を払った記録を付ける。まだ払っていなければ True（払ってよい）。"""
+    p = await ensure_schema(guild_id)
+    async with p.acquire() as conn:
+        result = await conn.execute(
+            '''INSERT INTO referral_rewards (guild_id, inviter_id, kind, key, amount) VALUES ($1, $2, $3, $4, $5)
+               ON CONFLICT DO NOTHING''',
+            guild_id, inviter_id, kind, key, amount,
+        )
+    return result.endswith(" 1")
+
+
+async def reward_total(guild_id: int, inviter_id: int) -> int:
+    p = await ensure_schema(guild_id)
+    async with p.acquire() as conn:
+        return await conn.fetchval(
+            'SELECT COALESCE(SUM(amount), 0) FROM referral_rewards WHERE guild_id = $1 AND inviter_id = $2', guild_id, inviter_id
+        )
 
 
 async def get_referral(guild_id: int, invitee_id: int) -> dict | None:

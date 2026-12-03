@@ -4,6 +4,7 @@ import re
 import discord
 
 from cogs.evaluation.periods import get_period_duration_days
+from helpers import get_setting, send_log
 
 from . import life, service, store
 
@@ -14,7 +15,7 @@ def _date(d) -> str:
     return f"{d.month}/{d.day}"
 
 
-def panel_embed(guild_name: str, settings: dict) -> discord.Embed:
+def panel_embed(guild_name: str, settings: dict, currency: str = "コイン") -> discord.Embed:
     flow = (
         "① 招待された人が **登録** で招待してくれた人を選ぶ\n② 招待した人が **届いた招待** から承認する\n③ 招待された人が入界したら成立"
         if settings["mode"] == "approve" else
@@ -30,6 +31,9 @@ def panel_embed(guild_name: str, settings: dict) -> discord.Embed:
     )
     embed.add_field(name="流れ", value=flow, inline=False)
     embed.add_field(name="のびる日数（1人あたり）", value=f"{days}\n合計 **{settings['max_bonus_days']}日** まで", inline=False)
+    rules = reward_rules_text(settings, currency)
+    if rules:
+        embed.add_field(name="🎁 招待した人への報酬", value=rules, inline=False)
     embed.add_field(
         name="ボタン",
         value="📝 登録 ・ ↩️ 取り消し（成立前のみ）\n📬 届いた招待 ・ ⏳ 自分の評価期間 ・ 🏆 ランキング",
@@ -66,6 +70,8 @@ def life_embed(member: discord.abc.User, info: dict, settings: dict) -> discord.
     if info["waiting"]:
         lines.append(f"成立待ち {info['waiting']}人")
     lines.append(f"のびた日数 +{info['invite_days']}日（上限 {settings['max_bonus_days']}日）")
+    if info.get("reward_total"):
+        lines.append(f"もらった報酬 {info['reward_total']:,} {info.get('currency', 'コイン')}")
     embed.add_field(name="招待した人", value="\n".join(lines), inline=False)
 
     ref = info["invited_by"]
@@ -119,10 +125,51 @@ async def _notify(user: discord.abc.User | None, **kwargs):
         pass
 
 
-async def notify_established(guild: discord.Guild, invitee_id: int, done: dict):
-    inviter = guild.get_member(done["inviter_id"])
+def currency_name(bot, guild_id: int) -> str:
+    return get_setting(bot, "CURRENCY_NAME", guild_id) or "コイン"
+
+
+def reward_label(reward: dict) -> str:
+    return f"{reward['key']}人達成" if reward["kind"] == "milestone" else "招待1人ごと"
+
+
+def reward_rules_text(settings: dict, currency: str) -> str | None:
+    """パネルに出す報酬の説明。報酬が OFF・中身が無ければ None。"""
+    if not settings.get("reward_enabled"):
+        return None
+    if settings["reward_mode"] == "milestone":
+        if not settings["reward_milestones"]:
+            return None
+        return "\n".join(f"{m['count']}人達成 → **{m['amount']:,} {currency}**" for m in settings["reward_milestones"])
+    if settings["reward_per_person"] <= 0:
+        return None
+    return f"1人成立ごとに **{settings['reward_per_person']:,} {currency}**"
+
+
+def reward_log_embed(guild_id: int, invitee_id: int, inviter_id: int, reward: dict, currency: str) -> discord.Embed:
+    """ログ「招待報酬」に送る内容。"""
+    embed = discord.Embed(title="🎁 招待報酬の付与", color=discord.Color.gold())
+    embed.add_field(name="受け取った人", value=f"<@{inviter_id}> ({inviter_id})", inline=False)
+    embed.add_field(name="きっかけ", value=f"<@{invitee_id}> ({invitee_id}) の入界で招待が成立", inline=False)
+    embed.add_field(name="報酬", value=reward_label(reward), inline=True)
+    embed.add_field(name="金額", value=f"{reward['amount']:,} {currency}", inline=True)
+    embed.add_field(name="成立人数", value=f"{reward['count']}人", inline=True)
+    if reward.get("balance") is not None:
+        embed.add_field(name="付与後の残高", value=f"{reward['balance']:,} {currency}", inline=True)
+    return embed
+
+
+async def notify_established(bot, guild: discord.Guild, invitee_id: int, done: dict, dm: bool = True):
+    """成立を招待した人に知らせ（dm=False なら知らせない）、払った報酬をログに残す。"""
+    currency = currency_name(bot, guild.id)
+    rewards = done.get("rewards") or []
+    for reward in rewards:
+        await send_log(bot, guild, "referral_reward", reward_log_embed(guild.id, invitee_id, done["inviter_id"], reward, currency))
+    if not dm:
+        return
     extra = f"評価期間が **+{done['bonus_days']}日** のびました。" if done["bonus_days"] else "（評価期間の延長はありません）"
-    await _notify(inviter, content=f"🤝 {guild.name}: <@{invitee_id}> さんの招待が成立しました。{extra}")
+    extra += "".join(f"\n🎁 {reward_label(r)}の報酬 **{r['amount']:,} {currency}** を受け取りました。" for r in rewards)
+    await _notify(guild.get_member(done["inviter_id"]), content=f"🤝 {guild.name}: <@{invitee_id}> さんの招待が成立しました。{extra}")
 
 
 class DecisionButton(discord.ui.DynamicItem[discord.ui.Button], template=r"referral:(?P<act>ok|ng):(?P<invitee>\d+)(?::(?P<guild>\d+))?"):
@@ -151,6 +198,10 @@ class DecisionButton(discord.ui.DynamicItem[discord.ui.Button], template=r"refer
             text = f"<@{self.invitee_id}> さんの招待を承認しました。" + (
                 f"招待が成立し、評価期間が +{result.get('bonus_days', 0)}日 のびました。" if result["status"] == "established" else "入界すると成立します。"
             )
+            if result["status"] == "established":
+                currency = currency_name(interaction.client, guild.id)
+                text += "".join(f"\n🎁 {reward_label(r)}の報酬 **{r['amount']:,} {currency}** を受け取りました。" for r in result["done"]["rewards"])
+                await notify_established(interaction.client, guild, self.invitee_id, result["done"], dm=False)
             await _notify(guild.get_member(self.invitee_id), content=f"🤝 {guild.name}: 招待した人が登録を承認しました。")
         else:
             if not await service.decline(guild.id, interaction.user.id, self.invitee_id):
@@ -190,7 +241,7 @@ class InviterSelectView(discord.ui.View):
             )
             await _notify(inviter, embed=embed, view=decision_view(interaction.user.id, guild.id))
         elif result["status"] == "established":
-            await notify_established(guild, interaction.user.id, {"inviter_id": inviter.id, "bonus_days": result.get("bonus_days", 0)})
+            await notify_established(interaction.client, guild, interaction.user.id, result["done"])
 
 
 class ReferralPanelView(discord.ui.View):
@@ -258,6 +309,7 @@ class ReferralPanelView(discord.ui.View):
             return
         initial = get_period_duration_days(interaction.client.get_evaluation_config(interaction.guild.id))
         info = await service.life_info(interaction.client, interaction.guild.id, interaction.user.id, initial)
+        info["currency"] = currency_name(interaction.client, interaction.guild.id)
         await interaction.response.send_message(embed=life_embed(interaction.user, info, settings), ephemeral=True)
 
     @discord.ui.button(label="ランキング", emoji="🏆", style=discord.ButtonStyle.secondary, custom_id="referral:panel:ranking", row=1)
@@ -267,6 +319,7 @@ class ReferralPanelView(discord.ui.View):
         await interaction.response.send_message(embed=ranking_embed(await store.ranking(interaction.guild.id), interaction.user.id), ephemeral=True)
 
 
-async def post_referral_panel(guild: discord.Guild, channel):
+async def post_referral_panel(guild: discord.Guild, channel, bot=None):
     settings = await store.load_settings(guild.id)
-    await channel.send(embed=panel_embed(guild.name, settings), view=ReferralPanelView())
+    currency = currency_name(bot, guild.id) if bot else "コイン"
+    await channel.send(embed=panel_embed(guild.name, settings, currency), view=ReferralPanelView())

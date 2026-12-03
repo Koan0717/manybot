@@ -49,7 +49,7 @@ async def register(bot, guild, invitee, inviter) -> dict:
     if status == "approved":
         done = await establish_if_ready(bot, guild, invitee)
         if done:
-            result.update(status="established", bonus_days=done["bonus_days"])
+            result.update(status="established", bonus_days=done["bonus_days"], done=done)
     return result
 
 
@@ -65,7 +65,7 @@ async def approve(bot, guild, inviter_id: int, invitee_id: int) -> dict:
     invitee = guild.get_member(invitee_id)
     done = await establish_if_ready(bot, guild, invitee)
     if done:
-        result.update(status="established", bonus_days=done["bonus_days"])
+        result.update(status="established", bonus_days=done["bonus_days"], done=done)
     return result
 
 
@@ -108,7 +108,21 @@ async def establish_if_ready(bot, guild, member) -> dict | None:
             return None
         if bonus:
             await database.extend_evaluation_period(guild.id, ref["inviter_id"], bonus)
-        return {"inviter_id": ref["inviter_id"], "gender": gender, "bonus_days": bonus}
+        rewards = await pay_rewards(guild.id, ref["inviter_id"], member.id, settings)
+        return {"inviter_id": ref["inviter_id"], "gender": gender, "bonus_days": bonus, "rewards": rewards}
+
+
+async def pay_rewards(guild_id: int, inviter_id: int, invitee_id: int, settings: dict) -> list[dict]:
+    """成立したときの通貨の報酬を払う。払ったものを返す（count: 成立人数、balance: 払った後の残高）。"""
+    if not settings.get("reward_enabled"):
+        return []
+    count = sum(1 for r in await store.list_by_inviter(guild_id, inviter_id) if r["status"] == "established")
+    paid = []
+    for reward in life.rewards_due(settings, invitee_id, count):
+        if await store.claim_reward(guild_id, inviter_id, reward["kind"], reward["key"], reward["amount"]):
+            balance = await database.add_balance(guild_id, inviter_id, reward["amount"])
+            paid.append({**reward, "count": count, "balance": balance})
+    return paid
 
 
 async def life_info(bot, guild_id: int, user_id: int, initial_days: int) -> dict:
@@ -125,4 +139,5 @@ async def life_info(bot, guild_id: int, user_id: int, initial_days: int) -> dict
         "established": len(established),
         "waiting": len(invites) - len(established),
         "invited_by": await store.get_referral(guild_id, user_id),
+        "reward_total": await store.reward_total(guild_id, user_id),
     }

@@ -61,5 +61,20 @@ def bonus_days_for(gender: str, settings: dict, already_given: int) -> int:
     return max(0, min(days, settings["max_bonus_days"] - already_given))
 
 
+def rewards_due(settings: dict, invitee_id: int, established_count: int) -> list[dict]:
+    """成立したときに払う報酬の候補（払い済みかは呼ぶ側が記録で確かめる）。
+
+    milestone は届いた段階をすべて返す（後から段階を足したときも、届いていれば払う）。
+    """
+    if not settings.get("reward_enabled"):
+        return []
+    if settings["reward_mode"] == "milestone":
+        return [{"kind": "milestone", "key": m["count"], "amount": m["amount"]}
+                for m in settings["reward_milestones"] if m["count"] <= established_count]
+    if settings["reward_per_person"] > 0:
+        return [{"kind": "person", "key": invitee_id, "amount": settings["reward_per_person"]}]
+    return []
+
+
 GENDER_LABELS = {"male": "男性", "female": "女性", "other": "その他"}
 STATUS_LABELS = {"pending": "承認待ち", "approved": "入界待ち", "established": "成立"}

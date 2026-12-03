@@ -1,11 +1,11 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import { Handshake, Loader2, Save, Send, Trash2 } from 'lucide-react';
+import { Gift, Handshake, Loader2, Plus, Save, Send, Trash2 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import PageHeader from '@/components/PageHeader';
 import ChannelSelect from '@/components/ChannelSelect';
 import RoleSelect from '@/components/RoleSelect';
-import { DEFAULT_REFERRAL_SETTINGS, GENDER_LABELS, MAX_DAYS, ReferralMode, ReferralSettings, STATUS_LABELS } from '@/lib/referral';
+import { DEFAULT_REFERRAL_SETTINGS, GENDER_LABELS, MAX_DAYS, MAX_MILESTONES, Milestone, ReferralMode, ReferralSettings, RewardMode, STATUS_LABELS } from '@/lib/referral';
 
 interface Referral {
   invitee_id: string;
@@ -19,6 +19,11 @@ interface Referral {
 const MODES: { value: ReferralMode; title: string; text: string }[] = [
   { value: 'approve', title: '本人が選んで、招待した人が承認', text: '招待された人が選ぶと、選ばれた人に確認が届きます。承認されてから入界すると成立します。' },
   { value: 'select', title: '本人が選ぶだけ', text: '招待された人が選ぶだけで登録されます。入界すると成立します。' },
+];
+
+const REWARD_MODES: { value: RewardMode; title: string; text: string }[] = [
+  { value: 'per_person', title: '1人ごとに', text: '招待が1人成立するたびに、決めた額を出します。' },
+  { value: 'milestone', title: '人数の達成で', text: '成立した人数が決めた人数に届いたときに出します（段階ごとに1回）。' },
 ];
 
 const DAY_FIELDS: { key: 'male_days' | 'female_days' | 'other_days' | 'max_bonus_days'; label: string; hint: string }[] = [
@@ -69,6 +74,12 @@ export default function ReferralPage({ params }: { params: { guild_id: string } 
   }, [guildId, load]);
 
   const set = <K extends keyof ReferralSettings>(key: K, value: ReferralSettings[K]) => setSettings((s) => ({ ...s, [key]: value }));
+  const setMilestone = (i: number, patch: Partial<Milestone>) =>
+    set('reward_milestones', settings.reward_milestones.map((m, j) => (j === i ? { ...m, ...patch } : m)));
+  const addMilestone = () => {
+    const last = settings.reward_milestones[settings.reward_milestones.length - 1];
+    set('reward_milestones', [...settings.reward_milestones, { count: (Number(last?.count) || 0) + 1, amount: Number(last?.amount) || 100 }]);
+  };
   const who = (id: string) => (names[id] ? `${names[id]}` : id);
 
   const save = async () => {
@@ -163,6 +174,63 @@ export default function ReferralPage({ params }: { params: { guild_id: string } 
         <p className="text-xs text-zinc-500">
           評価期間の初期日数は「評価シート」の設定です。評価期間が終わった人や、評価期間の無い人は延びません（成立の記録だけ残ります）。
         </p>
+      </section>
+
+      <section className={card}>
+        <h2 className="font-bold flex items-center gap-2"><Gift size={18} /> 招待の報酬（通貨）</h2>
+        <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
+          <input type="checkbox" checked={settings.reward_enabled} onChange={(e) => set('reward_enabled', e.target.checked)} className="accent-red-600 w-4 h-4" />
+          招待が成立したら、招待した人に通貨を出す
+        </label>
+        {settings.reward_enabled && (
+          <>
+            <div className="grid sm:grid-cols-2 gap-3" role="radiogroup" aria-label="報酬の出し方">
+              {REWARD_MODES.map((m) => (
+                <label key={m.value} className={`block rounded-lg border p-4 cursor-pointer ${settings.reward_mode === m.value ? 'border-amber-500 bg-amber-500/10' : 'border-zinc-700'}`}>
+                  <span className="flex items-center gap-2 text-sm font-bold">
+                    <input type="radio" name="reward_mode" checked={settings.reward_mode === m.value} onChange={() => set('reward_mode', m.value)} className="accent-amber-500" />
+                    {m.title}
+                  </span>
+                  <span className="block text-xs text-zinc-400 mt-1">{m.text}</span>
+                </label>
+              ))}
+            </div>
+            {settings.reward_mode === 'per_person' ? (
+              <label className="flex items-center gap-2 text-sm">
+                1人成立ごとに
+                <input type="number" min={0} aria-label="1人あたりの報酬" value={settings.reward_per_person}
+                  onChange={(e) => set('reward_per_person', e.target.value === '' ? ('' as any) : Number(e.target.value))}
+                  className="w-40 bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm" />
+                通貨
+              </label>
+            ) : (
+              <div className="space-y-2">
+                {settings.reward_milestones.map((m, i) => (
+                  <div key={i} data-milestone={i} className="flex items-center gap-2 text-sm">
+                    <input type="number" min={1} aria-label={`${i + 1}段目の人数`} value={m.count}
+                      onChange={(e) => setMilestone(i, { count: e.target.value === '' ? ('' as any) : Number(e.target.value) })}
+                      className="w-24 bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2" />
+                    人達成で
+                    <input type="number" min={1} aria-label={`${i + 1}段目の報酬`} value={m.amount}
+                      onChange={(e) => setMilestone(i, { amount: e.target.value === '' ? ('' as any) : Number(e.target.value) })}
+                      className="w-40 bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2" />
+                    通貨
+                    <button type="button" onClick={() => set('reward_milestones', settings.reward_milestones.filter((_, j) => j !== i))}
+                      aria-label={`${i + 1}段目を消す`} className="text-zinc-500 hover:text-red-400 p-1"><Trash2 size={16} /></button>
+                  </div>
+                ))}
+                {settings.reward_milestones.length < MAX_MILESTONES && (
+                  <button type="button" onClick={addMilestone} className="text-sm text-amber-400 hover:text-amber-300 flex items-center gap-1">
+                    <Plus size={14} /> 段階を追加
+                  </button>
+                )}
+              </div>
+            )}
+            <p className="text-xs text-zinc-500">
+              同じ報酬は2回出しません（取り消して登録し直しても同じ）。出した報酬は「ログ出力設定」の「招待報酬の付与」で選んだチャンネルに記録されます。
+            </p>
+          </>
+        )}
         <div className="flex justify-end">
           <button onClick={save} disabled={busy !== ''} className="px-5 py-2 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-50 text-sm font-bold flex items-center gap-2">
             {busy === 'save' ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} 設定を保存

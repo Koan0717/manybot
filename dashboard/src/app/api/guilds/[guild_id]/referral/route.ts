@@ -35,7 +35,8 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
     const pool = await prepare(guildId);
     const s = (await pool.query(
       `SELECT enabled, mode, male_role_ids::text[] AS male_role_ids, female_role_ids::text[] AS female_role_ids,
-         male_days, female_days, other_days, max_bonus_days FROM referral_settings WHERE guild_id = $1::bigint`,
+         male_days, female_days, other_days, max_bonus_days, reward_enabled, reward_mode, reward_per_person, reward_milestones
+       FROM referral_settings WHERE guild_id = $1::bigint`,
       [guildId]
     )).rows[0];
     const rows = (await pool.query(
@@ -44,7 +45,10 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
       [guildId]
     )).rows;
     return NextResponse.json({
-      settings: s ? { ...DEFAULT_REFERRAL_SETTINGS, ...s, male_role_ids: s.male_role_ids ?? [], female_role_ids: s.female_role_ids ?? [] } : DEFAULT_REFERRAL_SETTINGS,
+      settings: s ? {
+        ...DEFAULT_REFERRAL_SETTINGS, ...s, male_role_ids: s.male_role_ids ?? [], female_role_ids: s.female_role_ids ?? [],
+        reward_milestones: Array.isArray(s.reward_milestones) ? s.reward_milestones : [],
+      } : DEFAULT_REFERRAL_SETTINGS,
       referrals: rows,
       names: rows.length ? await memberNames(guildId) : {},
     });
@@ -60,12 +64,15 @@ export async function POST(request: Request, { params }: { params: { guild_id: s
     if (!value) return NextResponse.json({ error }, { status: 400 });
     const pool = await prepare(guildId);
     await pool.query(
-      `INSERT INTO referral_settings (guild_id, enabled, mode, male_role_ids, female_role_ids, male_days, female_days, other_days, max_bonus_days)
-       VALUES ($1::bigint, $2, $3, $4::bigint[], $5::bigint[], $6, $7, $8, $9)
+      `INSERT INTO referral_settings (guild_id, enabled, mode, male_role_ids, female_role_ids, male_days, female_days, other_days, max_bonus_days,
+         reward_enabled, reward_mode, reward_per_person, reward_milestones)
+       VALUES ($1::bigint, $2, $3, $4::bigint[], $5::bigint[], $6, $7, $8, $9, $10, $11, $12, $13::jsonb)
        ON CONFLICT (guild_id) DO UPDATE SET enabled = EXCLUDED.enabled, mode = EXCLUDED.mode, male_role_ids = EXCLUDED.male_role_ids,
          female_role_ids = EXCLUDED.female_role_ids, male_days = EXCLUDED.male_days, female_days = EXCLUDED.female_days,
-         other_days = EXCLUDED.other_days, max_bonus_days = EXCLUDED.max_bonus_days`,
-      [guildId, value.enabled, value.mode, value.male_role_ids, value.female_role_ids, value.male_days, value.female_days, value.other_days, value.max_bonus_days]
+         other_days = EXCLUDED.other_days, max_bonus_days = EXCLUDED.max_bonus_days, reward_enabled = EXCLUDED.reward_enabled,
+         reward_mode = EXCLUDED.reward_mode, reward_per_person = EXCLUDED.reward_per_person, reward_milestones = EXCLUDED.reward_milestones`,
+      [guildId, value.enabled, value.mode, value.male_role_ids, value.female_role_ids, value.male_days, value.female_days, value.other_days,
+        value.max_bonus_days, value.reward_enabled, value.reward_mode, value.reward_per_person, JSON.stringify(value.reward_milestones)]
     );
     return NextResponse.json({ success: true, settings: value });
   } catch (error) {

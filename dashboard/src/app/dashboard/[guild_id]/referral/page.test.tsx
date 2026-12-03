@@ -91,8 +91,47 @@ describe('招待と評価期間ページ', () => {
     expect(sent('POST')).toEqual([{
       enabled: false, mode: 'select', male_role_ids: [ROLE.man], female_role_ids: [ROLE.woman],
       male_days: 4, female_days: 3, other_days: 0, max_bonus_days: 20,
+      reward_enabled: false, reward_mode: 'per_person', reward_per_person: 0, reward_milestones: [],
     }]);
     expect(toastCalls).toEqual(['success:保存しました']);
+  });
+
+  it('報酬: 1人ごと', async () => {
+    await renderPage();
+    expect(screen.queryByRole('radiogroup', { name: '報酬の出し方' })).toBe(null);
+    await click(screen.getByLabelText('招待が成立したら、招待した人に通貨を出す'));
+    expect((screen.getByRole('radio', { name: /1人ごとに/ }) as HTMLInputElement).checked).toBe(true);
+    await change(screen.getByLabelText('1人あたりの報酬'), '500');
+    await click(btn('設定を保存'));
+    expect(sent('POST')[0]).toMatchObject({ reward_enabled: true, reward_mode: 'per_person', reward_per_person: 500, reward_milestones: [] });
+  });
+
+  it('報酬: 人数の達成で（段階を足す・直す・消す）', async () => {
+    data.settings = { ...data.settings, reward_enabled: true, reward_mode: 'milestone', reward_milestones: [{ count: 3, amount: 500 }] };
+    await renderPage();
+    expect(screen.queryByLabelText('1人あたりの報酬')).toBe(null);
+    expect((screen.getByLabelText('1段目の人数') as HTMLInputElement).value).toBe('3');
+    await click(btn('段階を追加'));
+    expect([(screen.getByLabelText('2段目の人数') as HTMLInputElement).value, (screen.getByLabelText('2段目の報酬') as HTMLInputElement).value]).toEqual(['4', '500']);
+    await change(screen.getByLabelText('2段目の人数'), '10');
+    await change(screen.getByLabelText('2段目の報酬'), '3000');
+    expect((screen.getByLabelText('1段目の人数') as HTMLInputElement).value).toBe('3');
+    await click(btn('段階を追加'));
+    await click(btn('2段目を消す'));
+    await click(btn('設定を保存'));
+    expect(sent('POST')[0].reward_milestones).toEqual([{ count: 3, amount: 500 }, { count: 11, amount: 3000 }]);
+    await click(screen.getByRole('radio', { name: /1人ごとに/ }));
+    expect(screen.queryByText('段階を追加')).toBe(null);
+  });
+
+  it('報酬: 段階は20個まで。空から足すと1人・100通貨', async () => {
+    data.settings = { ...data.settings, reward_enabled: true, reward_mode: 'milestone', reward_milestones: [] };
+    await renderPage();
+    await click(btn('段階を追加'));
+    expect([(screen.getByLabelText('1段目の人数') as HTMLInputElement).value, (screen.getByLabelText('1段目の報酬') as HTMLInputElement).value]).toEqual(['1', '100']);
+    for (let i = 0; i < 19; i++) await click(btn('段階を追加'));
+    expect(document.querySelectorAll('[data-milestone]').length).toBe(20);
+    expect(screen.queryByText('段階を追加')).toBe(null);
   });
 
   it('保存・取得に失敗したとき', async () => {

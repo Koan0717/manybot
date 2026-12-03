@@ -4,6 +4,9 @@
  */
 
 export type ReferralMode = 'approve' | 'select';
+/** per_person: 1人成立ごとに / milestone: 成立人数が決めた人数に届いたら */
+export type RewardMode = 'per_person' | 'milestone';
+export interface Milestone { count: number; amount: number }
 
 export interface ReferralSettings {
   enabled: boolean;
@@ -15,6 +18,11 @@ export interface ReferralSettings {
   female_days: number;
   other_days: number;
   max_bonus_days: number;
+  /** 招待した人へ通貨の報酬を出すか */
+  reward_enabled: boolean;
+  reward_mode: RewardMode;
+  reward_per_person: number;
+  reward_milestones: Milestone[];
 }
 
 export const DEFAULT_REFERRAL_SETTINGS: ReferralSettings = {
@@ -26,7 +34,14 @@ export const DEFAULT_REFERRAL_SETTINGS: ReferralSettings = {
   female_days: 3,
   other_days: 0,
   max_bonus_days: 30,
+  reward_enabled: false,
+  reward_mode: 'per_person',
+  reward_per_person: 0,
+  reward_milestones: [],
 };
+
+export const MAX_REWARD = 100_000_000;
+export const MAX_MILESTONES = 20;
 
 export const MAX_DAYS = 365;
 
@@ -54,6 +69,10 @@ export const REFERRAL_SCHEMA = [
     PRIMARY KEY (guild_id, invitee_id)
   )`,
   'CREATE INDEX IF NOT EXISTS referrals_inviter_idx ON referrals (guild_id, inviter_id)',
+  "ALTER TABLE referral_settings ADD COLUMN IF NOT EXISTS reward_enabled BOOLEAN NOT NULL DEFAULT FALSE",
+  "ALTER TABLE referral_settings ADD COLUMN IF NOT EXISTS reward_mode TEXT NOT NULL DEFAULT 'per_person'",
+  'ALTER TABLE referral_settings ADD COLUMN IF NOT EXISTS reward_per_person INT NOT NULL DEFAULT 0',
+  "ALTER TABLE referral_settings ADD COLUMN IF NOT EXISTS reward_milestones JSONB NOT NULL DEFAULT '[]'",
 ];
 
 export const STATUS_LABELS: Record<string, string> = { pending: '承認待ち', approved: '入界待ち', established: '成立' };
@@ -76,6 +95,10 @@ export function parseReferralSettings(body: any): { value?: ReferralSettings; er
     female_days: num(body.female_days),
     other_days: num(body.other_days),
     max_bonus_days: num(body.max_bonus_days),
+    reward_enabled: body.reward_enabled === true,
+    reward_mode: body.reward_mode === 'milestone' ? 'milestone' : 'per_person',
+    reward_per_person: num(body.reward_per_person ?? 0),
+    reward_milestones: (Array.isArray(body.reward_milestones) ? body.reward_milestones : []).map((m: any) => ({ count: num(m?.count), amount: num(m?.amount) })),
   };
   for (const [key, label] of [['male_days', '男性'], ['female_days', '女性'], ['other_days', 'その他'], ['max_bonus_days', '上限']] as const) {
     const n = value[key];
@@ -83,6 +106,21 @@ export function parseReferralSettings(body: any): { value?: ReferralSettings; er
   }
   if (value.male_role_ids.some((id) => value.female_role_ids.includes(id))) {
     return { error: '同じロールを男性と女性の両方には選べません' };
+  }
+  const isAmount = (n: number) => Number.isInteger(n) && n >= 0 && n <= MAX_REWARD;
+  if (!isAmount(value.reward_per_person)) return { error: `1人あたりの報酬は0〜${MAX_REWARD.toLocaleString()}の整数で入力してください` };
+  if (value.reward_milestones.length > MAX_MILESTONES) return { error: `達成報酬は${MAX_MILESTONES}段階までです` };
+  for (const m of value.reward_milestones) {
+    if (!Number.isInteger(m.count) || m.count < 1 || m.count > 1000) return { error: '達成報酬の人数は1〜1000の整数で入力してください' };
+    if (!isAmount(m.amount) || m.amount < 1) return { error: `達成報酬の金額は1〜${MAX_REWARD.toLocaleString()}の整数で入力してください` };
+  }
+  if (new Set(value.reward_milestones.map((m) => m.count)).size !== value.reward_milestones.length) {
+    return { error: '達成報酬に同じ人数が2つあります' };
+  }
+  value.reward_milestones.sort((a, b) => a.count - b.count);
+  if (value.reward_enabled) {
+    if (value.reward_mode === 'per_person' && value.reward_per_person < 1) return { error: '1人あたりの報酬を入力してください' };
+    if (value.reward_mode === 'milestone' && !value.reward_milestones.length) return { error: '達成報酬を1つ以上追加してください' };
   }
   return { value };
 }
