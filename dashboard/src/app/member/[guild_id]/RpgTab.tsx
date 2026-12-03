@@ -1,7 +1,13 @@
 'use client';
 
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Play, Sparkles } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { Gift, Loader2, Play, Sparkles } from 'lucide-react';
+import { memberFetch } from '@/lib/memberClient';
+import type { RpgPendingReward } from '@/lib/rpg/events';
+import RpgItems from './RpgItems';
+import RpgShop from './RpgShop';
 import { CHAPTER_LABELS, RPG_MILESTONES } from '@/lib/rpg/shared';
 import type { RpgSave, RpgSettings } from '@/lib/rpg/shared';
 import RpgAvatar from './RpgAvatar';
@@ -16,6 +22,7 @@ export interface RpgInfo {
   save: RpgSave | null;
   claimed: string[];
   profile?: RpgProfileView | null;
+  pending_rewards?: RpgPendingReward[];
 }
 
 /** メンバー画面の「RPG」タブ。あらすじ・進み具合・報酬と「プレイする」ボタン */
@@ -24,6 +31,27 @@ export default function RpgTab({ guildId, info, onProfile }: { guildId: string; 
   const s = info.settings;
   const save = info.save;
   const rewards = RPG_MILESTONES.filter((m) => (s.rewards[m.key] ?? 0) > 0);
+  const [pending, setPending] = useState<RpgPendingReward[]>(info.pending_rewards ?? []);
+  const [claiming, setClaiming] = useState(false);
+  // 持ち物を読み直すきっかけ（買った・受け取ったとき）
+  const [itemsKey, setItemsKey] = useState(0);
+
+  const claim = async () => {
+    setClaiming(true);
+    try {
+      const res = await memberFetch(`/api/member/guilds/${guildId}/rpg/rewards`, { method: 'POST' });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+      setPending([]);
+      setItemsKey((k) => k + 1);
+      if (d.profile) onProfile?.(d.profile);
+      toast.success(d.claimed?.length ? 'イベント報酬を受け取りました' : '受け取れる報酬はありませんでした');
+    } catch (e: any) {
+      toast.error(`受け取れませんでした: ${e.message}`);
+    } finally {
+      setClaiming(false);
+    }
+  };
   return (
     <div className="space-y-4">
       <div className="relative overflow-hidden rounded-2xl border border-amber-700/40 bg-gradient-to-b from-[#07051a] via-[#1d1450] to-[#3a2a6a] p-6 text-center">
@@ -60,7 +88,37 @@ export default function RpgTab({ guildId, info, onProfile }: { guildId: string; 
         </div>
       )}
 
+      {pending.length > 0 && (
+        <div className="rounded-2xl border border-amber-600/50 bg-amber-950/40 p-4 space-y-2">
+          <div className="flex items-center gap-1.5 font-bold text-amber-200">
+            <Gift className="w-4 h-4" /> イベント報酬が届いています
+          </div>
+          <ul className="text-sm space-y-1">
+            {pending.map((r) => (
+              <li key={r.event_id}>
+                <span className="font-bold">「{r.name}」</span>
+                <span className="text-zinc-300">
+                  {' '}
+                  {[...r.item_labels, ...(r.rewards.currency > 0 ? [`${r.rewards.currency.toLocaleString('ja-JP')} ${info.currency_name}`] : [])].join('、')}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <button
+            onClick={claim}
+            disabled={claiming}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-900 text-sm font-black"
+          >
+            {claiming && <Loader2 className="w-4 h-4 animate-spin" />} 受け取る
+          </button>
+        </div>
+      )}
+
       {info.profile && <RpgStats guildId={guildId} settings={s} currencyName={info.currency_name} profile={info.profile} onChange={onProfile} />}
+
+      <RpgItems guildId={guildId} reloadKey={itemsKey} onProfile={onProfile} />
+
+      <RpgShop guildId={guildId} onBought={() => setItemsKey((k) => k + 1)} />
 
       <RpgAvatar guildId={guildId} attr={save?.attr} />
 
