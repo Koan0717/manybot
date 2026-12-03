@@ -47,6 +47,7 @@ import {
   ClipboardList,
   BadgeCheck,
   FileText,
+  Handshake,
 } from 'lucide-react';
 
 
@@ -171,6 +172,7 @@ export default function DashboardLayout({
       items: [
         { label: 'コマンド設定', path: `/dashboard/${guildId}/commands`, roles: ['admin', 'subadmin'], icon: Terminal, group: 'その他' },
         { label: 'ログ出力設定', path: `/dashboard/${guildId}/logs`, roles: ['admin', 'subadmin'], icon: ScrollText, group: 'その他' },
+        { label: '招待と評価期間', path: `/dashboard/${guildId}/referral`, roles: ['admin', 'subadmin'], icon: Handshake, group: '評価鯖' },
         { label: '面接官設定', path: `/dashboard/${guildId}/interviewer`, roles: ['admin', 'subadmin'], icon: UserCheck, group: '評価鯖' },
         { label: '入場許可ロール設定', path: `/dashboard/${guildId}/entry-roles`, roles: ['admin', 'subadmin'], icon: UserCog, group: '評価鯖' },
         { label: '条件ロール付与設定', path: `/dashboard/${guildId}/self-intro-role`, roles: ['admin', 'subadmin'], icon: UserPlus, group: '雑談鯖' },

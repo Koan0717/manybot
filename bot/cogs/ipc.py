@@ -343,6 +343,15 @@ class IPC(commands.Cog):
                         await database.delete_panel_request(req_id, guild_id)
                         continue
 
+                    if panel_type == "referral":
+                        try:
+                            from cogs.referral import post_referral_panel
+                            await post_referral_panel(guild, channel, self.bot)
+                        except discord.Forbidden:
+                            print(f"[IPC ERROR] Failed to send referral panel to {channel_id}: Forbidden (No permissions)")
+                        await database.delete_panel_request(req_id, guild_id)
+                        continue
+
                     if panel_type == "eval_report":
                         try:
                             from cogs.eval_report import post_eval_report_panel

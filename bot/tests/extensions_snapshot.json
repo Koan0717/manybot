@@ -907,6 +907,27 @@
   "persistent_views": [],
   "prefix_commands": []
  },
+ "cogs.referral": {
+  "app_commands": {},
+  "cogs": {
+   "Referral": [
+    "on_member_update:on_member_update"
+   ]
+  },
+  "persistent_views": [
+   [
+    "ReferralPanelView",
+    [
+     "referral:panel:cancel",
+     "referral:panel:inbox",
+     "referral:panel:life",
+     "referral:panel:ranking",
+     "referral:panel:register"
+    ]
+   ]
+  ],
+  "prefix_commands": []
+ },
  "cogs.role_history": {
   "app_commands": {},
   "cogs": {

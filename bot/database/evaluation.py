@@ -3,6 +3,22 @@ import datetime
 
 from .core import get_all_configured_pools, get_now_naive, get_pool
 
+_JST = datetime.timezone(datetime.timedelta(hours=9))
+
+
+async def _period_time(conn, dt):
+    """evaluation_periods の列の型に合わせて日時を変換する。
+    列はふつう TIMESTAMP（タイムゾーンなし・日本時間として扱う）で、asyncpg はタイムゾーン付きの日時を
+    そのまま書けない（エラーになる）。古いDBで TIMESTAMPTZ の場合はタイムゾーン付きにして渡す。"""
+    if not isinstance(dt, datetime.datetime):
+        return dt
+    data_type = await conn.fetchval(
+        "SELECT data_type FROM information_schema.columns WHERE table_name = 'evaluation_periods' AND column_name = 'end_time' LIMIT 1"
+    )
+    if data_type == "timestamp with time zone":
+        return dt if dt.tzinfo else dt.replace(tzinfo=_JST)
+    return dt.astimezone(_JST).replace(tzinfo=None) if dt.tzinfo else dt
+
 
 async def ensure_evaluation_periods_schema(conn):
     try:
@@ -42,6 +58,7 @@ async def ensure_evaluation_periods_schema(conn):
 async def add_evaluation_period(guild_id: int, user_id: int, start_time: datetime.datetime, end_time: datetime.datetime):
     p = await get_pool(guild_id)
     async with p.acquire() as conn:
+        start_time, end_time = await _period_time(conn, start_time), await _period_time(conn, end_time)
         try:
             await conn.execute('''
                 INSERT INTO evaluation_periods (guild_id, user_id, start_time, end_time) 
@@ -124,6 +141,7 @@ async def extend_evaluation_period(guild_id: int, user_id: int, extra_days: int)
 async def update_evaluation_period_end(guild_id: int, user_id: int, new_end_time: datetime.datetime) -> bool:
     p = await get_pool(guild_id)
     async with p.acquire() as conn:
+        new_end_time = await _period_time(conn, new_end_time)
         try:
             result = await conn.execute('UPDATE evaluation_periods SET end_time = $1 WHERE guild_id = $2 AND user_id = $3', new_end_time, guild_id, user_id)
             return result != "UPDATE 0"
