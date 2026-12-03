@@ -1,0 +1,482 @@
+{
+ "names": {
+  "AccessManageView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, target_channel: discord.channel.VoiceChannel)",
+    "allow_btn": "allow_btn(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "deny_btn": "deny_btn(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "kick_btn": "kick_btn(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "reset_btn": "reset_btn(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "select_users": "select_users(self, interaction: discord.interactions.Interaction, select: discord.ui.select.UserSelect)"
+   }
+  },
+  "CustomRoomConfirmView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot, member=None)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "confirm": "confirm(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "CustomRoomControlView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "delete_button": "delete_button(self, interaction, button)",
+    "extend_button": "extend_button(self, interaction, button)",
+    "limit_button": "limit_button(self, interaction, button)",
+    "manage_button": "manage_button(self, interaction, button)",
+    "rename_button": "rename_button(self, interaction, button)"
+   }
+  },
+  "CustomRoomView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "custom": "custom(self, it, btn)"
+   }
+  },
+  "ExtendGambleVCSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot, member=None)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "six": "six(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "twelve": "twelve(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "ExtendGameVCSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot, member=None)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "six": "six(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "twelve": "twelve(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "ExtendInnSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot, is_free: bool, member=None)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "twelve": "twelve(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "twenty_four": "twenty_four(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "ExtendLuxuryInnSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot, member: discord.member.Member)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "twelve": "twelve(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "twenty_four": "twenty_four(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "GambleRoomPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "gamble_vc": "gamble_vc(self, it, btn)"
+   }
+  },
+  "GambleVCDurationSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot, member=None)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "six_hours": "six_hours(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "twelve_hours": "twelve_hours(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "GameRoomPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "game_vc": "game_vc(self, it, btn)"
+   }
+  },
+  "GameVCDurationSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot, member=None)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "hourly_create": "hourly_create(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "six_hours": "six_hours(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "twelve_hours": "twelve_hours(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "GameVCHourlyConfirmView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot, name: str, hours: int, price: int)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "confirm": "confirm(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "GameVCHourlyModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, bot)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "InnCombinedView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "inn": "inn(self, it, btn)",
+    "luxury": "luxury(self, it, btn)"
+   }
+  },
+  "InnControlView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "delete_button": "delete_button(self, interaction, button)",
+    "extend_button": "extend_button(self, interaction, button)",
+    "rename_button": "rename_button(self, interaction, button)"
+   }
+  },
+  "InnDurationSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot, is_free: bool, member=None, panel_id=None)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "twelve_hours": "twelve_hours(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "twenty_four_hours": "twenty_four_hours(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "JST": "value",
+  "LegacyStreamButtonsView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "_explain": "_explain(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "LimitModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, target=None)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "LuxuryInnDurationSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot, member: discord.member.Member, panel_id=None)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "twelve_hours": "twelve_hours(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "twenty_four_hours": "twenty_four_hours(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "LuxuryInnPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "luxury": "luxury(self, it, btn)"
+   }
+  },
+  "LuxuryRoomView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "luxury": "luxury(self, it, btn)"
+   }
+  },
+  "MainInnConfirmView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot, member=None, panel_id=None)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "confirm": "confirm(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "MainInnPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "inn_main": "inn_main(self, it, btn)"
+   }
+  },
+  "MainLuxuryInnPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "main_luxury": "main_luxury(self, it, btn)"
+   }
+  },
+  "RenameModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, target=None)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "RoomControlView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "delete_button": "delete_button(self, interaction, button)",
+    "extend_button": "extend_button(self, interaction, button)",
+    "limit_button": "limit_button(self, interaction, button)",
+    "manage_button": "manage_button(self, interaction, button)",
+    "rename_button": "rename_button(self, interaction, button)"
+   }
+  },
+  "RoomView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "inn": "inn(self, it, btn)"
+   }
+  },
+  "Rooms": {
+   "bases": "Cog",
+   "methods": {
+    "__init__": "__init__(self, bot)",
+    "before_check_expired_rooms": "before_check_expired_rooms(self)",
+    "cog_load": "cog_load(self)",
+    "cog_unload": "cog_unload(self)",
+    "on_guild_channel_delete": "on_guild_channel_delete(self, channel)",
+    "on_voice_state_update": "on_voice_state_update(self, member, before, after)"
+   }
+  },
+  "TempInnDurationSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot, member=None, panel_id=None)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "twelve_hours": "twelve_hours(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "twenty_four_hours": "twenty_four_hours(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "TempInnPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "inn_temp": "inn_temp(self, it, btn)"
+   }
+  },
+  "VCInvitePanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "invite_button": "invite_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "VCRenamePanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "limit_button": "limit_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "rename_button": "rename_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "_STREAM_SETTING_KEYS": "value",
+  "_process_room_purchase_inner": "async def(bot, interaction: discord.interactions.Interaction, room_type: str, duration: int, panel_id: str = None, custom_name: str = None, override_price: int = None)",
+  "apply_duration_restrictions": "def(view, bot, room_type: str = '宿', member=None, guild=None)",
+  "check_panel_permission": "async def(bot, guild, member, panel_id: str) -> bool",
+  "check_room_owner": "async def(interaction: discord.interactions.Interaction) -> bool",
+  "find_existing_room": "async def(bot, guild: discord.guild.Guild, owner_id: int, room_types: list)",
+  "handle_delete": "async def(interaction: discord.interactions.Interaction)",
+  "handle_extend": "async def(bot, interaction: discord.interactions.Interaction)",
+  "is_room_stream_allowed": "def(bot, guild_id: int, room_type: str) -> bool",
+  "panel_denial_reason": "async def(bot, guild, member, panel_id: str)",
+  "process_room_extension": "async def(bot, interaction: discord.interactions.Interaction, room_type: str, duration: int, price: int)",
+  "process_room_purchase": "async def(bot, interaction: discord.interactions.Interaction, room_type: str, duration: int, panel_id: str = None, custom_name: str = None, override_price: int = None)",
+  "resolve_room_channel": "async def(bot, channel_id: int)",
+  "setup": "async def(bot)",
+  "stream_status_text": "def(allowed: bool) -> str"
+ },
+ "persistent_views": {
+  "CustomRoomControlView": [
+   [
+    "Button",
+    "custom_extend_btn",
+    "延長"
+   ],
+   [
+    "Button",
+    "custom_delete_btn",
+    "削除"
+   ],
+   [
+    "Button",
+    "custom_rename_btn",
+    "名前変更"
+   ],
+   [
+    "Button",
+    "custom_limit_btn",
+    "人数制限"
+   ],
+   [
+    "Button",
+    "custom_manage_btn",
+    "メンバー管理"
+   ]
+  ],
+  "CustomRoomView": [
+   [
+    "Button",
+    "persistent_custom_room_btn",
+    "カスタムVCを作成"
+   ]
+  ],
+  "GambleRoomPanelView": [
+   [
+    "Button",
+    "persistent_gamble_vc_btn",
+    "賭博VCを作成"
+   ]
+  ],
+  "GameRoomPanelView": [
+   [
+    "Button",
+    "persistent_game_vc_btn",
+    "ゲームVCを作成"
+   ]
+  ],
+  "InnCombinedView": [
+   [
+    "Button",
+    "persistent_combined_inn_btn",
+    "一般宿"
+   ],
+   [
+    "Button",
+    "persistent_combined_luxury_inn_btn",
+    "高級宿"
+   ]
+  ],
+  "InnControlView": [
+   [
+    "Button",
+    "inn_extend_btn",
+    "延長"
+   ],
+   [
+    "Button",
+    "inn_delete_btn",
+    "削除"
+   ],
+   [
+    "Button",
+    "inn_rename_btn",
+    "名前変更"
+   ]
+  ],
+  "LegacyStreamButtonsView": [
+   [
+    "Button",
+    "inn_stream_allow_btn",
+    "画面共有"
+   ],
+   [
+    "Button",
+    "inn_stream_deny_btn",
+    "画面共有"
+   ],
+   [
+    "Button",
+    "persistent_stream_allow_btn",
+    "画面共有"
+   ],
+   [
+    "Button",
+    "persistent_stream_deny_btn",
+    "画面共有"
+   ]
+  ],
+  "LuxuryInnPanelView": [
+   [
+    "Button",
+    "persistent_luxury_inn_panel_btn",
+    "高級宿を作成"
+   ]
+  ],
+  "LuxuryRoomView": [
+   [
+    "Button",
+    "persistent_luxury_inn_btn",
+    "高級宿"
+   ]
+  ],
+  "MainInnPanelView": [
+   [
+    "Button",
+    "persistent_inn_main_btn",
+    "一般宿を作成 (無料・無制限)"
+   ]
+  ],
+  "MainLuxuryInnPanelView": [
+   [
+    "Button",
+    "persistent_main_luxury_inn_btn",
+    "高級宿を作成 (本/準メン専用)"
+   ]
+  ],
+  "RoomControlView": [
+   [
+    "Button",
+    "persistent_extend_btn",
+    "延長"
+   ],
+   [
+    "Button",
+    "persistent_delete_btn",
+    "削除"
+   ],
+   [
+    "Button",
+    "persistent_rename_btn",
+    "名前変更"
+   ],
+   [
+    "Button",
+    "persistent_limit_btn",
+    "人数制限"
+   ],
+   [
+    "Button",
+    "persistent_manage_btn",
+    "メンバー管理"
+   ]
+  ],
+  "RoomView": [
+   [
+    "Button",
+    "persistent_inn_btn",
+    "一般宿"
+   ]
+  ],
+  "TempInnPanelView": [
+   [
+    "Button",
+    "persistent_inn_temp_btn",
+    "一般宿を作成 (有料)"
+   ]
+  ],
+  "VCInvitePanelView": [
+   [
+    "Button",
+    "persistent_vc_invite_panel_btn",
+    "招待・アクセス管理"
+   ]
+  ],
+  "VCRenamePanelView": [
+   [
+    "Button",
+    "persistent_vc_rename_panel_btn",
+    "VC名を変更"
+   ],
+   [
+    "Button",
+    "persistent_vc_limit_panel_btn",
+    "人数制限を変更"
+   ]
+  ]
+ }
+}

@@ -21,11 +21,8 @@ class Points(commands.Cog):
 
     PointGroup = app_commands.Group(name="ポイント", description="イベント専用ポイントの管理を行います")
 
-    async def cog_load(self):
-        self.bot.tree.add_command(self.PointGroup)
-
-    async def cog_unload(self):
-        self.bot.tree.remove_command("ポイント")
+    # クラスに書いた PointGroup は discord.py が Cog の登録時に自動で /ポイント として登録・解除する。
+    # ここで手動でも登録すると二重登録のエラーになり、Cog ごと読み込まれなくなる。
 
     @PointGroup.command(name="残高", description="イベントポイントの残高を確認します（管理者は他のユーザーも確認可能）")
     @app_commands.describe(user="確認するユーザー（指定しない場合は自分自身）")

@@ -3,7 +3,6 @@ import unicodedata
 import discord
 from discord.ext import commands
 import database
-from helpers import get_setting
 
 
 # 項目名と中身を区切るのに使われる記号（比較のときは取り除く）。♀ や絵文字などの中身は残す

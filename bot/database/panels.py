@@ -1,0 +1,519 @@
+"""問い合わせ・匿名チャット・チケット・固定メッセージ・リアクションロール・自己紹介・通話募集・招待リンクのパネル。"""
+import json
+
+from .core import get_all_configured_pools, get_pool
+
+
+async def add_inquiry_panel(channel_id: int, mention_role_ids: list[int]):
+
+    p = await get_pool()
+
+    async with p.acquire() as conn:
+
+        await conn.execute('''
+
+            INSERT INTO inquiry_panels (channel_id, mention_role_ids) 
+
+            VALUES ($1, $2) 
+
+            ON CONFLICT (channel_id) 
+
+            DO UPDATE SET mention_role_ids = $2
+
+        ''', channel_id, mention_role_ids)
+
+
+async def get_inquiry_panel_roles(channel_id: int) -> list[int]:
+
+    p = await get_pool()
+
+    async with p.acquire() as conn:
+
+        row = await conn.fetchrow('SELECT mention_role_ids, mention_role_id FROM inquiry_panels WHERE channel_id = $1', channel_id)
+
+        if row:
+
+            if row['mention_role_ids'] is not None:
+
+                return row['mention_role_ids']
+
+            elif row['mention_role_id'] is not None:
+
+                return [row['mention_role_id']]
+
+        return []
+
+
+async def remove_inquiry_panel(channel_id: int):
+
+    p = await get_pool()
+
+    async with p.acquire() as conn:
+
+        await conn.execute('DELETE FROM inquiry_panels WHERE channel_id = $1', channel_id)
+
+
+async def add_anonymous_chat(panel_channel_id: int, dest_channel_id: int):
+
+    p = await get_pool()
+
+    async with p.acquire() as conn:
+
+        await conn.execute('''
+
+            INSERT INTO anonymous_chats (panel_channel_id, dest_channel_id)
+
+            VALUES ($1, $2)
+
+            ON CONFLICT (panel_channel_id)
+
+            DO UPDATE SET dest_channel_id = $2
+
+        ''', panel_channel_id, dest_channel_id)
+
+
+async def get_anonymous_chat(panel_channel_id: int) -> int:
+
+    p = await get_pool()
+
+    async with p.acquire() as conn:
+
+        row = await conn.fetchrow('SELECT dest_channel_id FROM anonymous_chats WHERE panel_channel_id = $1', panel_channel_id)
+
+        return row['dest_channel_id'] if row else None
+
+
+async def remove_anonymous_chat(channel_id: int):
+
+    p = await get_pool()
+
+    async with p.acquire() as conn:
+
+        await conn.execute('DELETE FROM anonymous_chats WHERE panel_channel_id = $1 OR dest_channel_id = $1', channel_id)
+
+
+async def get_panel_channel_by_dest(dest_channel_id: int) -> list[int]:
+
+    p = await get_pool()
+
+    async with p.acquire() as conn:
+
+        rows = await conn.fetch('SELECT panel_channel_id FROM anonymous_chats WHERE dest_channel_id = $1', dest_channel_id)
+
+        return [r['panel_channel_id'] for r in rows]
+
+
+_ticket_schema_ready = set()
+
+
+async def _ensure_ticket_panel_schema(p):
+    """1チャンネルに複数パネルを置けるよう、パネルIDの付与とチャンネルの一意制約の撤廃を行う(冪等)。"""
+    if id(p) in _ticket_schema_ready:
+        return
+    ok = True
+    try:
+        async with p.acquire() as conn:
+            for sql in (
+                "ALTER TABLE panel_requests ADD COLUMN IF NOT EXISTS panel_id BIGINT",
+                "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS guild_id BIGINT",
+                "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS id SERIAL",
+                "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS staff_role_ids BIGINT[] DEFAULT '{}'::BIGINT[]",
+                "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS forum_post_title TEXT",
+                "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS forum_post_content TEXT",
+                "ALTER TABLE custom_ticket_panels DROP CONSTRAINT IF EXISTS custom_ticket_panels_pkey",
+                "DROP INDEX IF EXISTS idx_custom_ticket_panels_channel_id",
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_custom_ticket_panels_id ON custom_ticket_panels (id)",
+            ):
+                try:
+                    await conn.execute(sql)
+                except Exception as e:
+                    ok = False
+                    print(f"[Migration] custom_ticket_panels schema warning ({sql}): {e}")
+    except Exception as e:
+        ok = False
+        print(f"[Migration] custom_ticket_panels schema check failed: {e}")
+    if ok:
+        _ticket_schema_ready.add(id(p))
+
+
+async def save_custom_ticket_panel(guild_id: int, channel_id: int, panel_title: str, panel_description: str, button_label: str = "チケットを作成する", button_emoji: str = None, mention_role_ids: list[int] = None, target_role_ids: list[int] = None, ticket_prefix: str = "ticket", panel_type: str = "custom_ticket", panel_id: int = None, staff_role_ids: list[int] = None) -> int:
+    """パネルを保存してそのIDを返す。panel_id指定なら更新、未指定なら同じチャンネルでも新規追加する。"""
+    mention_role_ids = mention_role_ids or []
+    target_role_ids = target_role_ids or []
+    staff_role_ids = staff_role_ids or []
+
+    p = await get_pool(guild_id)
+    await _ensure_ticket_panel_schema(p)
+    async with p.acquire() as conn:
+        if panel_id is not None:
+            updated = await conn.fetchval('''
+                UPDATE custom_ticket_panels SET
+                    panel_title = $2,
+                    panel_description = $3,
+                    button_label = $4,
+                    button_emoji = $5,
+                    mention_role_ids = $6,
+                    target_role_ids = $7,
+                    ticket_prefix = $8,
+                    panel_type = $9,
+                    staff_role_ids = $11
+                WHERE id = $1 AND (guild_id = $10 OR guild_id IS NULL)
+                RETURNING id
+            ''', panel_id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, guild_id, staff_role_ids)
+            if updated is not None:
+                return updated
+
+        return await conn.fetchval('''
+            INSERT INTO custom_ticket_panels (
+                guild_id, channel_id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            RETURNING id
+        ''', guild_id, channel_id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids)
+
+
+async def get_custom_ticket_panel(guild_id: int, channel_id: int, panel_id: int = None) -> dict:
+    """panel_id指定ならそのパネル、未指定(旧ボタン)ならそのチャンネルで最も古いパネルを返す。"""
+    p = await get_pool(guild_id)
+    await _ensure_ticket_panel_schema(p)
+    async with p.acquire() as conn:
+        if panel_id is not None:
+            row = await conn.fetchrow('''
+                SELECT id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids, forum_post_title, forum_post_content
+                FROM custom_ticket_panels
+                WHERE id = $1
+            ''', panel_id)
+        else:
+            row = await conn.fetchrow('''
+                SELECT id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids, forum_post_title, forum_post_content
+                FROM custom_ticket_panels
+                WHERE channel_id = $1
+                ORDER BY id ASC
+                LIMIT 1
+            ''', channel_id)
+
+        if row:
+            return {
+                "id": row["id"],
+                "panel_title": row["panel_title"],
+                "panel_description": row["panel_description"],
+                "button_label": row["button_label"],
+                "button_emoji": row["button_emoji"],
+                "mention_role_ids": row["mention_role_ids"] or [],
+                "target_role_ids": row["target_role_ids"] or [],
+                "staff_role_ids": row["staff_role_ids"] or [],
+                "ticket_prefix": row["ticket_prefix"] or "ticket",
+                "panel_type": row["panel_type"] or "custom_ticket",
+                "forum_post_title": row["forum_post_title"] or "",
+                "forum_post_content": row["forum_post_content"] or ""
+            }
+
+        return None
+
+
+async def remove_custom_ticket_panel(guild_id: int, channel_id: int, panel_id: int = None):
+    """panel_id指定ならそのパネルのみ、未指定ならそのチャンネルのパネルをすべて削除する。"""
+    p = await get_pool(guild_id)
+    async with p.acquire() as conn:
+        if panel_id is not None:
+            await conn.execute('DELETE FROM custom_ticket_panels WHERE id = $1', panel_id)
+        else:
+            await conn.execute('DELETE FROM custom_ticket_panels WHERE channel_id = $1', channel_id)
+
+
+async def get_panel_requests(guild_ids: list[int] = None) -> list[dict]:
+
+    pools = await get_all_configured_pools()
+
+    all_requests = []
+
+    for p in pools:
+
+        await _ensure_ticket_panel_schema(p)
+
+        try:
+
+            async with p.acquire() as conn:
+
+                if guild_ids is not None:
+
+                    rows = await conn.fetch('SELECT id, guild_id, channel_id, panel_type, panel_id FROM panel_requests WHERE guild_id = ANY($1::bigint[]) ORDER BY created_at ASC LIMIT 10', guild_ids)
+
+                else:
+
+                    rows = await conn.fetch('SELECT id, guild_id, channel_id, panel_type, panel_id FROM panel_requests ORDER BY created_at ASC LIMIT 10')
+
+                all_requests.extend([dict(row) for row in rows])
+
+        except Exception as e:
+
+            pass
+
+    return all_requests
+
+
+async def delete_panel_request(request_id: int, guild_id: int):
+
+    pools = await get_all_configured_pools()
+
+    for p in pools:
+
+        try:
+
+            async with p.acquire() as conn:
+
+                await conn.execute('DELETE FROM panel_requests WHERE id = $1', request_id)
+
+        except Exception:
+
+            pass
+
+
+async def get_sticky_template(channel_id: int) -> dict:
+
+    p = await get_pool()
+
+    async with p.acquire() as conn:
+
+        row = await conn.fetchrow('SELECT title, content, last_message_id, last_text_message_id FROM sticky_templates WHERE channel_id = $1', channel_id)
+
+        if row:
+
+            return {
+
+                "title": row["title"],
+
+                "content": row["content"],
+
+                "last_message_id": row["last_message_id"],
+
+                "last_text_message_id": row["last_text_message_id"] if "last_text_message_id" in row else None
+
+            }
+
+        return None
+
+
+async def save_sticky_template(channel_id: int, content: str, title: str = None):
+
+    p = await get_pool()
+
+    async with p.acquire() as conn:
+
+        await conn.execute('''
+
+            INSERT INTO sticky_templates (channel_id, title, content, last_message_id, last_text_message_id)
+
+            VALUES ($1, $2, $3, NULL, NULL)
+
+            ON CONFLICT (channel_id)
+
+            DO UPDATE SET title = EXCLUDED.title, content = EXCLUDED.content, last_message_id = NULL, last_text_message_id = NULL
+
+        ''', channel_id, title, content)
+
+
+async def update_sticky_last_message(channel_id: int, message_id: int, text_message_id: int = None):
+
+    p = await get_pool()
+
+    async with p.acquire() as conn:
+
+        await conn.execute('''
+
+            UPDATE sticky_templates SET last_message_id = $2, last_text_message_id = $3 WHERE channel_id = $1
+
+        ''', channel_id, message_id, text_message_id)
+
+
+async def remove_sticky_template(channel_id: int):
+
+    p = await get_pool()
+
+    async with p.acquire() as conn:
+
+        await conn.execute('DELETE FROM sticky_templates WHERE channel_id = $1', channel_id)
+
+
+async def get_reaction_role(message_id: int, emoji: str, guild_id: int = None):
+
+    p = await get_pool(guild_id)
+
+    async with p.acquire() as conn:
+
+        rows = await conn.fetch('SELECT emoji, role_id FROM reaction_roles WHERE message_id = $1', message_id)
+
+    # 絵文字の表記ゆれ（異体字セレクタ U+FE0F の有無、カスタム絵文字の名前・アニメーション表記）を吸収して比べる
+    target = normalize_reaction_emoji(emoji)
+    for row in rows:
+        if row['emoji'] == emoji:
+            return row['role_id']
+    for row in rows:
+        if normalize_reaction_emoji(row['emoji']) == target:
+            return row['role_id']
+    return None
+
+
+def normalize_reaction_emoji(emoji: str) -> str:
+    """リアクションロールの絵文字を比較用にそろえる。カスタム絵文字はIDで、標準絵文字は U+FE0F と空白を除いて比べる。"""
+    import re
+    s = (emoji or "").strip()
+    m = re.fullmatch(r"<?a?:?[^:<>]*:(\d+)>?", s)
+    if m:
+        return f"custom:{m.group(1)}"
+    return s.replace("️", "")
+
+
+async def remove_reaction_role(message_id: int, emoji: str, guild_id: int = None):
+
+    p = await get_pool(guild_id)
+
+    async with p.acquire() as conn:
+
+        await conn.execute('DELETE FROM reaction_roles WHERE message_id = $1 AND emoji = $2', message_id, emoji)
+
+
+async def add_reaction_role(message_id: int, emoji: str, role_id: int, guild_id: int = None):
+
+    p = await get_pool(guild_id)
+
+    async with p.acquire() as conn:
+
+        await conn.execute('''
+
+            INSERT INTO reaction_roles (message_id, emoji, role_id)
+
+            VALUES ($1, $2, $3)
+
+            ON CONFLICT (message_id, emoji) DO UPDATE SET role_id = EXCLUDED.role_id
+
+        ''', message_id, emoji, role_id)
+
+
+async def get_self_intro_welcome_message(guild_id: int, user_id: int) -> dict:
+    pool = await get_pool(guild_id)
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            'SELECT message_id, channel_id FROM self_intro_welcome_messages WHERE guild_id = $1 AND user_id = $2',
+            guild_id, user_id
+        )
+        if row:
+            return {"message_id": row['message_id'], "channel_id": row['channel_id']}
+        return None
+
+
+async def delete_self_intro_welcome_message(guild_id: int, user_id: int):
+    pool = await get_pool(guild_id)
+    async with pool.acquire() as conn:
+        await conn.execute(
+            'DELETE FROM self_intro_welcome_messages WHERE guild_id = $1 AND user_id = $2',
+            guild_id, user_id
+        )
+
+
+async def get_call_board_settings(guild_id: int) -> dict:
+    pool = await get_pool(guild_id)
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            'SELECT panel_channel_id, board_channel_id, vc_category_id FROM call_board_settings WHERE guild_id = $1',
+            guild_id
+        )
+        if row:
+            return {
+                "panel_channel_id": str(row['panel_channel_id']) if row['panel_channel_id'] else "",
+                "board_channel_id": str(row['board_channel_id']) if row['board_channel_id'] else "",
+                "vc_category_id": str(row['vc_category_id']) if row['vc_category_id'] else ""
+            }
+        return {"panel_channel_id": "", "board_channel_id": "", "vc_category_id": ""}
+
+
+async def save_call_board_settings(guild_id: int, panel_channel_id: int, board_channel_id: int, vc_category_id: int):
+    pool = await get_pool(guild_id)
+    async with pool.acquire() as conn:
+        await conn.execute('''
+            INSERT INTO call_board_settings (guild_id, panel_channel_id, board_channel_id, vc_category_id)
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT (guild_id) DO UPDATE
+            SET panel_channel_id = $2, board_channel_id = $3, vc_category_id = $4
+        ''', guild_id, panel_channel_id, board_channel_id, vc_category_id)
+
+
+def _parse_channel_roles(raw) -> list:
+    """チャンネルごとの追加ロール [{channel_id, role_ids, enabled}] を読み込む。"""
+    try:
+        items = json.loads(raw) if isinstance(raw, str) else (raw or [])
+    except Exception:
+        return []
+    rules = []
+    for item in items if isinstance(items, list) else []:
+        try:
+            channel_id = int(item.get("channel_id"))
+            role_ids = [int(r) for r in (item.get("role_ids") or []) if str(r).isdigit()]
+        except (TypeError, ValueError, AttributeError):
+            continue
+        rules.append({"channel_id": channel_id, "role_ids": role_ids, "enabled": item.get("enabled", True) is not False})
+    return rules
+
+
+async def get_self_intro_role_settings(guild_id: int) -> dict:
+    pool = await get_pool(guild_id)
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            'SELECT channel_id, channel_ids, welcome_channel_id, role_id, template, is_enabled, channel_roles_enabled, channel_roles::text AS channel_roles FROM self_intro_role_settings WHERE guild_id = $1',
+            guild_id
+        )
+        if row:
+            # 複数の自己紹介チャンネル。未設定（以前の設定）なら channel_id の1つだけ
+            channel_ids = [int(c) for c in (row['channel_ids'] or []) if c] or ([row['channel_id']] if row['channel_id'] else [])
+            return {
+                "channel_id": row['channel_id'],
+                "channel_ids": channel_ids,
+                "welcome_channel_id": row['welcome_channel_id'],
+                "role_id": row['role_id'],
+                "template": row['template'],
+                "is_enabled": row['is_enabled'],
+                "channel_roles_enabled": bool(row['channel_roles_enabled']),
+                "channel_roles": _parse_channel_roles(row['channel_roles']),
+            }
+        return {"channel_id": None, "welcome_channel_id": None, "role_id": None, "template": None, "is_enabled": False}
+
+
+async def save_self_intro_role_settings(guild_id: int, channel_id, welcome_channel_id, role_id, template: str, is_enabled: bool):
+    pool = await get_pool(guild_id)
+    async with pool.acquire() as conn:
+        await conn.execute('''
+            INSERT INTO self_intro_role_settings (guild_id, channel_id, welcome_channel_id, role_id, template, is_enabled)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            ON CONFLICT (guild_id) DO UPDATE
+            SET channel_id = $2, welcome_channel_id = $3, role_id = $4, template = $5, is_enabled = $6
+        ''', guild_id, channel_id, welcome_channel_id, role_id, template, is_enabled)
+
+
+async def save_self_intro_welcome_message(guild_id: int, user_id: int, message_id: int, channel_id: int):
+    pool = await get_pool(guild_id)
+    async with pool.acquire() as conn:
+        await conn.execute('''
+            INSERT INTO self_intro_welcome_messages (guild_id, user_id, message_id, channel_id)
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT (guild_id, user_id) DO UPDATE
+            SET message_id = $3, channel_id = $4
+        ''', guild_id, user_id, message_id, channel_id)
+
+
+# Invite issuers (招待リンクパネルで発行したユーザーの記録)
+async def save_invite_issuer(guild_id: int, code: str, issuer_id: int):
+    pool = await get_pool(guild_id)
+    async with pool.acquire() as conn:
+        await conn.execute('''
+            INSERT INTO invite_issuers (guild_id, code, issuer_id)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (guild_id, code) DO UPDATE SET issuer_id = $3
+        ''', guild_id, code, issuer_id)
+
+
+async def get_invite_issuer(guild_id: int, code: str) -> int | None:
+    pool = await get_pool(guild_id)
+    async with pool.acquire() as conn:
+        return await conn.fetchval(
+            'SELECT issuer_id FROM invite_issuers WHERE guild_id = $1 AND code = $2',
+            guild_id, code
+        )

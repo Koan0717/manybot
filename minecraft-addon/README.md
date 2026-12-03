@@ -124,7 +124,7 @@ cp -r ~/manybot/minecraft-addon/ManyBotBridge ~/bedrock-server/behavior_packs/
 ワールドの `worlds/<ワールド名>/world_behavior_packs.json` に追加します（ファイルが無ければ作成）。
 
 ```json
-[{ "pack_id": "d91cb417-01f0-4a66-a43e-625da22e3c33", "version": [1, 3, 2] }]
+[{ "pack_id": "d91cb417-01f0-4a66-a43e-625da22e3c33", "version": [1, 3, 3] }]
 ```
 
 > `version` は `ManyBotBridge/manifest.json` の `header.version` と同じにしてください。
@@ -137,6 +137,8 @@ cp -r ~/manybot/minecraft-addon/ManyBotBridge ~/bedrock-server/behavior_packs/
 mkdir -p ~/bedrock-server/config/default
 cp ~/manybot/minecraft-addon/bds-config/*.json ~/bedrock-server/config/default/
 ```
+
+> **APIキーはリポジトリの `bds-config/secrets.json` には書かないでください。** コピーした先（`~/bedrock-server/config/default/secrets.json`）だけを書き換えます。リポジトリ側はひな形のままにしておかないと、`git commit` でキーが GitHub に上がってしまいます。
 
 | ファイル | 内容 |
 |---|---|
@@ -156,9 +158,9 @@ cp ~/manybot/minecraft-addon/bds-config/*.json ~/bedrock-server/config/default/
 BDS を再起動し、ダッシュボードの「**接続状況**」で次を確認します。
 
 - サーバー連携: **接続中**
-- アドオン: **v1.3.2（最新）**
+- アドオン: **v1.3.3（最新）**
 
-BDS のログに `[ManyBot] Bridge v1.3.2 started (https://...)` と出ていれば読み込めています。
+BDS のログに `[ManyBot] Bridge v1.3.3 started (https://...)` と出ていれば読み込めています。
 
 ---
 
@@ -326,7 +328,9 @@ pm2 restart manybot bds
 
 ダッシュボードの「接続状況」→「アドオン」が「最新」になっていれば完了です。古いままだと「更新あり」と表示されます。
 
-> アドオンを改修してバージョンを上げたときは、`ManyBotBridge/manifest.json` の `version`・`scripts/main.js` の `ADDON_VERSION` に加えて、`dashboard/src/lib/minecraft.ts` の `LATEST_ADDON_VERSION` も同じ値にしてください（ダッシュボードの「最新／更新あり」の判定に使います）。
+> アドオンを改修してバージョンを上げたときは、`ManyBotBridge/manifest.json` の `version`・`scripts/core.js` の `ADDON_VERSION` に加えて、`dashboard/src/lib/minecraft.ts` の `LATEST_ADDON_VERSION` も同じ値にしてください（ダッシュボードの「最新／更新あり」の判定に使います）。
+
+> アドオンのスクリプトを変えたら、`minecraft-addon` で `npm test` を実行してください（追加のインストールは不要）。マイクラのスクリプトAPIを作り物に差し替えて、コマンド・ショップ・情報端末などの動きがこれまでと同じかを確かめます。動きを意図して変えたときは `UPDATE_SNAPSHOT=1 npm test` で記録を作り直し、`test/main_snapshot.json` の差分を確認してください。
 
 ---
 

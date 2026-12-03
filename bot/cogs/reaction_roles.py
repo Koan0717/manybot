@@ -2,7 +2,6 @@ import discord
 from discord.ext import commands
 import asyncio
 import database
-import config
 
 class ReactionRoles(commands.Cog):
     def __init__(self, bot):
@@ -134,7 +133,7 @@ class ReactionRoleAdminView(discord.ui.View):
         except asyncio.TimeoutError:
             try:
                 await interaction.followup.send("⏳ タイムアウトしました。もう一度メニューからロールを選び直してください。", ephemeral=True)
-            except:
+            except Exception:
                 pass
             return
             

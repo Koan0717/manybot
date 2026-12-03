@@ -1,0 +1,471 @@
+"""スタンプ・告解・問い合わせの申請パネル。"""
+import discord
+import database
+from helpers import (
+    get_setting,
+    get_role_by_setting,
+    EMBLEM_MANAGER_ROLE_NAME,
+    EMBLEM_MASTER_ROLE_NAME,
+    CONFESSION_PRIEST_ROLE_NAME,
+    PRIEST_ROLE_NAME,
+    ADMIN_ROLE_NAMES,
+)
+
+from .tickets import TicketControlView
+
+
+class EmblemRequestModal(discord.ui.Modal, title='スタンプ制作依頼'):
+    details = discord.ui.TextInput(
+        label='依頼内容の詳細',
+        style=discord.TextStyle.paragraph,
+        placeholder='例: 自分のアイコンを使った「了解」スタンプをお願いします！',
+        required=True,
+        max_length=500
+    )
+
+    def __init__(self, target_member):
+        super().__init__()
+        self.target_member = target_member
+
+    async def on_submit(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True)
+        bot = interaction.client
+        guild = interaction.guild
+        
+        current_ticket_nums = []
+        for c in guild.channels:
+            if c.name.startswith("stamp-") or c.name.startswith("ticket-"):
+                try:
+                    parts = c.name.split("-")
+                    if len(parts) >= 2 and parts[1].isdigit():
+                        current_ticket_nums.append(int(parts[1]))
+                except Exception:
+                    pass
+        
+        ticket_num = 1
+        while ticket_num in current_ticket_nums:
+            ticket_num += 1
+            
+        channel_name = f"stamp-{ticket_num:03d}"
+        
+        overwrites = {
+            guild.default_role: discord.PermissionOverwrite(read_messages=False),
+            interaction.user: discord.PermissionOverwrite(read_messages=True, send_messages=True),
+            self.target_member: discord.PermissionOverwrite(read_messages=True, send_messages=True)
+        }
+        
+        roles_to_overwrite = []
+        for role_name in ADMIN_ROLE_NAMES:
+            role = discord.utils.get(guild.roles, name=role_name)
+            if role:
+                roles_to_overwrite.append(role)
+                
+        admin_role_ids = get_setting(bot, "ADMIN_ROLE_IDS", guild.id) or []
+        for rid in admin_role_ids:
+            try:
+                role = guild.get_role(int(rid))
+                if role and role not in roles_to_overwrite:
+                    roles_to_overwrite.append(role)
+            except Exception:
+                pass
+        
+        manager_role = get_role_by_setting(bot, guild, "EMBLEM_MANAGER_ROLE_ID", EMBLEM_MANAGER_ROLE_NAME)
+        if manager_role and manager_role not in roles_to_overwrite:
+            roles_to_overwrite.append(manager_role)
+            
+        for role in roles_to_overwrite:
+            if role:
+                overwrites[role] = discord.PermissionOverwrite(read_messages=True, send_messages=True)
+
+        try:
+            category = interaction.channel.category
+            ticket_channel = await guild.create_text_channel(
+                name=channel_name,
+                category=category,
+                overwrites=overwrites,
+                reason=f"Stamp request ticket for {interaction.user.display_name}"
+            )
+            
+            embed = discord.Embed(
+                title="🎨 スタンプ制作依頼チケット",
+                description=(
+                    f"**依頼者:** {interaction.user.mention}\n"
+                    f"**担当者:** {self.target_member.mention}\n\n"
+                    f"**【依頼内容】**\n{self.details.value}\n\n"
+                    "内容の確認や相談はこちらのチャンネルで行ってください。\n"
+                    "完了したら下のボタンでチケットを閉じることができます。"
+                ),
+                color=discord.Color.blue()
+            )
+            
+            mentions = [interaction.user.mention, self.target_member.mention]
+            if manager_role:
+                mentions.append(manager_role.mention)
+            
+            mention_str = " ".join(mentions)
+            await ticket_channel.send(content=mention_str, embed=embed, view=TicketControlView())
+            await interaction.followup.send(f"✅ チケットを作成しました: {ticket_channel.mention}", ephemeral=True)
+        except discord.Forbidden:
+            await interaction.followup.send("❌ エラー: Botにチャンネル作成権限（チャンネルの管理）がありません。Botの権限設定を確認してください。", ephemeral=True)
+        except Exception as e:
+            await interaction.followup.send(f"❌ エラーが発生しました: {e}", ephemeral=True)
+
+
+class EmblemSelectView(discord.ui.View):
+    def __init__(self, bot, guild):
+        super().__init__(timeout=60)
+        master_role_ids = get_setting(bot, "EMBLEM_MASTER_ROLE_IDS", guild.id) or []
+        master_roles = []
+        for rid in master_role_ids:
+            try:
+                r = guild.get_role(int(rid))
+                if r: master_roles.append(r)
+            except Exception:
+                pass
+        if not master_roles:
+            legacy_role = get_role_by_setting(bot, guild, "EMBLEM_MASTER_ROLE_ID", EMBLEM_MASTER_ROLE_NAME)
+            if legacy_role:
+                master_roles = [legacy_role]
+        manager_role = get_role_by_setting(bot, guild, "EMBLEM_MANAGER_ROLE_ID", EMBLEM_MANAGER_ROLE_NAME)
+        
+        member_set = set()
+        for role in master_roles:
+            if role:
+                member_set.update(role.members)
+        if manager_role:
+            member_set.update(manager_role.members)
+            
+        # キャッシュ対策: member_set が空の場合、guild.members から該当ロール持ちを検索
+        if not member_set:
+            valid_role_ids = {r.id for r in master_roles if r}
+            if manager_role: valid_role_ids.add(manager_role.id)
+            for m in guild.members:
+                if any(r.id in valid_role_ids for r in m.roles):
+                    member_set.add(m)
+        
+        options = []
+        for member in sorted(member_set, key=lambda m: m.display_name):
+            options.append(discord.SelectOption(
+                label=member.display_name[:100],
+                value=str(member.id),
+                description=f"{member.name}"[:100]
+            ))
+        
+        if not options:
+            self.add_item(discord.ui.Button(label="現在、依頼可能な製作者がいません（基本設定でロールを指定してください）", disabled=True))
+        else:
+            self.master_select = discord.ui.Select(
+                placeholder="担当する製作者を選択してください...",
+                options=options[:25]
+            )
+            self.master_select.callback = self._select_callback
+            self.add_item(self.master_select)
+
+    async def _select_callback(self, interaction: discord.Interaction):
+        try:
+            user_id = int(interaction.data['values'][0])
+            target_member = interaction.guild.get_member(user_id)
+            if not target_member:
+                try:
+                    target_member = await interaction.guild.fetch_member(user_id)
+                except Exception:
+                    pass
+            if not target_member:
+                await interaction.response.send_message("メンバーが見つかりませんでした。", ephemeral=True)
+                return
+            await interaction.response.send_modal(EmblemRequestModal(target_member))
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message(f"❌ エラーが発生しました: {e}", ephemeral=True)
+
+
+class EmblemRequestPanelView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="スタンプを依頼する", style=discord.ButtonStyle.primary, emoji="🎨", custom_id="persistent_emblem_req_btn")
+    async def request_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        try:
+            view = EmblemSelectView(interaction.client, interaction.guild)
+            await interaction.response.send_message("担当者を選択してください：", view=view, ephemeral=True)
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message(f"❌ エラーが発生しました: {e}", ephemeral=True)
+
+
+class ConfessionRequestModal(discord.ui.Modal, title='告解・相談依頼'):
+    details = discord.ui.TextInput(
+        label='依頼内容の詳細',
+        style=discord.TextStyle.paragraph,
+        placeholder='例: 告解をお願いしたいです。 / ○○について相談したいです。',
+        required=True,
+        max_length=500
+    )
+
+    def __init__(self, target_member):
+        super().__init__()
+        self.target_member = target_member
+
+    async def on_submit(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True)
+        guild = interaction.guild
+        
+        current_ticket_nums = []
+        for c in guild.channels:
+            if c.name.startswith("confess-"):
+                try:
+                    num = int(c.name.split("-")[1])
+                    current_ticket_nums.append(num)
+                except (ValueError, IndexError):
+                    pass
+        
+        ticket_num = 1
+        while ticket_num in current_ticket_nums:
+            ticket_num += 1
+            
+        channel_name = f"confess-{ticket_num:03d}"
+        
+        overwrites = {
+            guild.default_role: discord.PermissionOverwrite(read_messages=False),
+            interaction.user: discord.PermissionOverwrite(read_messages=True, send_messages=True),
+            self.target_member: discord.PermissionOverwrite(read_messages=True, send_messages=True)
+        }
+        
+        for role_name in ADMIN_ROLE_NAMES + [CONFESSION_PRIEST_ROLE_NAME, PRIEST_ROLE_NAME]:
+            role = discord.utils.get(guild.roles, name=role_name)
+            if role:
+                overwrites[role] = discord.PermissionOverwrite(read_messages=True, send_messages=True)
+
+        try:
+            category = interaction.channel.category
+            ticket_channel = await guild.create_text_channel(
+                name=channel_name,
+                category=category,
+                overwrites=overwrites,
+                reason=f"Confession ticket for {interaction.user.display_name}"
+            )
+            
+            embed = discord.Embed(
+                title="⛪ 告解・相談チケット",
+                description=(
+                    f"**依頼者:** {interaction.user.mention}\n"
+                    f"**担当者:** {self.target_member.mention}\n\n"
+                    f"**【相談内容】**\n{self.details.value}\n\n"
+                    "内容の確認や相談はこちらのチャンネルで行ってください。\n"
+                    "完了したら下のボタンでチケットを閉じることができます。"
+                ),
+                color=discord.Color.purple()
+            )
+            
+            mentions = []
+            for role_name in ADMIN_ROLE_NAMES + [CONFESSION_PRIEST_ROLE_NAME, PRIEST_ROLE_NAME]:
+                role = discord.utils.get(guild.roles, name=role_name)
+                if role: mentions.append(role.mention)
+            
+            mention_str = " ".join(mentions)
+            await ticket_channel.send(content=f"{interaction.user.mention} {self.target_member.mention} {mention_str}", embed=embed, view=TicketControlView())
+            await interaction.followup.send(f"✅ チケットを作成しました: {ticket_channel.mention}", ephemeral=True)
+        except discord.Forbidden:
+            await interaction.followup.send("❌ エラー: Botにチャンネル作成権限（チャンネルの管理）がありません。サーバー権限を確認してください。", ephemeral=True)
+        except Exception as e:
+            await interaction.followup.send(f"エラーが発生しました: {e}", ephemeral=True)
+
+
+class ConfessionSelectView(discord.ui.View):
+    def __init__(self, bot, guild):
+        super().__init__(timeout=60)
+        priest1_role = get_role_by_setting(bot, guild, "CONFESSION_PRIEST_ROLE_ID", CONFESSION_PRIEST_ROLE_NAME)
+        priest2_role = get_role_by_setting(bot, guild, "PRIEST_ROLE_ID", PRIEST_ROLE_NAME)
+        
+        member_set = set()
+        if priest1_role: member_set.update(priest1_role.members)
+        if priest2_role: member_set.update(priest2_role.members)
+        
+        options = []
+        for member in sorted(member_set, key=lambda m: m.display_name):
+            options.append(discord.SelectOption(
+                label=member.display_name,
+                value=str(member.id),
+                description=f"{member.name}"
+            ))
+        
+        if not options:
+            self.add_item(discord.ui.Button(label="現在、対応可能な司祭がいません", disabled=True, custom_id="no_priests_btn"))
+        else:
+            self.priest_select = discord.ui.Select(
+                placeholder="担当する司祭を選択してください...",
+                options=options[:25]
+            )
+            self.priest_select.callback = self._select_callback
+            self.add_item(self.priest_select)
+
+    async def _select_callback(self, interaction: discord.Interaction):
+        user_id = int(interaction.data['values'][0])
+        target_member = interaction.guild.get_member(user_id)
+        if not target_member:
+            await interaction.response.send_message("メンバーが見つかりませんでした。", ephemeral=True)
+            return
+        await interaction.response.send_modal(ConfessionRequestModal(target_member))
+
+
+class ConfessionRequestPanelView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="告解・相談をする", style=discord.ButtonStyle.primary, emoji="⛪", custom_id="persistent_confession_req_btn")
+    async def request_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        try:
+            view = ConfessionSelectView(interaction.client, interaction.guild)
+            await interaction.response.send_message("担当者を選択してください：", view=view, ephemeral=True)
+        except Exception as e:
+            print(f"[Confession Error] {e}")
+            if not interaction.response.is_done():
+                await interaction.response.send_message(f"内部エラーが発生しました: {e}", ephemeral=True)
+            else:
+                await interaction.followup.send(f"内部エラーが発生しました: {e}", ephemeral=True)
+
+
+class InquiryRequestModal(discord.ui.Modal, title="お問い合わせ"):
+    subject = discord.ui.TextInput(
+        label="件名",
+        placeholder="例: ○○について質問",
+        max_length=100,
+        required=True
+    )
+    details = discord.ui.TextInput(
+        label="内容",
+        style=discord.TextStyle.paragraph,
+        placeholder="お問い合わせ内容の具体的な詳細をご記入ください。",
+        required=True,
+        max_length=1000
+    )
+
+    async def on_submit(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True)
+        guild = interaction.guild
+        
+        role_ids = await database.get_inquiry_panel_roles(interaction.channel.id)
+        mention_roles = [guild.get_role(rid) for rid in role_ids]
+        mention_roles = [r for r in mention_roles if r is not None]
+        
+        current_ticket_nums = []
+        for c in guild.channels:
+            if c.name.startswith("inquiry-"):
+                try:
+                    num = int(c.name.split("-")[1])
+                    current_ticket_nums.append(num)
+                except (ValueError, IndexError):
+                    pass
+        
+        ticket_num = 1
+        while ticket_num in current_ticket_nums:
+            ticket_num += 1
+            
+        channel_name = f"inquiry-{ticket_num:03d}"
+        
+        overwrites = {
+            guild.default_role: discord.PermissionOverwrite(read_messages=False),
+            interaction.user: discord.PermissionOverwrite(read_messages=True, send_messages=True)
+        }
+        
+        for role_name in ADMIN_ROLE_NAMES:
+            role = discord.utils.get(guild.roles, name=role_name)
+            if role:
+                overwrites[role] = discord.PermissionOverwrite(read_messages=True, send_messages=True)
+        
+        for m_role in mention_roles:
+            overwrites[m_role] = discord.PermissionOverwrite(read_messages=True, send_messages=True)
+
+        try:
+            channel = interaction.channel
+            category = getattr(channel, "category", None)
+            if category is None and hasattr(channel, "parent"):
+                category = getattr(channel.parent, "category", None)
+
+            ticket_channel = await guild.create_text_channel(
+                name=channel_name,
+                category=category,
+                overwrites=overwrites,
+                reason=f"Inquiry ticket for {interaction.user.display_name}"
+            )
+            
+            embed = discord.Embed(
+                title="✉️ お問い合わせチケット",
+                description=(
+                    f"**件名:** {self.subject.value}\n\n"
+                    f"**内容:**\n{self.details.value}\n\n"
+                    f"**作成者:** {interaction.user.mention}\n\n"
+                    "内容の確認はこちらのチャンネルで行ってください。\n"
+                    "完了したら下のボタンでチケットを閉じることができます。"
+                ),
+                color=discord.Color.blue()
+            )
+            
+            mention_str = f"{interaction.user.mention}"
+            if mention_roles:
+                mention_str += " " + " ".join([r.mention for r in mention_roles])
+            else:
+                mentions = []
+                for role_name in ADMIN_ROLE_NAMES:
+                    role = discord.utils.get(guild.roles, name=role_name)
+                    if role: mentions.append(role.mention)
+                if mentions:
+                    mention_str += " " + " ".join(mentions)
+
+            await ticket_channel.send(content=mention_str, embed=embed, view=TicketControlView())
+            await interaction.followup.send(f"✅ お問い合わせチケットを作成しました: {ticket_channel.mention}", ephemeral=True)
+        except discord.Forbidden:
+            await interaction.followup.send("❌ エラー: Botにチャンネル作成権限（チャンネルの管理）がありません。サーバー権限を確認してください。", ephemeral=True)
+        except Exception as e:
+            await interaction.followup.send(f"エラーが発生しました: {e}", ephemeral=True)
+
+
+class InquiryRequestPanelView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="お問い合わせチケットを作成", style=discord.ButtonStyle.primary, emoji="✉️", custom_id="persistent_inquiry_req_btn")
+    async def request_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        try:
+            await interaction.response.send_modal(InquiryRequestModal())
+        except Exception as e:
+            print(f"[InquiryRequest Error] {e}")
+            if not interaction.response.is_done():
+                await interaction.response.send_message(f"❌ エラーが発生しました: {e}", ephemeral=True)
+            else:
+                await interaction.followup.send(f"❌ エラーが発生しました: {e}", ephemeral=True)
+
+
+class InquirySetupRoleSelect(discord.ui.RoleSelect):
+    def __init__(self):
+        super().__init__(
+            placeholder="通知先（メンション）ロールを選択...",
+            min_values=1,
+            max_values=10
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True)
+        roles = self.values
+        channel = interaction.channel
+        
+        await database.add_inquiry_panel(channel.id, [r.id for r in roles])
+        
+        embed = discord.Embed(
+            title="✉️ お問い合わせ窓口",
+            description=(
+                "お問い合わせやご相談はこちらのボタンからチケットを作成してください。\n\n"
+                "ボタンを押すと「件名」と「内容」の入力画面が開きます。"
+            ),
+            color=discord.Color.blue()
+        )
+        await channel.send(embed=embed, view=InquiryRequestPanelView())
+        
+        mentions_str = ", ".join([r.mention for r in roles])
+        await interaction.followup.send(f"✅ お問い合わせパネルを設置し、通知先ロールを {mentions_str} に設定しました。", ephemeral=True)
+
+
+class InquirySetupView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=180)
+        self.add_item(InquirySetupRoleSelect())

@@ -88,7 +88,6 @@ DEFAULT_SETTINGS = {
     "ROOM_ACCESS_LOW_EVAL_INN_TEXT": True
 }
 
-import inspect
 
 import sys
 
@@ -480,7 +479,7 @@ async def send_log(guild: discord.Guild, log_type: str, embed: discord.Embed):
         if not channel:
             try:
                 channel = await guild.fetch_channel(channel_id)
-            except:
+            except Exception:
                 pass
         if channel:
             try:

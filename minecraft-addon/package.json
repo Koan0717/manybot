@@ -1,0 +1,9 @@
+{
+  "name": "manybot-bridge-tests",
+  "private": true,
+  "type": "module",
+  "description": "ManyBot Bridge アドオンのテスト（マイクラのスクリプトAPIは作り物に差し替える）",
+  "scripts": {
+    "test": "node --import ./test/register.mjs --test test/main.test.mjs"
+  }
+}

@@ -9,9 +9,8 @@ import database
 from keep_alive import keep_alive
 from helpers import (
     JST,
-    get_setting, is_rank_eligible, get_effective_vc_coins_rate, send_log
+    get_setting, get_effective_vc_coins_rate
 )
-import config
 
 load_dotenv()
 TOKEN = os.getenv("DISCORD_BOT_TOKEN")

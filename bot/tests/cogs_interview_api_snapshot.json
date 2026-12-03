@@ -1,0 +1,65 @@
+{
+ "names": {
+  "Interview": {
+   "bases": "Cog",
+   "methods": {
+    "__init__": "__init__(self, bot)",
+    "cog_load": "cog_load(self)",
+    "cog_unload": "cog_unload(self)"
+   }
+  },
+  "InterviewEntryModal": {
+   "bases": "Modal",
+   "methods": {
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "InterviewPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "start_button": "start_button(self, interaction, button)"
+   }
+  },
+  "InterviewerGroup": {
+   "bases": "Group",
+   "methods": {
+    "__init__": "__init__(self, bot)"
+   }
+  },
+  "NAME_PATTERN": "value",
+  "NAME_RULE_TEXT": "value",
+  "NEW_MEMBER_ROLE_NAME": "value",
+  "PENDING_MEMBER_ROLE_NAME": "value",
+  "READING_PATTERN": "value",
+  "SELF_APPLY_DISABLED_TEXT": "value",
+  "_ensured_pools": "value",
+  "_entry_locks": "value",
+  "_entry_remove_roles": "def(bot, guild: discord.guild.Guild, new_roles: list[discord.role.Role]) -> list[discord.role.Role]",
+  "_id_list": "def(value) -> list[int]",
+  "_intro_embeds": "def(member: discord.member.Member, text: str, posted_at) -> list[discord.embeds.Embed]",
+  "_name_key": "def(text: str | None) -> str",
+  "_role_preflight_error": "def(guild: discord.guild.Guild, new_roles: list[discord.role.Role], remove_roles: list[discord.role.Role]) -> str | None",
+  "_to_int": "def(value) -> int | None",
+  "complete_entry": "async def(bot, guild: discord.guild.Guild, member: discord.member.Member, *, name: str, reading: str | None = None, interviewer: discord.member.Member | None = None) -> dict",
+  "ensure_interview_schema": "async def(guild_id: int)",
+  "find_name_conflict": "async def(guild: discord.guild.Guild, user: discord.member.Member, name: str, reading: str | None = None, pending_role: discord.role.Role | None = None) -> str | None",
+  "get_entries": "async def(guild_id: int) -> list[dict]",
+  "has_entry": "async def(guild_id: int, user_id: int) -> bool",
+  "is_self_apply_enabled": "def(bot, guild_id: int) -> bool",
+  "normalize_name": "def(text: str | None) -> str",
+  "post_interview_entry_panel": "async def(guild: discord.guild.Guild, channel)",
+  "repost_self_intro": "async def(bot, guild: discord.guild.Guild, member: discord.member.Member) -> str | None",
+  "save_entry": "async def(guild_id: int, user_id: int, name: str, reading: str | None, interviewer_id: int | None)",
+  "setup": "async def(bot)"
+ },
+ "persistent_views": {
+  "InterviewPanelView": [
+   [
+    "Button",
+    "persistent_interview_btn",
+    "入界手続きを開始"
+   ]
+  ]
+ }
+}

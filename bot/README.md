@@ -12,9 +12,10 @@ Discord サーバー運営用の多機能 Bot です。discord.py 製の Bot 本
 |---|---|
 | `bot/bot.py` | Bot本体（起動スクリプト） |
 | `bot/cogs/` | 機能モジュール一式（後述） |
-| `bot/database.py` | PostgreSQL（asyncpg）へのDB接続処理 |
+| `bot/database/` | PostgreSQL（asyncpg）へのDB操作。機能ごとにファイルを分けている（`core`: 接続の振り分け、`schema`: テーブル作成、`users`: 残高・XP、`shop`: ショップ・ガチャ など）。呼び出し側は `import database` して `database.get_user(...)` のように使う |
+| `bot/tests/` | テスト（後述「テストの実行」） |
 | `bot/config.py` | ロール名・チャンネルID・部屋料金などの初期設定 |
-| `bot/helpers.py` | 共通ヘルパー関数 |
+| `bot/helpers/` | 共通の関数と設定値（`settings`: 設定値の読み出し、`roles`: ロール判定、`logs`: ログ送信 など）。今までどおり `from helpers import get_setting` のように使う |
 | `bot/keep_alive.py` | Flaskによる簡易ヘルスチェックサーバー（Replit等でのスリープ防止用） |
 | `bot/card_generator.py` | ランクカードなどの画像生成 |
 | `dashboard/` | Next.js製の管理画面（ロール・チャンネル設定などをWebから編集） |
@@ -245,6 +246,22 @@ Discord Developer Portal で次を設定してください。
 - マイクラ内の通貨は、Bot の通貨（`users.balance`）と同じものです
 - アドオンの導入・ゲーム内コマンド・ゲーム内の動作は [../minecraft-addon/README.md](../minecraft-addon/README.md) にまとめています
 
+## テストの実行
+
+`database` のテストは本物の PostgreSQL に対して動かす。中身を書き換えるので、**本番のDBは絶対に指定しない**こと。
+
+```bash
+cd bot
+pip install -r requirements-dev.txt
+# テスト用の空のDBを2つ用意する（2つ目はサーバー専用DBの振り分けテスト用）
+createdb manybot_test && createdb manybot_test_dedicated
+TEST_DATABASE_URL=postgresql://localhost/manybot_test \
+TEST_DEDICATED_DATABASE_URL=postgresql://localhost/manybot_test_dedicated \
+python -m pytest
+```
+
+`TEST_DATABASE_URL` を設定しないと、DBを使うテストはスキップされる。
+
 ## 3. 動作の仕組み（要点）
 
 - Bot起動時、`bot/bot.py` の `setup_hook` で上記の cogs が順番に読み込まれます。
@@ -256,5 +273,5 @@ Discord Developer Portal で次を設定してください。
 
 ## 4. 注意点
 
-- リポジトリに `README.md` が同梱されていなかったため、このガイドはソースコード（`bot.py`, `database.py`, `config.py`, `dashboard/package.json` など）を確認して作成したものです。実際の設定項目名や挙動の詳細は、随時コードを参照して確認してください。
+- リポジトリに `README.md` が同梱されていなかったため、このガイドはソースコード（`bot.py`, `database/`, `config.py`, `dashboard/package.json` など）を確認して作成したものです。実際の設定項目名や挙動の詳細は、随時コードを参照して確認してください。
 - `config.py` 内の `【仮】〇〇ロール名` のようなプレースホルダーは、実運用前に必ず自分のサーバーの実際のロール名／IDに置き換える必要があります。

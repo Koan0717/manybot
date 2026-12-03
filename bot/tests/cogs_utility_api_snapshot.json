@@ -1,0 +1,255 @@
+{
+ "names": {
+  "AnonymousChatPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "request_button": "request_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "AnonymousChatSetupView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "update_buttons": "update_buttons(self)"
+   }
+  },
+  "AnonymousDestChannelSelect": {
+   "bases": "ChannelSelect",
+   "methods": {
+    "__init__": "__init__(self)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "AnonymousMessageModal": {
+   "bases": "Modal",
+   "methods": {
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "AnonymousPanelChannelSelect": {
+   "bases": "ChannelSelect",
+   "methods": {
+    "__init__": "__init__(self)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "ConfessionRequestModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, target_member)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "ConfessionRequestPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "request_button": "request_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "ConfessionSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot, guild)",
+    "_select_callback": "_select_callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "ConfirmAnonymousSetupButton": {
+   "bases": "Button",
+   "methods": {
+    "__init__": "__init__(self)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "CustomTicketMentionRoleSelect": {
+   "bases": "RoleSelect",
+   "methods": {
+    "__init__": "__init__(self)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "CustomTicketMentionRoleSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, title, description, button_label, button_emoji, prefix)"
+   }
+  },
+  "CustomTicketPanelButton": {
+   "bases": "DynamicItem",
+   "methods": {
+    "__init__": "__init__(self, panel_id: int, label: str = 'チケット作成', emoji: str = None)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "CustomTicketPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "request_button": "request_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "CustomTicketRequestModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, target_member=None, panel=None, extra_member=None, channel_id=None, panel_id=None)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "CustomTicketSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, options, panel)",
+    "immediate_callback": "immediate_callback(self, interaction: discord.interactions.Interaction)",
+    "next_callback": "next_callback(self, interaction: discord.interactions.Interaction)",
+    "player_select_callback": "player_select_callback(self, interaction: discord.interactions.Interaction)",
+    "staff_select_callback": "staff_select_callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "CustomTicketSetupModal": {
+   "bases": "Modal",
+   "methods": {
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "CustomTicketTargetRoleSelect": {
+   "bases": "RoleSelect",
+   "methods": {
+    "__init__": "__init__(self)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "CustomTicketTargetRoleSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, title, description, button_label, button_emoji, prefix, mention_role_ids)",
+    "save_and_send_panel": "save_and_send_panel(self, interaction: discord.interactions.Interaction, target_role_ids: list[int])",
+    "skip_button": "skip_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "EmblemRequestModal": {
+   "bases": "Modal",
+   "methods": {
+    "__init__": "__init__(self, target_member)",
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "EmblemRequestPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "request_button": "request_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "EmblemSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, bot, guild)",
+    "_select_callback": "_select_callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "EventGroup": {
+   "bases": "Group",
+   "methods": {
+    "__init__": "__init__(self, bot)"
+   }
+  },
+  "InquiryRequestModal": {
+   "bases": "Modal",
+   "methods": {
+    "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "InquiryRequestPanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "request_button": "request_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "InquirySetupRoleSelect": {
+   "bases": "RoleSelect",
+   "methods": {
+    "__init__": "__init__(self)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "InquirySetupView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)"
+   }
+  },
+  "ReservationPanelButton": {
+   "bases": "DynamicItem",
+   "methods": {
+    "__init__": "__init__(self, panel_id: int, label: str = '予約する', emoji: str = None)",
+    "callback": "callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "ReservationSelectView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, panel: dict, members: list)",
+    "_next_callback": "_next_callback(self, interaction: discord.interactions.Interaction)",
+    "_prev_callback": "_prev_callback(self, interaction: discord.interactions.Interaction)",
+    "_render": "_render(self)",
+    "_select_callback": "_select_callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "TicketAddMemberView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, allow_roles: bool)",
+    "_add_callback": "_add_callback(self, interaction: discord.interactions.Interaction)",
+    "_role_callback": "_role_callback(self, interaction: discord.interactions.Interaction)",
+    "_user_callback": "_user_callback(self, interaction: discord.interactions.Interaction)"
+   }
+  },
+  "TicketCloseConfirmView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, control_message: discord.message.Message = None)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "confirm": "confirm(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "TicketControlView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "add_member_button": "add_member_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "close_button": "close_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "TicketDeleteConfirmView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "confirm": "confirm(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "TicketDeleteView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self)",
+    "delete_button": "delete_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+   }
+  },
+  "Utility": {
+   "bases": "Cog",
+   "methods": {
+    "__init__": "__init__(self, bot)",
+    "cog_load": "cog_load(self)",
+    "cog_unload": "cog_unload(self)",
+    "on_guild_channel_delete": "on_guild_channel_delete(self, channel)",
+    "on_message": "on_message(self, message: discord.message.Message)"
+   }
+  },
+  "can_delete_ticket": "def(interaction: discord.interactions.Interaction) -> bool",
+  "close_ticket_channel": "async def(channel: discord.channel.TextChannel) -> list[str]",
+  "setup": "async def(bot)"
+ },
+ "persistent_views": {}
+}
