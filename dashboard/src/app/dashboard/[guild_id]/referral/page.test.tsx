@@ -134,6 +134,35 @@ describe('招待と評価期間ページ', () => {
     expect(screen.queryByText('段階を追加')).toBe(null);
   });
 
+  it('招待した人ごと: 人数・内訳・報酬を出し、開くと招待した人が見える。名前で探せる', async () => {
+    data.referrals = [...REFS, { invitee_id: U.b, inviter_id: U.a, status: 'approved', gender: null, bonus_days: 0, created_at: '2026-12-03T10:00:00Z' }];
+    data.rewards = { [U.b]: 1500 };
+    await renderPage();
+    const cells = (id: string) => Array.from(document.querySelector(`[data-inviter="${id}"]`)!.querySelectorAll('td')).map((td) => td.textContent);
+    expect(Array.from(document.querySelectorAll('[data-inviter]')).map((r) => r.getAttribute('data-inviter'))).toEqual([U.b, U.a]);
+    expect(cells(U.b)).toEqual(['べー', '1人', '男0・女1', '1', '0', '+3日', '1,500']);
+    expect(cells(U.a)).toEqual(['あい', '0人', '男0・女0', '0', '1', '+0日', '0']);
+    expect(document.querySelector('[data-detail]')).toBe(null);
+    await click(document.querySelector(`[data-inviter="${U.b}"]`)!);
+    const detail = document.querySelector(`[data-detail="${U.b}"]`)!;
+    expect(Array.from(detail.querySelectorAll('li')).map((li) => Array.from(li.querySelectorAll('span')).map((x) => x.textContent))).toEqual([
+      ['2026/12/02', 'あい', '成立（女性）', '+3日'],
+      ['2026/12/01', U.c, '承認待ち', '-'],
+    ]);
+    await click(document.querySelector(`[data-inviter="${U.a}"]`)!);
+    expect(Array.from(document.querySelectorAll('[data-detail]')).map((d) => d.getAttribute('data-detail'))).toEqual([U.a]);
+    await click(document.querySelector(`[data-inviter="${U.a}"]`)!);
+    expect(document.querySelector('[data-detail]')).toBe(null);
+
+    const search = screen.getByPlaceholderText('名前・IDで探す（招待された人でも）');
+    await change(search, 'あい');
+    expect(Array.from(document.querySelectorAll('[data-inviter]')).map((r) => r.getAttribute('data-inviter'))).toEqual([U.b, U.a]);
+    await change(search, U.c.slice(-3));
+    expect(Array.from(document.querySelectorAll('[data-inviter]')).map((r) => r.getAttribute('data-inviter'))).toEqual([U.b]);
+    await change(search, 'いない人');
+    expect(screen.getByText('見つかりません。')).toBeTruthy();
+  });
+
   it('保存・取得に失敗したとき', async () => {
     routes({ [`POST ${A}`]: () => ({ status: 400, json: { error: '男性の日数は0〜365の整数で入力してください' } }) });
     await renderPage();

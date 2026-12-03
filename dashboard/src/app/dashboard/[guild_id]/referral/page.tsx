@@ -5,7 +5,8 @@ import { toast } from 'react-hot-toast';
 import PageHeader from '@/components/PageHeader';
 import ChannelSelect from '@/components/ChannelSelect';
 import RoleSelect from '@/components/RoleSelect';
-import { DEFAULT_REFERRAL_SETTINGS, GENDER_LABELS, MAX_DAYS, MAX_MILESTONES, Milestone, ReferralMode, ReferralSettings, RewardMode, STATUS_LABELS } from '@/lib/referral';
+import InviterTable from './InviterTable';
+import { summarizeInviters, DEFAULT_REFERRAL_SETTINGS, GENDER_LABELS, MAX_DAYS, MAX_MILESTONES, Milestone, ReferralMode, ReferralSettings, RewardMode, STATUS_LABELS } from '@/lib/referral';
 
 interface Referral {
   invitee_id: string;
@@ -51,6 +52,7 @@ export default function ReferralPage({ params }: { params: { guild_id: string } 
   const [settings, setSettings] = useState<ReferralSettings>(DEFAULT_REFERRAL_SETTINGS);
   const [referrals, setReferrals] = useState<Referral[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
+  const [rewards, setRewards] = useState<Record<string, number>>({});
   const [roles, setRoles] = useState<{ id: string; name: string; color?: number }[]>([]);
   const [channels, setChannels] = useState<{ id: string; name: string; type: number }[]>([]);
   const [panelChannel, setPanelChannel] = useState('');
@@ -63,6 +65,7 @@ export default function ReferralPage({ params }: { params: { guild_id: string } 
     setSettings(data.settings);
     setReferrals(data.referrals ?? []);
     setNames(data.names ?? {});
+    setRewards(data.rewards ?? {});
   }, [api]);
 
   useEffect(() => {
@@ -249,6 +252,12 @@ export default function ReferralPage({ params }: { params: { guild_id: string } 
             {busy === 'panel' ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} 設置
           </button>
         </div>
+      </section>
+
+      <section className={card}>
+        <h2 className="font-bold">招待した人ごと</h2>
+        <p className="text-xs text-zinc-500">誰が何人招待したか。行を押すと、その人が招待した人を表示します。</p>
+        <InviterTable inviters={summarizeInviters(referrals, rewards)} who={who} />
       </section>
 
       <section className={card}>

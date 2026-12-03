@@ -73,6 +73,15 @@ export const REFERRAL_SCHEMA = [
   "ALTER TABLE referral_settings ADD COLUMN IF NOT EXISTS reward_mode TEXT NOT NULL DEFAULT 'per_person'",
   'ALTER TABLE referral_settings ADD COLUMN IF NOT EXISTS reward_per_person INT NOT NULL DEFAULT 0',
   "ALTER TABLE referral_settings ADD COLUMN IF NOT EXISTS reward_milestones JSONB NOT NULL DEFAULT '[]'",
+  `CREATE TABLE IF NOT EXISTS referral_rewards (
+    guild_id BIGINT NOT NULL,
+    inviter_id BIGINT NOT NULL,
+    kind TEXT NOT NULL,
+    key BIGINT NOT NULL,
+    amount INT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (guild_id, inviter_id, kind, key)
+  )`,
 ];
 
 export const STATUS_LABELS: Record<string, string> = { pending: '承認待ち', approved: '入界待ち', established: '成立' };
@@ -123,4 +132,53 @@ export function parseReferralSettings(body: any): { value?: ReferralSettings; er
     if (value.reward_mode === 'milestone' && !value.reward_milestones.length) return { error: '達成報酬を1つ以上追加してください' };
   }
   return { value };
+}
+
+export interface ReferralRow {
+  invitee_id: string;
+  inviter_id: string;
+  status: string;
+  gender: string | null;
+  bonus_days: number;
+  created_at: string;
+}
+
+export interface InviterSummary {
+  inviter_id: string;
+  /** 成立した人数と、その性別ごとの内訳 */
+  established: number;
+  male: number;
+  female: number;
+  other: number;
+  pending: number;
+  approved: number;
+  bonus_days: number;
+  /** もらった報酬（通貨）の合計 */
+  reward: number;
+  /** 招待した人の一覧（新しい順） */
+  invitees: ReferralRow[];
+}
+
+/** 招待を「招待した人」ごとにまとめる。成立の多い順（同じなら全体の人数、ID の順） */
+export function summarizeInviters(rows: ReferralRow[], rewards: Record<string, number> = {}): InviterSummary[] {
+  const map = new Map<string, InviterSummary>();
+  for (const r of rows) {
+    let s = map.get(r.inviter_id);
+    if (!s) {
+      s = { inviter_id: r.inviter_id, established: 0, male: 0, female: 0, other: 0, pending: 0, approved: 0, bonus_days: 0, reward: Number(rewards[r.inviter_id]) || 0, invitees: [] };
+      map.set(r.inviter_id, s);
+    }
+    s.invitees.push(r);
+    if (r.status === 'established') {
+      s.established += 1;
+      s.bonus_days += Number(r.bonus_days) || 0;
+      if (r.gender === 'male') s.male += 1;
+      else if (r.gender === 'female') s.female += 1;
+      else s.other += 1;
+    } else if (r.status === 'pending') s.pending += 1;
+    else if (r.status === 'approved') s.approved += 1;
+  }
+  const list = Array.from(map.values());
+  for (const s of list) s.invitees.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  return list.sort((a, b) => b.established - a.established || b.invitees.length - a.invitees.length || a.inviter_id.localeCompare(b.inviter_id));
 }

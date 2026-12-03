@@ -41,7 +41,7 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
     )).rows[0];
     const rows = (await pool.query(
       `SELECT invitee_id::text, inviter_id::text, status, gender, bonus_days, created_at, established_at FROM referrals
-       WHERE guild_id = $1::bigint ORDER BY created_at DESC LIMIT 300`,
+       WHERE guild_id = $1::bigint ORDER BY created_at DESC LIMIT 5000`,
       [guildId]
     )).rows;
     return NextResponse.json({
@@ -50,6 +50,10 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
         reward_milestones: Array.isArray(s.reward_milestones) ? s.reward_milestones : [],
       } : DEFAULT_REFERRAL_SETTINGS,
       referrals: rows,
+      rewards: Object.fromEntries((await pool.query(
+        'SELECT inviter_id::text, SUM(amount)::int AS total FROM referral_rewards WHERE guild_id = $1::bigint GROUP BY inviter_id',
+        [guildId]
+      )).rows.map((r: any) => [r.inviter_id, Number(r.total)])),
       names: rows.length ? await memberNames(guildId) : {},
     });
   } catch (error) {

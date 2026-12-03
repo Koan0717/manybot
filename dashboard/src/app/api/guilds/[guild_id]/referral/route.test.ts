@@ -2,14 +2,14 @@
  * 招待と評価期間の API のテスト。DB は作り物にして、保存する値・パネル設置の依頼・取り消しで延ばした日数を戻すことを確かめる。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_REFERRAL_SETTINGS, parseReferralSettings } from '@/lib/referral';
+import { DEFAULT_REFERRAL_SETTINGS, parseReferralSettings, summarizeInviters } from '@/lib/referral';
 
 const G = '555555555555555555';
 const R1 = '100000000000000001';
 const R2 = '100000000000000002';
 const CH = '200000000000000001';
 
-const db = vi.hoisted(() => ({ settings: null as any, referrals: [] as any[], periods: {} as Record<string, number>, requests: [] as any[][], queries: [] as string[], members: null as any[] | null }));
+const db = vi.hoisted(() => ({ rewardRows: [] as any[], settings: null as any, referrals: [] as any[], periods: {} as Record<string, number>, requests: [] as any[][], queries: [] as string[], members: null as any[] | null }));
 
 vi.mock('@/lib/discordApi', () => ({
   botRequest: async () => {
@@ -22,6 +22,7 @@ vi.mock('@/lib/db', () => ({
     query: async (sql: string, p: any[] = []) => {
       db.queries.push(sql);
       if (/^\s*(CREATE|ALTER)/.test(sql)) return { rows: [] };
+      if (sql.includes('FROM referral_rewards')) return { rows: db.rewardRows };
       if (sql.includes('FROM referral_settings')) return { rows: db.settings ? [db.settings] : [] };
       if (/FROM referrals\s+WHERE guild_id/.test(sql) && sql.trim().startsWith('SELECT')) return { rows: db.referrals };
       if (sql.startsWith('INSERT INTO referral_settings')) {
@@ -57,7 +58,7 @@ const req = (method: string, body?: any, query = '') => new Request(`http://x/ap
 const ref = (over: any) => ({ invitee_id: R1, inviter_id: R2, status: 'established', gender: 'female', bonus_days: 3, created_at: '2026-12-01', established_at: null, ...over });
 
 beforeEach(() => {
-  Object.assign(db, { settings: null, referrals: [], periods: {}, requests: [], queries: [], members: null });
+  Object.assign(db, { rewardRows: [], settings: null, referrals: [], periods: {}, requests: [], queries: [], members: null });
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -97,10 +98,32 @@ describe('parseReferralSettings', () => {
   });
 });
 
+describe('summarizeInviters', () => {
+  it('招待した人ごとにまとめ、成立の多い順に並べる', () => {
+    const rows = [
+      ref({ invitee_id: '1', inviter_id: 'Y', status: 'pending', gender: null, bonus_days: 0, created_at: '2026-12-01' }),
+      ref({ invitee_id: '2', inviter_id: 'B', status: 'established', gender: 'male', bonus_days: 2, created_at: '2026-12-02' }),
+      ref({ invitee_id: '3', inviter_id: 'Y', status: 'approved', gender: null, bonus_days: 0, created_at: '2026-12-03' }),
+      ref({ invitee_id: '4', inviter_id: 'C', status: 'established', gender: 'female', bonus_days: 3, created_at: '2026-12-01' }),
+      ref({ invitee_id: '5', inviter_id: 'C', status: 'established', gender: null, bonus_days: 0, created_at: '2026-12-05' }),
+      ref({ invitee_id: '6', inviter_id: 'D', status: 'pending', gender: null, bonus_days: 0, created_at: '2026-12-01' }),
+    ];
+    const out = summarizeInviters(rows, { C: 800 });
+    expect(out.map((s) => s.inviter_id)).toEqual(['C', 'B', 'Y', 'D']);  // 成立が同じなら招待した人数の多い順
+    const { invitees, ...c } = out[0];
+    expect(c).toEqual({ inviter_id: 'C', established: 2, male: 0, female: 1, other: 1, pending: 0, approved: 0, bonus_days: 3, reward: 800 });
+    expect(invitees.map((r) => r.invitee_id)).toEqual(['5', '4']);
+    expect(out[2]).toMatchObject({ established: 0, pending: 1, approved: 1, reward: 0 });
+    expect(out[2].invitees.map((r) => r.invitee_id)).toEqual(['3', '1']);
+    expect(summarizeInviters([])).toEqual([]);
+  });
+});
+
 describe('GET', () => {
   it('設定が無ければ既定値。招待の一覧とメンバー名を返す', async () => {
-    expect(await (await GET(req('GET'), ctx)).json()).toEqual({ settings: DEFAULT_REFERRAL_SETTINGS, referrals: [], names: {} });
-    expect(db.queries.filter((q) => q.includes('CREATE')).length).toBe(3);
+    expect(await (await GET(req('GET'), ctx)).json()).toEqual({ settings: DEFAULT_REFERRAL_SETTINGS, referrals: [], rewards: {}, names: {} });
+    expect(db.queries.some((q) => q.includes('LIMIT 5000'))).toBe(true);
+    expect(db.queries.filter((q) => q.includes('CREATE')).length).toBe(4);
     db.settings = { ...DEFAULT_REFERRAL_SETTINGS, mode: 'select', male_role_ids: null, reward_milestones: null };
     db.referrals = [ref({})];
     db.members = [{ user: { id: R1, username: 'a', global_name: 'あ' }, nick: null }, { user: { id: R2, username: 'b' }, nick: 'ニック' }];
@@ -110,6 +133,8 @@ describe('GET', () => {
     expect((await (await GET(req('GET'), ctx)).json()).settings.reward_milestones).toEqual([{ count: 3, amount: 500 }]);
     expect(data.names).toEqual({ [R1]: 'あ', [R2]: 'ニック' });
     expect(data.referrals).toEqual([ref({})]);
+    db.rewardRows = [{ inviter_id: R2, total: '1500' }];
+    expect((await (await GET(req('GET'), ctx)).json()).rewards).toEqual({ [R2]: 1500 });
     db.members = null;
     expect((await (await GET(req('GET'), ctx)).json()).names).toEqual({});
   });
