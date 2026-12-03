@@ -2,8 +2,21 @@ import { NextResponse } from 'next/server';
 import { getPool } from '@/lib/db';
 import { jsonError, requireGuildMember } from '@/lib/memberAuth';
 import { loadCasinoSettings } from '@/lib/casino/settings';
-import { claimedMilestones, deleteRpgSave, loadNpcCharacters, loadPlayerCharacter, loadRpgSave, loadRpgSettings, writeRpgSave } from '@/lib/rpg/server';
+import { loadRoleKinds } from '@/lib/memberRoles';
+import { rankOf } from '@/lib/rpg/items';
+import {
+  claimedMilestones,
+  deleteRpgSave,
+  loadNpcCharacters,
+  loadPlayerCharacter,
+  loadRpgProfile,
+  loadRpgSave,
+  loadRpgSettings,
+  writeRpgSave,
+} from '@/lib/rpg/server';
 import { sanitizeRpgSave } from '@/lib/rpg/shared';
+import { pendingRewards } from '@/lib/rpg/events';
+import { staffRole } from '@/lib/rpg/staff';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +24,7 @@ const displayNameOf = (m: { nick?: string | null; user: { username: string; glob
 
 /**
  * GET /api/member/guilds/[guild_id]/rpg
- * RPG が有効か・ゲームの設定（報酬額など）・自分のセーブデータ・受け取り済みの報酬・キャラの見た目。
+ * RPG が有効か・ゲームの設定（報酬額など）・自分のセーブデータ・受け取り済みの報酬・キャラの見た目・VC ポイント。
  */
 export async function GET(request: Request, { params }: { params: { guild_id: string } }) {
   const access = await requireGuildMember(request, params.guild_id);
@@ -21,12 +34,16 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
     const pool = await getPool(guildId);
     const settings = await loadRpgSettings(pool, guildId);
     if (!settings.is_enabled) return NextResponse.json({ enabled: false });
-    const [save, claimed, casino, npcs, avatar] = await Promise.all([
+    const rank = rankOf(member.roles, await loadRoleKinds(pool, guildId));
+    const [save, claimed, casino, npcs, avatar, profile, pending_rewards, staff_role] = await Promise.all([
       loadRpgSave(pool, guildId, session.discord_id),
       claimedMilestones(pool, guildId, session.discord_id),
       loadCasinoSettings(pool, guildId).catch(() => null),
       loadNpcCharacters(pool, guildId),
       settings.allow_custom_avatar ? loadPlayerCharacter(pool, guildId, session.discord_id) : null,
+      loadRpgProfile(pool, guildId, session.discord_id, settings, rank, member.roles),
+      pendingRewards(pool, guildId, session.discord_id),
+      staffRole(pool, guildId, member.roles).catch(() => null),
     ]);
     return NextResponse.json({
       enabled: true,
@@ -37,6 +54,9 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
       claimed,
       npcs,
       avatar,
+      profile,
+      pending_rewards,
+      staff_role,
     });
   } catch (e) {
     console.error('member rpg GET failed:', e);

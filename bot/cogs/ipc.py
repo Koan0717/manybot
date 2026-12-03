@@ -132,6 +132,14 @@ class IPC(commands.Cog):
                                 except Exception as e:
                                     print(f"[IPC ERROR] Failed to send circle report {req['panel_id']}: {e}")
                                     await mark_circle_report_failed(guild_id, int(req["panel_id"]), "Botの送信処理でエラーが起きました")
+                        elif panel_type == "rpg_event_notify":
+                            # RPG のイベント報酬を配った人へ DM でお知らせする
+                            try:
+                                from cogs.rpg_notify import notify_rpg_events
+                                n = await notify_rpg_events(guild)
+                                print(f"[IPC] Sent {n} RPG event reward notices for guild {guild_id}")
+                            except Exception as e:
+                                print(f"[IPC ERROR] Failed to send RPG event reward notices: {e}")
                         elif panel_type == "reload_call_board":
                             try:
                                 print(f"[IPC] Processed reload_call_board for guild {guild_id}")

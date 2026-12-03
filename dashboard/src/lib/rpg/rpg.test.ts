@@ -119,6 +119,21 @@ describe('RPG のマップ', () => {
 });
 
 describe('RPG の設定・セーブデータ', () => {
+  it('VCポイントの設定項目の初期値と範囲', () => {
+    const s = normalizeRpgSettings({ points_per_level: 999, realloc_cost: -5, stat_gain: { hp: 0, atk: 99 } });
+    expect(s.points_per_level).toBe(20);
+    expect(s.realloc_cost).toBe(0);
+    expect(s.stat_gain).toEqual({ hp: 1, atk: 10, mag: 1, def: 1 });
+    expect(normalizeRpgSettings({}).stat_gain).toEqual({ hp: 5, atk: 1, mag: 1, def: 1 });
+    expect(normalizeRpgSettings({}).points_per_level).toBe(3);
+    expect(normalizeRpgSettings({}).realloc_cost).toBe(1000);
+  });
+  it('古いセーブは挑戦度 0', () => {
+    const s = sanitizeRpgSave({ attr: 'fire' })!;
+    expect(s.challenge).toBe(0);
+    expect(s.streak).toBe(0);
+    expect(sanitizeRpgSave({ attr: 'fire', challenge: 99 })!.challenge).toBe(5);
+  });
   it('設定の足りない値は既定値で埋め、範囲外は丸める', () => {
     const s = normalizeRpgSettings({ is_enabled: true, exp_rate: 99999, rewards: { exam_pass: -5, tower_clear: '200' }, difficulty: 'nightmare' });
     expect(s.is_enabled).toBe(true);
@@ -202,5 +217,36 @@ describe('RPG のキャラの見た目', () => {
 
   it('キャラの型紙はどの行も16文字', () => {
     for (const g of templateRows()) for (const row of g) expect(row.length).toBe(16);
+  });
+});
+
+describe('素材集めの設定', () => {
+  it('既定値と範囲', () => {
+    const d = normalizeRpgSettings({});
+    expect(d.drop_daily_limit).toBe(30);
+    expect(d.gather_cooldown_min).toBe(60);
+    const s = normalizeRpgSettings({ drop_daily_limit: 999, gather_cooldown_min: 1 });
+    expect(s.drop_daily_limit).toBe(200);
+    expect(s.gather_cooldown_min).toBe(5);
+    expect(normalizeRpgSettings({ drop_daily_limit: -3, gather_cooldown_min: 99999 })).toMatchObject({ drop_daily_limit: 0, gather_cooldown_min: 1440 });
+  });
+});
+
+describe('闘技場の設定', () => {
+  it('同じ相手に1日に挑める回数: 既定 3、1〜20', () => {
+    expect(normalizeRpgSettings({}).pvp_daily_per_opponent).toBe(3);
+    expect(normalizeRpgSettings({ pvp_daily_per_opponent: 0 }).pvp_daily_per_opponent).toBe(1);
+    expect(normalizeRpgSettings({ pvp_daily_per_opponent: 99 }).pvp_daily_per_opponent).toBe(20);
+  });
+});
+
+describe('闘技場のマップ', () => {
+  it('魔法訓練場の奥から入れて、受付がいる', () => {
+    const arena = MAPS.arena;
+    expect(arena).toBeTruthy();
+    expect(arena.npcs.some((n) => n.id === 'arena_clerk')).toBe(true);
+    expect(MAPS.training.warps.some((w) => w.to === 'arena')).toBe(true);
+    expect(arena.warps.some((w) => w.to === 'training')).toBe(true);
+    expect(arena.encounter).toBeUndefined();
   });
 });

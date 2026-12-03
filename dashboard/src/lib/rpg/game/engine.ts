@@ -1,12 +1,38 @@
 import type { RpgFriend, RpgMilestone, RpgSave, RpgSettings } from '../shared';
 import { RPG_FRIENDS, CHAPTER_LABELS } from '../shared';
 import { TILE, TILE_INFO, TileAtlas, Sprite, buildMonsters, buildObjects, buildPerson, buildTiles, makeCanvas, rng } from './art';
-import { ATTRS, BOND_NAMES, DIFFICULTY_RATE, ENEMIES, EQUIPS, EnemyDef, FRIENDS, ITEMS, MAX_LEVEL, SPELLS, expToNext, knownSpells, statsAt } from './data';
+import {
+  ATTRS,
+  BOND_NAMES,
+  DIFFICULTY_RATE,
+  ENEMIES,
+  EQUIPS,
+  EnemyDef,
+  FRIENDS,
+  ITEMS,
+  MAX_LEVEL,
+  SPELLS,
+  SpellDef,
+  expToNext,
+  knownSpells,
+  statsAt,
+} from './data';
 import { Dir, LOOKS, MAPS, MapDef, NpcDef, respawnPoint } from './maps';
 import { runNpc, runSign, runOpening } from './story';
 import { renderMap, type RenderedMap } from './mapRender';
 import { buildCustomSprite, spriteDrawSize, type CustomChar } from './custom';
 import { buildBattleBg, buildNightCastle, BG_H } from './battleBg';
+import type { RpgLearnedSpell, RpgProfileView } from '../server';
+import { GATHER_POINTS, type RpgRecipe } from '../crafting';
+import { RPG_STAT_KEYS, RPG_STAT_LABELS, allocTotal, type RpgAlloc } from '../stats';
+import type { RpgPendingReward } from '../events';
+import type { EquipSlot, RpgOwnedItem } from '../inventory';
+import { RPG_RANK_LABELS, rankAtLeast, type RpgItemDef, type RpgRank } from '../items';
+import type { RpgShopListing } from '../shop';
+import { RPG_JOB_LABELS } from '../jobs';
+import type { PvpEvent, PvpFighterState, PvpMove } from '../battle/pvp';
+import type { PvpOverview, PvpView } from '../pvpServer';
+import { MAX_CHALLENGE, challengeEnemyRate, challengeRewardRate, nextChallenge, enemyScales } from '../difficulty';
 
 // ───────────────────────── 定数 ─────────────────────────
 
@@ -41,6 +67,64 @@ export interface GameOptions {
   avatar?: CustomChar | null;
   /** ダッシュボードで変えた NPC（キーは LOOKS のキー） */
   npcs?: Record<string, CustomChar>;
+  /** VC ポイント（サーバーで計算したもの） */
+  profile?: RpgProfileView | null;
+  /** VC ポイントを振り分けて保存する。成功なら新しい profile、失敗なら表示する文 */
+  onAllocate?: (alloc: RpgAlloc) => Promise<RpgProfileView | string>;
+  /** 届いているイベント報酬（受け取る前） */
+  pendingRewards?: RpgPendingReward[];
+  /** イベント報酬を受け取る。成功なら表示する文と新しい profile、失敗なら表示する文 */
+  onClaimRewards?: () => Promise<{ text: string; profile?: RpgProfileView } | string>;
+  /** サーバー側の持ち物・ショップ（失敗は表示する文） */
+  server?: RpgServerApi;
+}
+
+export interface RpgServerApi {
+  inventory(): Promise<RpgOwnedItem[] | string>;
+  equip(slot: EquipSlot, invId: string | null): Promise<RpgProfileView | string>;
+  shop(): Promise<{ listings: RpgShopListing[]; balance: number; rank: RpgRank } | string>;
+  buy(listingId: string): Promise<{ balance: number; item: RpgItemDef } | string>;
+  /** 戦闘に勝ったときの素材（何が落ちるかはサーバーが決める） */
+  drop?(enemies: string[]): Promise<{ items: { item_id: string; qty: number; name: string }[] } | string>;
+  /** マップの採集ポイントで採る */
+  gather?(pointId: string): Promise<{ item_id: string; qty: number; name: string } | string>;
+  /** 工房のレシピ・自分の素材の数 */
+  recipes?(): Promise<{ recipes: RpgRecipe[]; items: Record<string, RpgItemDef>; have: Record<string, number>; rank: RpgRank; balance: number } | string>;
+  craft?(recipeId: string): Promise<{ item: RpgItemDef; qty: number; balance: number | null } | string>;
+  /** 魔導書を使って魔法を覚える */
+  learn?(invId: string): Promise<{ spell: RpgLearnedSpell; profile: RpgProfileView } | string>;
+  /** 闘技場: 戦績・挑める相手・ランキング */
+  pvp?(): Promise<PvpOverview | string>;
+  /** 闘技場: 「挑戦を受けない」を切りかえる */
+  pvpOptOut?(value: boolean): Promise<true | string>;
+  /** 闘技場: 挑む */
+  pvpStart?(opponentId: string): Promise<PvpView | string>;
+  /** 闘技場: 1ターン進める（勝敗はサーバーが計算） */
+  pvpAct?(matchId: string, move: PvpMove): Promise<{ events: PvpEvent[]; view: PvpView } | string>;
+}
+
+/** 手に入れた品物の使い道 */
+function whereText(it: RpgItemDef): string {
+  if (it.type === 'material') return '持ち物に入れました。購買の「工房」で使えます。';
+  if (it.type === 'tome') return '購買の「工房」の「魔導書を読む」で覚えられます。';
+  return 'メニューの「そうび」で装備できます。';
+}
+
+/** 定義が見つからない魔法（使えないようにする） */
+const UNKNOWN_SPELL: SpellDef = { name: '？？？', mp: 999, kind: 'heal', target: 'self', power: 0, desc: '', color: '#888888' };
+
+/** 品物の上乗せを短く（例「攻+6 防+4」） */
+function statText(it: RpgItemDef): string {
+  const parts: [string, number][] = [
+    ['体', it.stats.hp],
+    ['攻', it.stats.atk],
+    ['魔', it.stats.mag],
+    ['防', it.stats.def],
+  ];
+  return parts
+    .filter(([, v]) => v)
+    .map(([k, v]) => `${k}${v > 0 ? '+' : ''}${v}`)
+    .join(' ');
 }
 
 // ───────────────────────── 描画の小物 ─────────────────────────
@@ -400,6 +484,8 @@ interface BEnemy {
   flash: number;
   dying: number;
   alive: boolean;
+  /** 魔物の絵の代わりに出す絵（闘技場の相手） */
+  img?: HTMLCanvasElement;
 }
 
 interface Popup {
@@ -419,6 +505,8 @@ interface BattleState {
   usedFriends: Set<string>;
   target: number | null;
   boss: boolean;
+  /** 闘技場の対戦中の自分（ストーリーの HP・MP の代わりに上に出す） */
+  pvp?: PvpFighterState;
 }
 
 // ───────────────────────── フィールドのキャラ ─────────────────────────
@@ -651,7 +739,8 @@ export class Game {
 
   // ───── 能力値 ─────
 
-  stats() {
+  /** VC ポイントの上乗せ前の能力（レベルとストーリーの装備だけ） */
+  baseStats() {
     const s = statsAt(this.save.attr, this.save.lv);
     const w = EQUIPS[this.save.weapon];
     const a = EQUIPS[this.save.armor];
@@ -665,14 +754,40 @@ export class Game {
     };
   }
 
+  /** VC ポイントの上乗せ */
+  /** VC ポイントとサーバー装備の上乗せの合計 */
+  get bonus(): RpgAlloc {
+    const v = this.o.profile?.bonus ?? { hp: 0, atk: 0, mag: 0, def: 0 };
+    const g = this.o.profile?.gear_bonus ?? { hp: 0, atk: 0, mag: 0, def: 0 };
+    const j = this.o.profile?.job_bonus ?? { hp: 0, atk: 0, mag: 0, def: 0 };
+    return { hp: v.hp + g.hp + j.hp, atk: v.atk + g.atk + j.atk, mag: v.mag + g.mag + j.mag, def: v.def + g.def + j.def };
+  }
+
+  stats() {
+    const s = this.baseStats();
+    const b = this.bonus;
+    return { ...s, maxhp: s.maxhp + b.hp, atk: s.atk + b.atk, mag: s.mag + b.mag, def: s.def + b.def };
+  }
+
+  /** 敵の強さの倍率（難易度設定 × 強さに合わせる × 挑戦度） */
+  private enemyScale = { hp: 1, atk: 1 };
+
   fullHeal() {
     const st = this.stats();
     this.save.hp = st.maxhp;
     this.save.mp = st.maxmp;
   }
 
+  /** 使える魔法の id（ストーリーで覚えたもの＋魔導書で覚えたもの） */
   spells() {
-    return knownSpells(this.save.attr, this.save.lv, this.save.extra_spells);
+    const list = knownSpells(this.save.attr, this.save.lv, this.save.extra_spells);
+    for (const sp of this.o.profile?.spells ?? []) if (!list.includes(sp.id)) list.push(sp.id);
+    return list;
+  }
+
+  /** 魔法の中身。魔導書の魔法（srv_）はサーバーの profile から */
+  spellDef(id: string): SpellDef {
+    return SPELLS[id] ?? this.o.profile?.spells?.find((s) => s.id === id) ?? UNKNOWN_SPELL;
   }
 
   addItem(id: string, n = 1) {
@@ -837,6 +952,8 @@ export class Game {
           this.loadMap(p.map, p.x, p.y, p.dir);
         }
         await this.fadeTo(0);
+        await this.resetNotice();
+        await this.eventRewards();
         return;
       }
       if (choice === 'はじめから') {
@@ -854,6 +971,8 @@ export class Game {
           this.o.save = null;
         }
         await this.newGame();
+        await this.resetNotice();
+        await this.eventRewards();
         return;
       }
     }
@@ -938,6 +1057,8 @@ export class Game {
       flags: [],
       bonds: { rio: 0, mina: 0, seira: 0 },
       play_seconds: 0,
+      challenge: 0,
+      streak: 0,
     };
     this.fullHeal();
     await this.fadeTo(1);
@@ -1130,6 +1251,20 @@ export class Game {
       });
       return;
     }
+    const gp = GATHER_POINTS.find((g) => g.map === this.map.id && ((g.x === tx && g.y === ty) || (g.x === p.x && g.y === p.y)));
+    if (gp && this.o.server?.gather) {
+      const srv = this.o.server;
+      this.runScript(async () => {
+        const r = await srv.gather!(gp.id);
+        if (typeof r === 'string') {
+          await this.say(`${gp.label}。\n……${r}`);
+          return;
+        }
+        this.sfx('chest');
+        await this.say(`${gp.label}。\n${r.name}を ${r.qty} つ採った！（サーバーの持ち物）`);
+      });
+      return;
+    }
     const chest = this.chestAt(tx, ty);
     if (chest) {
       this.runScript(async () => {
@@ -1199,13 +1334,19 @@ export class Game {
     this.syncPosition();
     let sel = 0;
     for (;;) {
-      const items = ['ステータス', 'まほう', 'どうぐ', 'きずな', 'セーブ', 'とじる'];
+      const items = ['ステータス', 'のうりょく', 'そうび', 'まほう', 'どうぐ', 'きずな', 'セーブ', 'とじる'];
       const i = await this.list({ items: items.map((label) => ({ label })), x: W - 196, y: 16, w: 180, start: sel });
       if (i < 0 || items[i] === 'とじる') return;
       sel = i;
       switch (items[i]) {
         case 'ステータス':
           await this.view((g, ctx) => g.drawStatus(ctx));
+          break;
+        case 'のうりょく':
+          await this.allocMenu();
+          break;
+        case 'そうび':
+          await this.gearMenu();
           break;
         case 'まほう':
           await this.spellMenu(false);
@@ -1226,6 +1367,327 @@ export class Game {
     }
   }
 
+  /** VC ポイントの振り分け（ゲームの中では足すだけ。振り直しはメンバー画面で） */
+  private async allocMenu() {
+    const p = this.o.profile;
+    if (!p || !this.o.onAllocate) {
+      await this.say('今は能力ポイントを振り分けられません。');
+      return;
+    }
+    const gain = this.settings.stat_gain;
+    const draft = { ...p.alloc };
+    let sel = 0;
+    for (;;) {
+      const left = p.available - allocTotal(draft);
+      const changed = allocTotal(draft) !== allocTotal(p.alloc);
+      if (left <= 0 && !changed) {
+        await this.say(
+          p.available > 0
+            ? 'ポイントはすべて振り分けました。\nVC（通話）でレベルが上がると、また増えます。\n（振り直しはメンバー画面の「RPG」からできます）'
+            : 'VC（通話）でレベルを上げると、能力ポイントがもらえます。\nポイントは 体力・攻撃力・魔力・防御力 に振り分けられます。'
+        );
+        return;
+      }
+      const items = [
+        ...RPG_STAT_KEYS.map((k) => ({ label: `${RPG_STAT_LABELS[k]}　${draft[k]} pt（+${draft[k] * gain[k]}）` })),
+        { label: changed ? '決定する' : '（＋して決定）' },
+        { label: 'やめる' },
+      ];
+      const i = await this.list({
+        title: `のうりょく　VC Lv ${p.vc_level}　残り ${left} pt`,
+        items,
+        x: 120,
+        y: 70,
+        w: 400,
+        start: sel,
+        cancel: true,
+        desc: (j) => (j < 4 ? `1ポイントで${RPG_STAT_LABELS[RPG_STAT_KEYS[j]]}が +${gain[RPG_STAT_KEYS[j]]}` : ''),
+      });
+      if (i < 0 || i === 5) return;
+      sel = i;
+      if (i < 4) {
+        if (left <= 0) {
+          this.sfx('buzz');
+          continue;
+        }
+        draft[RPG_STAT_KEYS[i]]++;
+        this.sfx('cursor');
+        continue;
+      }
+      if (!changed) continue;
+      const r = await this.o.onAllocate(draft);
+      if (typeof r === 'string') {
+        this.sfx('buzz');
+        await this.say(r);
+        return;
+      }
+      this.o.profile = r;
+      this.sfx('level');
+      await this.say('能力ポイントを振り分けました！');
+      return;
+    }
+  }
+
+  /** 届いているイベント報酬を見せて受け取る（開始時に1回） */
+  private async eventRewards() {
+    const list = this.o.pendingRewards;
+    if (!list?.length || !this.o.onClaimRewards) return;
+    this.o.pendingRewards = [];
+    const cur = this.o.currencyName;
+    await this.say([
+      '🎁 イベント報酬が届いています！',
+      ...list.map((r) => `「${r.name}」\n${[...r.item_labels, ...(r.rewards.currency > 0 ? [`${r.rewards.currency} ${cur}`] : [])].join('、')}`),
+    ]);
+    const r = await this.o.onClaimRewards();
+    if (typeof r === 'string') {
+      this.sfx('buzz');
+      await this.say(r);
+      return;
+    }
+    if (r.profile) this.o.profile = r.profile;
+    this.sfx('chest');
+    await this.say(r.text);
+  }
+
+  /** サーバーの品物を装備する（武器・防具・称号） */
+  private async gearMenu() {
+    const srv = this.o.server;
+    if (!srv) {
+      await this.say('今はサーバーの装備を使えません。');
+      return;
+    }
+    const slots: [EquipSlot, string][] = [
+      ['weapon', '武器'],
+      ['armor', '防具'],
+      ['title', '称号'],
+    ];
+    let sel = 0;
+    for (;;) {
+      const eq = this.o.profile?.equipment;
+      const i = await this.list({
+        title: 'そうび（サーバーの品物）',
+        items: slots.map(([k, l]) => ({ label: l, right: eq?.[k]?.name ?? 'なし' })),
+        x: 120,
+        y: 70,
+        w: 400,
+        start: sel,
+        cancel: true,
+        desc: () => 'ストーリーの装備に上乗せされます',
+      });
+      if (i < 0) return;
+      sel = i;
+      const [slot, label] = slots[i];
+      const inv = await srv.inventory();
+      if (typeof inv === 'string') {
+        await this.say(inv);
+        return;
+      }
+      const owned = inv.filter((o) => o.item.type === slot);
+      if (!owned.length) {
+        await this.say(`${label}を持っていません。\n購買の「サーバーショップ」やイベント報酬で手に入ります。`);
+        continue;
+      }
+      const j = await this.list({
+        title: `${label}を選ぶ`,
+        items: [{ label: 'はずす' }, ...owned.map((o) => ({ label: o.item.name, right: o.equipped ? '装備中' : statText(o.item) }))],
+        x: 100,
+        y: 60,
+        w: 440,
+        rows: 7,
+        cancel: true,
+        desc: (k) => {
+          if (k === 0) return '';
+          const it = owned[k - 1].item;
+          return `${it.desc}${it.min_rank !== 'none' ? `（${RPG_RANK_LABELS[it.min_rank]}以上）` : ''}`;
+        },
+      });
+      if (j < 0) continue;
+      const r = await srv.equip(slot, j === 0 ? null : owned[j - 1].inv_id);
+      if (typeof r === 'string') {
+        this.sfx('buzz');
+        await this.say(r);
+        continue;
+      }
+      this.o.profile = r;
+      this.sfx('ok');
+    }
+  }
+
+  /** 購買の「サーバーショップ」（鯖内通貨で買う） */
+  private async serverShop() {
+    const srv = this.o.server;
+    if (!srv) return;
+    const data = await srv.shop();
+    if (typeof data === 'string') {
+      await this.say(data);
+      return;
+    }
+    const cur = this.o.currencyName;
+    if (!data.listings.length) {
+      await this.say('サーバーショップには、まだ何も並んでいないよ。', '購買のおばちゃん');
+      return;
+    }
+    let balance = data.balance;
+    let start = 0;
+    for (;;) {
+      const ls = data.listings;
+      const i = await this.list({
+        title: `サーバーショップ　${balance} ${cur}`,
+        items: ls.map((l) => {
+          const sold = l.stock !== null && l.stock <= 0;
+          const rankOk = rankAtLeast(data.rank, l.min_rank);
+          return {
+            label: l.item.name,
+            right: sold ? '売り切れ' : !rankOk ? `${RPG_RANK_LABELS[l.min_rank]}以上` : `${l.price} ${cur}`,
+            disabled: sold || !rankOk || balance < l.price,
+          };
+        }),
+        x: 80,
+        y: 50,
+        w: 480,
+        rows: 7,
+        start,
+        cancel: true,
+        desc: (k) => `${ls[k].item.desc} ${statText(ls[k].item)}`.trim(),
+      });
+      if (i < 0) return;
+      start = i;
+      const l = ls[i];
+      const c = await this.choose(`${l.item.name}を ${l.price} ${cur} で買いますか？\n（サーバーの通貨で払います）`, ['買う', 'やめる'], true);
+      if (c !== 0) continue;
+      const r = await srv.buy(l.id);
+      if (typeof r === 'string') {
+        this.sfx('buzz');
+        await this.say(r);
+        continue;
+      }
+      balance = r.balance;
+      if (l.stock !== null) l.stock--;
+      this.sfx('chest');
+      const where = whereText(r.item);
+      await this.say(`${r.item.name}を手に入れた！\n${where}`);
+    }
+  }
+
+  /** 工房: 素材とレシピで作る・魔導書を読む */
+  private async workshop() {
+    const srv = this.o.server;
+    if (!srv?.recipes || !srv.craft) return;
+    for (;;) {
+      const c = await this.choose('工房だよ。素材を持ってきたら、レシピで作ってあげる。', ['つくる', '魔導書を読む', 'やめる'], true);
+      if (c === 0) await this.craftMenu();
+      else if (c === 1) await this.readTomes();
+      else return;
+    }
+  }
+
+  private async craftMenu() {
+    const srv = this.o.server!;
+    const data = await srv.recipes!();
+    if (typeof data === 'string') {
+      await this.say(data);
+      return;
+    }
+    if (!data.recipes.length) {
+      await this.say('今は作れるレシピが無いみたい。', '工房');
+      return;
+    }
+    const cur = this.o.currencyName;
+    const name = (id: string) => data.items[id]?.name ?? id;
+    let start = 0;
+    for (;;) {
+      const rs = data.recipes;
+      const enough = (r: RpgRecipe) => r.inputs.every((i) => (data.have[i.item_id] ?? 0) >= i.qty);
+      const i = await this.list({
+        title: `工房　${data.balance} ${cur}`,
+        items: rs.map((r) => {
+          const rankOk = rankAtLeast(data.rank, r.min_rank);
+          return {
+            label: `${name(r.output.item_id)}${r.output.qty > 1 ? ` ×${r.output.qty}` : ''}`,
+            right: !rankOk ? `${RPG_RANK_LABELS[r.min_rank]}以上` : !enough(r) ? '素材不足' : r.cost > 0 ? `${r.cost} ${cur}` : 'つくれる',
+            disabled: !rankOk || !enough(r) || data.balance < r.cost,
+          };
+        }),
+        x: 60,
+        y: 40,
+        w: 520,
+        rows: 7,
+        start,
+        cancel: true,
+        desc: (k) =>
+          rs[k].inputs.map((x) => `${name(x.item_id)} ${data.have[x.item_id] ?? 0}/${x.qty}`).join('・') + (rs[k].cost > 0 ? `・${rs[k].cost} ${cur}` : ''),
+      });
+      if (i < 0) return;
+      start = i;
+      const r = rs[i];
+      const ok = await this.choose(`${name(r.output.item_id)}を作りますか？\n（素材を使います）`, ['つくる', 'やめる'], true);
+      if (ok !== 0) continue;
+      const res = await srv.craft!(r.id);
+      if (typeof res === 'string') {
+        this.sfx('buzz');
+        await this.say(res);
+        continue;
+      }
+      for (const x of r.inputs) data.have[x.item_id] = Math.max(0, (data.have[x.item_id] ?? 0) - x.qty);
+      if (res.balance !== null) data.balance = res.balance;
+      this.sfx('chest');
+      if (res.item.type === 'tome') {
+        await this.say(`${res.item.name}ができた！`);
+        const read = await this.choose('今すぐ読んで、魔法を覚えますか？', ['覚える', 'あとで'], true);
+        if (read === 0) await this.readTomes(res.item.id);
+      } else {
+        await this.say(`${res.item.name}ができた！\n${whereText(res.item)}`);
+      }
+    }
+  }
+
+  /** 持っている魔導書を読む（onlyId を渡すとその魔導書を1冊だけ） */
+  private async readTomes(onlyId?: string) {
+    const srv = this.o.server!;
+    if (!srv.learn) return;
+    const inv = await srv.inventory();
+    if (typeof inv === 'string') {
+      await this.say(inv);
+      return;
+    }
+    const tomes = inv.filter((o) => o.item.type === 'tome' && (!onlyId || o.item.id === onlyId));
+    if (!tomes.length) {
+      await this.say('魔導書を持っていない。');
+      return;
+    }
+    let pick = tomes[0];
+    if (!onlyId) {
+      const i = await this.list({
+        title: '魔導書を読む',
+        items: tomes.map((o) => ({ label: o.item.name, right: o.item.spell ? `MP${o.item.spell.mp}` : '' })),
+        x: 120,
+        y: 40,
+        w: 400,
+        rows: 6,
+        cancel: true,
+        desc: (k) => tomes[k].item.spell?.desc ?? tomes[k].item.desc,
+      });
+      if (i < 0) return;
+      pick = tomes[i];
+    }
+    const r = await srv.learn(pick.inv_id);
+    if (typeof r === 'string') {
+      this.sfx('buzz');
+      await this.say(r);
+      return;
+    }
+    this.o.profile = r.profile;
+    this.sfx('level');
+    await this.say(`${pick.item.name}を読んだ！\n魔法「${r.spell.name}」を覚えた！`);
+  }
+
+  /** VC レベルが下がって振り分けが白紙に戻ったときのお知らせ（1回だけ） */
+  private async resetNotice() {
+    if (!this.o.profile?.reset_notice) return;
+    this.o.profile = { ...this.o.profile, reset_notice: false };
+    await this.say('VCレベルが変わったため、能力ポイントを白紙に戻しました。\nメニューの「のうりょく」から振り直してください。');
+  }
+
   /** 戦闘中なら選んだ魔法の id を返す（使うのは呼んだ側） */
   async spellMenu(inBattle: boolean): Promise<string | null> {
     const ids = this.spells();
@@ -1237,7 +1699,7 @@ export class Game {
       const i = await this.list({
         title: `まほう　MP ${this.save.mp}/${this.stats().maxmp}`,
         items: ids.map((id) => {
-          const sp = SPELLS[id];
+          const sp = this.spellDef(id);
           const usable = this.save.mp >= sp.mp && (inBattle || sp.kind === 'heal');
           return { label: sp.name, right: `${sp.mp}`, disabled: !usable };
         }),
@@ -1245,16 +1707,16 @@ export class Game {
         y: inBattle ? 96 : 40,
         w: 360,
         rows: 6,
-        desc: (i) => SPELLS[ids[i]].desc,
+        desc: (i) => this.spellDef(ids[i]).desc,
       });
       if (i < 0) return null;
       const id = ids[i];
       if (inBattle) return id;
-      const sp = SPELLS[id];
+      const sp = this.spellDef(id);
       const st = this.stats();
       this.save.mp -= sp.mp;
       const before = this.save.hp;
-      this.save.hp = Math.min(st.maxhp, this.save.hp + Math.round(sp.power + st.mag * 0.8));
+      this.save.hp = Math.min(st.maxhp, this.save.hp + Math.round((sp.power + st.mag * 0.8) * (this.o.profile?.heal_rate ?? 1)));
       this.sfx('heal');
       await this.say(`${this.name}は${sp.name}を唱えた！\nHPが ${this.save.hp - before} 回復した。`);
     }
@@ -1295,12 +1757,240 @@ export class Game {
     return true;
   }
 
+  // ───────────────────────── 闘技場（PvP） ─────────────────────────
+
+  /** 闘技場の受付 */
+  async arena() {
+    const srv = this.o.server;
+    const clerk = this.npcName('arena_clerk', '闘技場の受付');
+    if (!srv?.pvp || !srv.pvpStart || !srv.pvpAct || !srv.pvpOptOut) {
+      await this.say('ここは闘技場。……今日はお休みです。', clerk);
+      return;
+    }
+    for (;;) {
+      const o = await srv.pvp();
+      if (typeof o === 'string') {
+        await this.say(o, clerk);
+        return;
+      }
+      if (o.active) {
+        await this.say('前の対戦がまだ終わっていません。続きから戦いましょう！', clerk);
+        await this.pvpFight(o.active);
+        continue;
+      }
+      const opts = ['挑む', '戦績とランキング', o.opt_out ? '挑戦を受ける' : '挑戦を受けない', 'やめる'];
+      const c = await this.choose(
+        `闘技場へようこそ！\n（あなたの戦績 ${o.record.wins}勝 ${o.record.losses}敗）\n今は、ほかの人からの挑戦を${o.opt_out ? '受けない設定です。' : '受けています。'}`,
+        opts,
+        true
+      );
+      if (c < 0 || c === 3) {
+        await this.say('またのお越しを！', clerk);
+        return;
+      }
+      if (c === 1) {
+        const lines = o.ranking.map((r, i) => `${i + 1}. ${r.name}　${r.wins}勝${r.losses}敗（${r.rate}%）`);
+        const pages = [`あなたの戦績は ${o.record.wins}勝 ${o.record.losses}敗${o.record.draws ? ` ${o.record.draws}分` : ''} です。`];
+        if (!lines.length) pages.push('ランキングには、まだ誰も載っていません。');
+        for (let i = 0; i < lines.length; i += 3) pages.push(`【ランキング】\n${lines.slice(i, i + 3).join('\n')}`);
+        await this.say(pages, clerk);
+        continue;
+      }
+      if (c === 2) {
+        const r = await srv.pvpOptOut(!o.opt_out);
+        await this.say(
+          typeof r === 'string'
+            ? r
+            : o.opt_out
+              ? 'これで、ほかの人から挑まれるようになりました。'
+              : 'これで、ほかの人から挑まれなくなりました。（オンの間は、あなたからも挑めません）',
+          clerk
+        );
+        continue;
+      }
+      if (o.opt_out) {
+        await this.say('「挑戦を受けない」がオンのままでは挑めません。先にオフにしてください。', clerk);
+        continue;
+      }
+      if (!o.opponents.length) {
+        await this.say('今は挑める相手がいません。', clerk);
+        continue;
+      }
+      const i = await this.list({
+        title: `だれに挑む？（同じ相手は1日${o.daily_limit}回まで）`,
+        items: o.opponents.map((p) => ({ label: p.name, right: `${p.wins}勝${p.losses}敗`, disabled: p.left_today <= 0 })),
+        x: 16,
+        y: 40,
+        w: 520,
+        rows: 8,
+        desc: (k) => `${ATTRS[o.opponents[k].attr].name}属性　今日はあと${o.opponents[k].left_today}回挑めます`,
+      });
+      if (i < 0) continue;
+      const v = await srv.pvpStart(o.opponents[i].user_id);
+      if (typeof v === 'string') {
+        await this.say(v, clerk);
+        continue;
+      }
+      await this.say(
+        [
+          `${v.foe.name}さんとの対戦です。相手の動きはコンピューターが決めます。`,
+          '闘技場では、VCのポイント・サーバーの装備・魔導書の魔法だけで戦います。回復薬は使えません。……はじめ！',
+        ],
+        clerk
+      );
+      await this.pvpFight(v);
+    }
+  }
+
+  /** 闘技場の対戦。勝敗はサーバーが計算し、ここは結果を見せるだけ（ストーリーの HP・MP は変えない） */
+  private async pvpFight(start: PvpView) {
+    const srv = this.o.server!;
+    let v = start;
+    const foe: BEnemy = {
+      key: 'pvp',
+      def: ENEMIES.dummy,
+      name: v.foe.name,
+      hp: v.foe.hp,
+      maxhp: v.foe.maxhp,
+      atk: v.foe.atk,
+      df: v.foe.def,
+      mag: v.foe.mag,
+      spd: v.foe.spd,
+      flash: 0,
+      dying: 0,
+      alive: v.foe.hp > 0,
+      img: buildPerson(ATTRS[v.foe.attr].look)[0][0],
+    };
+    this.sfx('buzz');
+    await this.fadeTo(1);
+    this.battle = { enemies: [foe], bg: 'hall', popups: [], shake: 0, burst: null, usedFriends: new Set(), target: null, boss: true, pvp: { ...v.me } };
+    this.mode = 'battle';
+    await this.fadeTo(0);
+    const b = this.battle;
+    await this.bmsg(`${v.foe.name}（${ATTRS[v.foe.attr].name}属性）が 立ちはだかった！`, 1000);
+    while (!v.over) {
+      const move = await this.pvpCommand(b.pvp!);
+      if (!move) continue;
+      const r = await srv.pvpAct!(v.match_id, move);
+      if (typeof r === 'string') {
+        await this.bmsg(`${r}\n（闘技場の受付で、続きから戦えます）`, 1800);
+        break;
+      }
+      await this.pvpShow(b, foe, r.events);
+      v = r.view;
+      b.pvp = { ...v.me };
+      foe.hp = v.foe.hp;
+    }
+    if (v.over) {
+      if (v.result === 'win') {
+        this.sfx('win');
+        await this.bmsg(`${v.foe.name}に 勝った！`, 1400);
+      } else if (v.result === 'lose') await this.bmsg(`${v.foe.name}に 負けてしまった……`, 1400);
+      else await this.bmsg('引き分けだった！', 1400);
+    }
+    await this.fadeTo(1);
+    this.battle = null;
+    this.mode = 'field';
+    await this.fadeTo(0);
+  }
+
+  private async pvpCommand(me: PvpFighterState): Promise<PvpMove | null> {
+    const c = await this.list({
+      items: [{ label: 'こうげき' }, { label: 'まほう', disabled: !me.spells.length }, { label: 'ぼうぎょ' }, { label: 'こうさん' }],
+      x: 16,
+      y: H - 196,
+      w: 170,
+      cancel: false,
+      prompt: `${me.name}は どうする？\n（ぼうぎょ: 受けるダメージ半分・MPが少し回復）`,
+      promptRect: { x: 192, y: H - 196, w: W - 208, h: 180 },
+    });
+    if (c === 0) return { kind: 'attack' };
+    if (c === 1) {
+      const i = await this.list({
+        title: `まほう　MP ${me.mp}/${me.maxmp}`,
+        items: me.spells.map((sp) => ({ label: sp.name, right: `MP ${sp.mp}`, disabled: sp.mp > me.mp })),
+        x: 16,
+        y: 96,
+        w: 360,
+        rows: 6,
+        desc: (k) => (me.spells[k].kind === 'heal' ? `HPを回復（威力 ${me.spells[k].power}）` : `相手を攻撃（威力 ${me.spells[k].power}）`),
+      });
+      return i < 0 ? null : { kind: 'spell', spell_id: me.spells[i].id };
+    }
+    if (c === 2) return { kind: 'guard' };
+    const ok = await this.choose('本当に降参しますか？（負けになります）', ['降参する', 'やめる'], true);
+    return ok === 0 ? { kind: 'surrender' } : null;
+  }
+
+  /** サーバーから返ってきた出来事を順に見せる */
+  private async pvpShow(b: BattleState, foe: BEnemy, events: PvpEvent[]) {
+    const me = b.pvp!;
+    const who = (by: 'a' | 'b') => (by === 'a' ? me.name : foe.name);
+    const hitMe = async (dmg: number) => {
+      me.hp = Math.max(0, me.hp - dmg);
+      b.shake = 300;
+      this.sfx('damage');
+      await this.bmsg(`${me.name}は ${dmg} のダメージを受けた！`, 800);
+    };
+    const hitFoe = async (dmg: number, color?: string) => {
+      this.hitEnemy(b, foe, dmg, color);
+      this.sfx('hit');
+      await this.bmsg(`${foe.name}に ${dmg} のダメージ！`, 800);
+    };
+    for (const e of events) {
+      if (e.t === 'guard') {
+        if (e.by === 'a') me.mp += e.mp;
+        await this.bmsg(`${who(e.by)}は 身を守っている。${e.mp ? `（MPが ${e.mp} 回復）` : ''}`, 800);
+      } else if (e.t === 'surrender') {
+        await this.bmsg(`${who(e.by)}は 降参した。`, 900);
+      } else if (e.t === 'miss') {
+        await this.bmsg(`${who(e.by)}の こうげき！`, 450);
+        await this.bmsg(`${who(e.by === 'a' ? 'b' : 'a')}は ひらりと身をかわした！`, 700);
+      } else if (e.t === 'attack') {
+        await this.bmsg(`${who(e.by)}の こうげき！${e.crit ? '　会心の一撃！' : ''}`, 500);
+        if (e.by === 'a') await hitFoe(e.dmg);
+        else await hitMe(e.dmg);
+      } else if (e.t === 'spell') {
+        if (e.by === 'a') me.mp = Math.max(0, me.mp - (me.spells.find((x) => x.id === e.spell_id)?.mp ?? 0));
+        await this.bmsg(`${who(e.by)}は ${e.name}を唱えた！`, 600);
+        if (e.heal !== undefined) {
+          if (e.by === 'a') me.hp = Math.min(me.maxhp, me.hp + e.heal);
+          else foe.hp = Math.min(foe.maxhp, foe.hp + e.heal);
+          this.sfx('heal');
+          await this.bmsg(`${who(e.by)}の HPが ${e.heal} 回復した！`, 900);
+        } else if (e.dmg !== undefined) {
+          this.sfx('magic');
+          b.burst = { color: e.color, t: 500, x: e.by === 'a' ? this.enemyX(0, 1) : W / 2, y: e.by === 'a' ? FLOOR - 80 : 60, all: false };
+          await this.wait(350);
+          if (e.by === 'a') await hitFoe(e.dmg, e.color);
+          else await hitMe(e.dmg);
+        }
+      } else if (e.t === 'timeout') {
+        await this.bmsg('時間切れ！ 残りの HP の多さで勝負が決まる。', 1100);
+      }
+      if (foe.hp <= 0 && foe.alive) {
+        foe.alive = false;
+        foe.dying = 500;
+      }
+    }
+  }
+
   async shop() {
     for (;;) {
-      const c = await this.choose(`いらっしゃい！ 何にする？\n（所持金 ${this.save.gold} G）`, ['道具を買う', '装備を買う', 'やめる'], true);
-      if (c < 0 || c === 2) {
+      const srvShop = `サーバーショップ（${this.o.currencyName}）`;
+      const opts = ['道具を買う', '装備を買う', ...(this.o.server ? [srvShop] : []), ...(this.o.server?.recipes ? ['工房でつくる'] : []), 'やめる'];
+      const c = await this.choose(`いらっしゃい！ 何にする？\n（所持金 ${this.save.gold} G）`, opts, true);
+      if (c < 0 || opts[c] === 'やめる') {
         await this.say('またおいで！', '購買のおばちゃん');
         return;
+      }
+      if (opts[c] === srvShop) {
+        await this.serverShop();
+        continue;
+      }
+      if (opts[c] === '工房でつくる') {
+        await this.workshop();
+        continue;
       }
       if (c === 0) {
         const ids = ['potion', 'hipotion', 'ether', 'elixir'];
@@ -1389,19 +2079,24 @@ export class Game {
 
   /** 戦闘。'win' | 'lose' | 'escape' */
   async fight(group: string[], opts: { boss?: boolean; noEscape?: boolean; scale?: number; sparring?: boolean } = {}): Promise<'win' | 'lose' | 'escape'> {
+    // 強さに合わせる（伸ばした能力に向き合う敵の能力だけ）× 挑戦度
+    const sc = enemyScales(this.baseStats(), this.bonus);
+    const ch = challengeEnemyRate(this.save.challenge);
+    this.enemyScale = { hp: sc.hp * ch, atk: sc.atk * ch };
     const rate = DIFFICULTY_RATE[this.settings.difficulty] * (opts.scale ?? 1);
+    const grow = (v: number) => v * (0.5 + rate * 0.5);
     const enemies: BEnemy[] = group.map((key) => {
       const d = ENEMIES[key];
-      const hp = Math.round(d.hp * rate);
+      const hp = Math.round(d.hp * rate * this.enemyScale.hp);
       return {
         key,
         def: d,
         name: d.name,
         hp,
         maxhp: hp,
-        atk: Math.round(d.atk * (0.5 + rate * 0.5)),
-        df: Math.round(d.def * (0.5 + rate * 0.5)),
-        mag: Math.round(d.mag * (0.5 + rate * 0.5)),
+        atk: Math.round(grow(d.atk) * this.enemyScale.atk),
+        df: Math.round(grow(d.def * ch)),
+        mag: Math.round(grow(d.mag) * this.enemyScale.atk),
         spd: d.spd,
         flash: 0,
         dying: 0,
@@ -1429,6 +2124,8 @@ export class Game {
     await this.bmsg(opts.boss ? `${names.join('と')}が 立ちはだかった！` : `${names.join('と')}が あらわれた！`, 1000);
 
     let result: 'win' | 'lose' | 'escape' = 'lose';
+    let turns = 0;
+    const hpAtStart = this.save.hp;
     for (;;) {
       const alive = b.enemies.filter((e) => e.alive);
       if (!alive.length) {
@@ -1442,6 +2139,7 @@ export class Game {
       // コマンド
       const act = await this.chooseAction(b, !!(opts.boss || opts.noEscape));
       if (!act) continue;
+      turns++;
       if (act.kind === 'escape') {
         const st = this.stats();
         const maxSpd = Math.max(...alive.map((e) => e.spd));
@@ -1468,10 +2166,11 @@ export class Game {
       }
     }
 
+    const bonusRate = challengeRewardRate(this.save.challenge);
     if (result === 'win') {
       this.sfx('win');
-      const expRate = this.settings.exp_rate / 100;
-      const goldRate = this.settings.gold_rate / 100;
+      const expRate = (this.settings.exp_rate / 100) * bonusRate;
+      const goldRate = (this.settings.gold_rate / 100) * bonusRate;
       const exp = Math.round(b.enemies.reduce((a, e) => a + e.def.exp, 0) * expRate * (opts.sparring ? 0.8 : 1));
       const gold = Math.round(b.enemies.reduce((a, e) => a + e.def.gold, 0) * goldRate * (opts.sparring ? 0.5 : 1));
       await this.bmsg(`${opts.boss ? b.enemies[0].def.name : 'まものたち'}を やっつけた！`, 1000);
@@ -1479,15 +2178,41 @@ export class Game {
       this.save.gold += gold;
       // 戦利品
       for (const e of b.enemies) {
-        if (e.def.drop && Math.random() < e.def.drop.rate) {
+        if (e.def.drop && Math.random() < e.def.drop.rate * bonusRate) {
           this.addItem(e.def.drop.item);
           await this.bmsg(`${e.def.name}は ${ITEMS[e.def.drop.item].name}を落としていった！`, 1100);
         }
       }
       await this.gainExp(exp);
+      // サーバーの素材（練習の戦いでは落とさない。失敗・上限は黙って進む）
+      const srv = this.o.server;
+      if (srv?.drop && !opts.sparring && !opts.boss && !group.every((k) => k === 'dummy')) {
+        const r = await srv.drop(group);
+        if (typeof r !== 'string') {
+          for (const it of r.items) {
+            this.sfx('chest');
+            await this.bmsg(`${it.name}を ${it.qty} つ手に入れた！（サーバーの持ち物）`, 1100);
+          }
+        }
+      }
     } else if (result === 'lose') {
       await this.bmsg(`${this.name}は力尽きてしまった……`, 1500);
     }
+    // 戦いぶりで挑戦度を変える（楽勝が続くと上がり、負けると下がる）
+    const maxhp = Math.max(1, this.stats().maxhp);
+    const before = this.save.challenge;
+    // 練習（木人形・手合わせ）は数えない
+    const practice = !!opts.sparring || group.every((k) => k === 'dummy');
+    const next = practice
+      ? { challenge: this.save.challenge, streak: this.save.streak }
+      : nextChallenge(
+          { challenge: this.save.challenge, streak: this.save.streak },
+          { result, turns, hpLostRatio: Math.max(0, hpAtStart - this.save.hp) / maxhp }
+        );
+    this.save.challenge = next.challenge;
+    this.save.streak = next.streak;
+    if (next.challenge > before) await this.bmsg(`（楽勝が続いたので、難しさが ★${next.challenge + 1} に上がった！）`, 1300);
+    else if (next.challenge < before) await this.bmsg(`（難しさが ★${next.challenge + 1} に下がった）`, 1100);
 
     await this.fadeTo(1);
     this.battle = null;
@@ -1522,7 +2247,7 @@ export class Game {
       this.sfx('level');
       await this.bmsg(`${this.name}は レベル ${this.save.lv} に上がった！`, 1400);
       for (const id of this.spells()) {
-        if (!known.includes(id)) await this.bmsg(`新しい魔法「${SPELLS[id].name}」を覚えた！`, 1400);
+        if (!known.includes(id)) await this.bmsg(`新しい魔法「${this.spellDef(id).name}」を覚えた！`, 1400);
       }
     }
     if (this.save.lv >= MAX_LEVEL) this.save.exp = 0;
@@ -1556,7 +2281,7 @@ export class Game {
     if (c === 1) {
       const id = await this.spellMenu(true);
       if (!id) return null;
-      const sp = SPELLS[id];
+      const sp = this.spellDef(id);
       if (sp.kind === 'attack' && sp.target === 'one') {
         const t = await this.pickTarget(b);
         return t === null ? null : { kind: 'spell', id, target: t };
@@ -1633,12 +2358,12 @@ export class Game {
       return;
     }
     if (act.kind === 'spell' && act.id) {
-      const sp = SPELLS[act.id];
+      const sp = this.spellDef(act.id);
       this.save.mp -= sp.mp;
       await this.bmsg(`${this.name}は ${sp.name}を唱えた！`, 600);
       if (sp.kind === 'heal') {
         const before = this.save.hp;
-        this.save.hp = Math.min(st.maxhp, this.save.hp + Math.round(sp.power + st.mag * 0.8));
+        this.save.hp = Math.min(st.maxhp, this.save.hp + Math.round((sp.power + st.mag * 0.8) * (this.o.profile?.heal_rate ?? 1)));
         this.sfx('heal');
         await this.bmsg(`HPが ${this.save.hp - before} 回復した！`, 900);
         return;
@@ -1706,7 +2431,7 @@ export class Game {
       let sk = skills.find((s) => Math.random() < s.rate) ?? null;
       if (sk?.kind === 'heal' && e.hp > e.maxhp * 0.6) sk = null;
       if (sk?.kind === 'heal') {
-        const amt = Math.round(sk.power * DIFFICULTY_RATE[this.settings.difficulty]);
+        const amt = Math.round(sk.power * DIFFICULTY_RATE[this.settings.difficulty] * this.enemyScale.hp);
         e.hp = Math.min(e.maxhp, e.hp + amt);
         this.sfx('heal');
         await this.bmsg(`${e.name}の ${sk.name}！\n${e.name}の傷がふさがっていく……`, 1000);
@@ -1715,7 +2440,10 @@ export class Game {
       let dmg: number;
       if (sk?.kind === 'magic') {
         await this.bmsg(`${e.name}の ${sk.name}！`, 600);
-        dmg = Math.max(1, Math.round((sk.power * DIFFICULTY_RATE[this.settings.difficulty] + e.mag * 0.6 - st.def * 0.3) * (0.9 + Math.random() * 0.2)));
+        dmg = Math.max(
+          1,
+          Math.round((sk.power * DIFFICULTY_RATE[this.settings.difficulty] * this.enemyScale.atk + e.mag * 0.6 - st.def * 0.3) * (0.9 + Math.random() * 0.2))
+        );
       } else {
         await this.bmsg(sk ? `${e.name}の ${sk.name}！` : `${e.name}の こうげき！`, 500);
         const miss = Math.random() < Math.min(0.2, Math.max(0.03, (st.spd - e.spd) * 0.01));
@@ -1950,6 +2678,20 @@ export class Game {
     for (const c of this.map.chests) {
       const img = this.hasFlag(`chest_${c.id}`) ? this.objects.chest_open : this.objects.chest;
       ctx.drawImage(img, c.x * T - cx, c.y * T - cy, T, T);
+    }
+    // 採集ポイント（小さな光が点滅する）
+    if (this.o.server?.gather) {
+      const on = Math.floor(this.time / 400) % 2 === 0;
+      for (const g of GATHER_POINTS) {
+        if (g.map !== this.map.id) continue;
+        const gx = g.x * T - cx;
+        const gy = g.y * T - cy;
+        ctx.fillStyle = on ? '#fff6a8' : '#8fe8ff';
+        ctx.fillRect(gx + T / 2 - 2, gy + T / 2 - 8, 4, 16);
+        ctx.fillRect(gx + T / 2 - 8, gy + T / 2 - 2, 16, 4);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(gx + T / 2 - 2, gy + T / 2 - 2, 4, 4);
+      }
     }
     // キャラ（下にいるものを手前に）
     const actors = [...this.npcs, this.player].sort((a, b) => this.actorY(a) - this.actorY(b));
@@ -2196,7 +2938,14 @@ export class Game {
     const spr = this.player?.sprite ?? this.playerSprite(s.attr);
     if (spr.portrait) ctx.drawImage(spr.portrait, 60, 44, 80, 80);
     text(ctx, s.name, 150, 56, '#ffffff', 26);
-    text(ctx, `${ATTRS[s.attr].name}の属性　Lv ${s.lv}`, 150, 92, ATTRS[s.attr].color, 20);
+    text(
+      ctx,
+      `${ATTRS[s.attr].name}の属性　Lv ${s.lv}${this.o.profile?.job ? `　${RPG_JOB_LABELS[this.o.profile.job]}` : ''}`,
+      150,
+      92,
+      ATTRS[s.attr].color,
+      20
+    );
     const rows: [string, string][] = [
       ['HP', `${s.hp} / ${st.maxhp}`],
       ['MP', `${s.mp} / ${st.maxmp}`],
@@ -2205,6 +2954,9 @@ export class Game {
       ['魔力', `${st.mag}`],
       ['素早さ', `${st.spd}`],
     ];
+    const b = this.bonus;
+    const eq = this.o.profile?.equipment;
+    if (eq?.title) text(ctx, `称号「${eq.title.name}」`, 150, 118, '#f0d060', 16);
     rows.forEach(([k, v], i) => {
       text(ctx, k, 72, 146 + i * 30, '#c9b8ff', 20);
       text(ctx, v, 300, 146 + i * 30, '#ffffff', 20, 'right');
@@ -2225,7 +2977,7 @@ export class Game {
       ctx,
       `覚えている魔法: ${
         this.spells()
-          .map((id) => SPELLS[id].name)
+          .map((id) => this.spellDef(id).name)
           .join('・') || 'なし'
       }`,
       72,
@@ -2233,6 +2985,10 @@ export class Game {
       '#dcd6f0',
       16
     );
+    text(ctx, `難しさ ★${s.challenge + 1}（最大 ★${MAX_CHALLENGE + 1}）`, 72, 372, '#f0d060', 16);
+    if (b.hp || b.atk || b.mag || b.def) text(ctx, `上乗せ 体+${b.hp} 攻+${b.atk} 魔+${b.mag} 防+${b.def}`, 300, 372, '#8fd0ff', 16);
+    const gear = [eq?.weapon?.name, eq?.armor?.name].filter(Boolean);
+    if (gear.length) text(ctx, `サーバー装備: ${gear.join('・')}`, 72, 396, '#8fd0ff', 16);
     text(ctx, 'A/B: もどる', W - 64, H - 64, '#8a80b0', 14, 'right');
   }
 
@@ -2273,12 +3029,13 @@ export class Game {
     // 敵
     b.enemies.forEach((e, i) => {
       if (!e.alive && e.dying <= 0) return;
-      const img = this.monsters[e.def.sprite];
-      const sc = img.width >= 48 ? 3.2 : b.enemies.length >= 3 ? 3.4 : 4;
+      const img = e.img ?? this.monsters[e.def.sprite];
+      const sc = e.img ? 6 : img.width >= 48 ? 3.2 : b.enemies.length >= 3 ? 3.4 : 4;
       const w = img.width * sc;
+      const h = img.height * sc;
       const x = this.enemyX(i, b.enemies.length) - w / 2;
       const bob = Math.sin(this.time / 380 + i) * 4;
-      const y = FLOOR - w + 8 + bob;
+      const y = FLOOR - h + 8 + bob;
       ctx.save();
       if (!e.alive) {
         ctx.globalAlpha = e.dying / 500;
@@ -2290,7 +3047,7 @@ export class Game {
         ctx.ellipse(x + w / 2, FLOOR + 2, w / 2, 12, 0, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.drawImage(img, Math.round(x), Math.round(y), w, w);
+      ctx.drawImage(img, Math.round(x), Math.round(y), w, h);
       ctx.restore();
       if (e.alive) {
         const bw = b.boss ? 240 : 90;
@@ -2317,15 +3074,20 @@ export class Game {
       text(ctx, p.text, p.x, p.y, p.color, 28, 'center');
       ctx.globalAlpha = 1;
     }
-    // 主人公のステータス
-    const st = this.stats();
+    // 主人公のステータス（闘技場ではサーバーが決めた PvP の HP・MP）
+    const pv = b.pvp;
+    const st = pv ? null : this.stats();
+    const hp = pv ? pv.hp : this.save.hp;
+    const maxhp = pv ? pv.maxhp : st!.maxhp;
+    const mp = pv ? pv.mp : this.save.mp;
+    const maxmp = pv ? pv.maxmp : st!.maxmp;
     drawWindow(ctx, 16, 12, W - 32, 72);
-    text(ctx, `${this.save.name}`, 36, 24, '#ffffff', 20);
-    text(ctx, `Lv ${this.save.lv}`, 36, 52, '#c9b8ff', 16);
-    text(ctx, `HP ${this.save.hp}/${st.maxhp}`, 210, 24, this.save.hp < st.maxhp * 0.3 ? '#ff8a8a' : '#ffffff', 18);
-    bar(ctx, 210, 52, 180, 10, this.save.hp / st.maxhp, this.save.hp < st.maxhp * 0.3 ? '#e85a5a' : '#5ad07a');
-    text(ctx, `MP ${this.save.mp}/${st.maxmp}`, 420, 24, '#ffffff', 18);
-    bar(ctx, 420, 52, 180, 10, this.save.mp / st.maxmp, '#5a9af0');
+    text(ctx, `${pv ? pv.name : this.save.name}`, 36, 24, '#ffffff', 20);
+    text(ctx, pv ? '闘技場' : `Lv ${this.save.lv}`, 36, 52, '#c9b8ff', 16);
+    text(ctx, `HP ${hp}/${maxhp}`, 210, 24, hp < maxhp * 0.3 ? '#ff8a8a' : '#ffffff', 18);
+    bar(ctx, 210, 52, 180, 10, hp / maxhp, hp < maxhp * 0.3 ? '#e85a5a' : '#5ad07a');
+    text(ctx, `MP ${mp}/${maxmp}`, 420, 24, '#ffffff', 18);
+    bar(ctx, 420, 52, 180, 10, maxmp ? mp / maxmp : 0, '#5a9af0');
   }
 }
 

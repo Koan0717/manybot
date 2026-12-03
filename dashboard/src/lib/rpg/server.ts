@@ -11,6 +11,9 @@ import {
   normalizeRpgSettings,
   sanitizeRpgSave,
 } from './shared';
+import { BASE_ITEM_DEFS, gearBonus, rankAtLeast, sanitizeItemDef, serverSpellId, type RpgItemDef, type RpgRank, type RpgSpellSpec } from './items';
+import { EMPTY_ALLOC, allocBonus, allocTotal, availablePoints, planAllocChange, sanitizeAlloc, type RpgAlloc } from './stats';
+import { isRpgJob, jobBonus, jobHealRate, jobOptions, resolveJob, type RpgJob } from './jobs';
 
 /**
  * ELYSIA RPG のDB処理。サーバーごとのDB（getPool(guildId)）に置く。
@@ -19,6 +22,11 @@ import {
  * - rpg_saves   : プレイヤーごとのセーブデータ（1人1つ）
  * - rpg_rewards : 節目の報酬（鯖内通貨）を受け取った記録。同じ節目は1人1回だけ
  * - rpg_characters: キャラの見た目の上書き。owner = 'npc:<LOOKSのキー>' か 'user:<ユーザーID>'
+ * - rpg_profiles: サーバー側で持つプレイヤー情報（VC ポイントの振り分け・装備など。ブラウザでは書きかえられない）
+ * - rpg_item_defs: 品物の定義（最初は BASE_ITEM_DEFS。運営が編集・追加できる）
+ * - rpg_inventory: サーバー側の持ち物（武器・防具・称号は1個1行、素材は品物ごとに1行）
+ * - rpg_shop: 運営ショップの出品（鯖内通貨で買う）
+ * - rpg_events / rpg_event_grants: イベント報酬（運営が達成者に配り、本人が受け取る。notified = Bot が DM 済み）
  */
 
 const ensured = new WeakSet<Pool>();
@@ -65,7 +73,188 @@ export async function ensureRpgSchema(pool: Pool): Promise<void> {
       PRIMARY KEY (guild_id, owner)
     )
   `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_profiles (
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      alloc JSONB NOT NULL DEFAULT '{}'::jsonb,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (guild_id, user_id)
+    )
+  `);
+  await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS equip_weapon BIGINT');
+  await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS equip_armor BIGINT');
+  await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS equip_title BIGINT');
+  // 魔導書で覚えた魔法（魔導書の item_id の配列）
+  await pool.query("ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS spells JSONB NOT NULL DEFAULT '[]'::jsonb");
+  // 本人が選んだ職業（当たる職業が複数あるとき）
+  await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS job TEXT');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_item_defs (
+      guild_id BIGINT NOT NULL,
+      id TEXT NOT NULL,
+      data JSONB NOT NULL,
+      PRIMARY KEY (guild_id, id)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_inventory (
+      id BIGSERIAL PRIMARY KEY,
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      item_id TEXT NOT NULL,
+      qty INTEGER NOT NULL CHECK (qty > 0),
+      source TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS rpg_inventory_owner ON rpg_inventory (guild_id, user_id)');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_events (
+      id BIGSERIAL PRIMARY KEY,
+      guild_id BIGINT NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      rewards JSONB NOT NULL,
+      archived BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_event_grants (
+      event_id BIGINT NOT NULL,
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      granted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      claimed_at TIMESTAMPTZ NULL,
+      notified BOOLEAN NOT NULL DEFAULT FALSE,
+      PRIMARY KEY (event_id, user_id)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_shop (
+      id BIGSERIAL PRIMARY KEY,
+      guild_id BIGINT NOT NULL,
+      item_id TEXT NOT NULL,
+      price INTEGER NOT NULL CHECK (price >= 0),
+      stock INTEGER NULL CHECK (stock IS NULL OR stock >= 0),
+      min_rank TEXT NOT NULL DEFAULT 'none',
+      sort INTEGER NOT NULL DEFAULT 0,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_recipes (
+      guild_id BIGINT NOT NULL,
+      id TEXT NOT NULL,
+      data JSONB NOT NULL,
+      PRIMARY KEY (guild_id, id)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_drop_days (
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      day DATE NOT NULL,
+      count INT NOT NULL DEFAULT 0,
+      PRIMARY KEY (guild_id, user_id, day)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_gathers (
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      point_id TEXT NOT NULL,
+      last_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (guild_id, user_id, point_id)
+    )
+  `);
+  // 闘技場: 「挑戦を受けない」と対戦の記録
+  await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS pvp_opt_out BOOLEAN NOT NULL DEFAULT false');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_pvp_matches (
+      id BIGSERIAL PRIMARY KEY,
+      guild_id BIGINT NOT NULL,
+      challenger_id BIGINT NOT NULL,
+      opponent_id BIGINT NOT NULL,
+      state JSONB NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      winner TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_rpg_pvp_matches_challenger ON rpg_pvp_matches (guild_id, challenger_id, created_at)');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_market_listings (
+      id BIGSERIAL PRIMARY KEY,
+      guild_id BIGINT NOT NULL,
+      seller_id BIGINT NOT NULL,
+      item_id TEXT NOT NULL,
+      qty INTEGER NOT NULL,
+      price BIGINT NOT NULL,
+      fee_pct INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'active',
+      buyer_id BIGINT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      expires_at TIMESTAMPTZ NOT NULL,
+      closed_at TIMESTAMPTZ
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_rpg_market_active ON rpg_market_listings (guild_id, status, expires_at)');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_market_log (
+      id BIGSERIAL PRIMARY KEY,
+      guild_id BIGINT NOT NULL,
+      listing_id BIGINT,
+      action TEXT NOT NULL,
+      actor_id BIGINT,
+      data JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_rpg_market_log_guild ON rpg_market_log (guild_id, id)');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_staff_log (
+      id BIGSERIAL PRIMARY KEY,
+      guild_id BIGINT NOT NULL,
+      actor_id BIGINT NOT NULL,
+      role TEXT NOT NULL,
+      action TEXT NOT NULL,
+      data JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_rpg_staff_log_guild ON rpg_staff_log (guild_id, id)');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_market_bans (
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      by_id BIGINT,
+      reason TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (guild_id, user_id)
+    )
+  `);
   ensured.add(pool);
+}
+
+/** 最初から入る品物を入れる（運営が編集した内容は上書きしない）。サーバーごとに1回 */
+/** 基本の品物を入れたギルド（プールごと。DB の接続先が変わったら入れ直す） */
+const seeded = new WeakMap<object, Set<string>>();
+export async function seedItemDefs(q: Queryable, guildId: string) {
+  const done = seeded.get(q) ?? new Set<string>();
+  if (done.has(guildId)) return;
+  for (const d of BASE_ITEM_DEFS) {
+    await q.query('INSERT INTO rpg_item_defs (guild_id, id, data) VALUES ($1, $2, $3::jsonb) ON CONFLICT DO NOTHING', [guildId, d.id, JSON.stringify(d)]);
+  }
+  done.add(guildId);
+  seeded.set(q, done);
+}
+
+/** 定義が消えた持ち物の、仮の定義 */
+export function missingItemDef(id: string): RpgItemDef {
+  return { id, name: '（なくなった品物）', type: 'material', desc: '', color: '#666666', stats: { ...EMPTY_ALLOC }, min_rank: 'none', is_active: false };
 }
 
 export async function loadRpgSettings(pool: Pool, guildId: string): Promise<RpgSettings> {
@@ -247,4 +436,276 @@ export async function listPlayerCharacters(pool: Pool, guildId: string): Promise
     if (c) out[String(row.owner).slice(5)] = c;
   }
   return out;
+}
+
+// ───────────────────────── VC ポイント ─────────────────────────
+
+export interface RpgProfileView {
+  vc_level: number;
+  /** もらえるポイントの合計 */
+  available: number;
+  alloc: RpgAlloc;
+  /** 振り分けによる能力の上乗せ */
+  bonus: RpgAlloc;
+  /** VC レベルが下がって振り分けを白紙に戻したとき true（その回だけ） */
+  reset_notice: boolean;
+  /** 装備しているサーバーの品物 */
+  equipment: RpgEquipment;
+  /** 装備による上乗せ（武器・防具） */
+  gear_bonus: RpgAlloc;
+  /** 装備しているがランクが足りず、今は効いていない枠（ランクが戻れば効く） */
+  gear_blocked: ('weapon' | 'armor' | 'title')[];
+  /** 魔導書で覚えた魔法（id は srv_<魔導書の item_id>） */
+  spells: RpgLearnedSpell[];
+  /** 職業（ロールから決まる） */
+  job: RpgJob;
+  /** 選べる職業（ロールが複数の職業に当たるとき2つ以上） */
+  job_options: RpgJob[];
+  /** 職業による上乗せ（剣士の攻撃 +3） */
+  job_bonus: RpgAlloc;
+  /** 回復魔法の倍率（僧侶 1.15） */
+  heal_rate: number;
+}
+
+export type RpgLearnedSpell = RpgSpellSpec & { id: string };
+
+export interface RpgEquipment {
+  weapon: RpgItemDef | null;
+  armor: RpgItemDef | null;
+  title: RpgItemDef | null;
+}
+
+export const EMPTY_EQUIPMENT: RpgEquipment = { weapon: null, armor: null, title: null };
+export interface EquipIds {
+  weapon: string | null;
+  armor: string | null;
+  title: string | null;
+}
+
+export type Queryable = Pick<Pool, 'query'>;
+
+interface EquipState {
+  equipment: RpgEquipment;
+  blocked: RpgProfileView['gear_blocked'];
+}
+
+interface JobState {
+  job: RpgJob;
+  options: RpgJob[];
+}
+
+/** ロールと本人の選択から職業を決める */
+async function readJob(q: Queryable, guildId: string, userId: string, settings: RpgSettings, roles: string[]): Promise<JobState> {
+  const options = jobOptions(roles, settings.job_roles);
+  if (options.length < 2) return { job: options[0], options };
+  const r = await q.query('SELECT job FROM rpg_profiles WHERE guild_id = $1 AND user_id = $2', [guildId, userId]);
+  return { job: resolveJob(options, r.rows[0]?.job), options };
+}
+
+const profileView = (
+  vcLevel: number,
+  alloc: RpgAlloc,
+  settings: RpgSettings,
+  reset: boolean,
+  eq: EquipState,
+  spells: RpgLearnedSpell[],
+  js: JobState
+): RpgProfileView => ({
+  vc_level: vcLevel,
+  available: availablePoints(vcLevel, settings.points_per_level),
+  alloc,
+  bonus: allocBonus(alloc, settings.stat_gain),
+  reset_notice: reset,
+  equipment: eq.equipment,
+  gear_bonus: gearBonus([eq.equipment.weapon, eq.equipment.armor]),
+  gear_blocked: eq.blocked,
+  spells,
+  job: js.job,
+  job_options: js.options,
+  job_bonus: jobBonus(js.job),
+  heal_rate: jobHealRate(js.job),
+});
+
+/** 覚えた魔導書の item_id の一覧 */
+export async function readSpellIds(q: Queryable, guildId: string, userId: string, lock = false): Promise<string[]> {
+  const r = await q.query(`SELECT spells FROM rpg_profiles WHERE guild_id = $1 AND user_id = $2${lock ? ' FOR UPDATE' : ''}`, [guildId, userId]);
+  const v = r.rows[0]?.spells;
+  return Array.isArray(v) ? v.filter((x: unknown): x is string => typeof x === 'string') : [];
+}
+
+/** 覚えた魔法の中身。魔導書の定義が非表示でも使える。定義が消えたものは出さない */
+async function readLearnedSpells(q: Queryable, guildId: string, userId: string): Promise<RpgLearnedSpell[]> {
+  const ids = await readSpellIds(q, guildId, userId);
+  if (!ids.length) return [];
+  const r = await q.query('SELECT data FROM rpg_item_defs WHERE guild_id = $1 AND id = ANY($2::text[])', [guildId, ids]);
+  const byId = new Map<string, RpgItemDef>();
+  for (const row of r.rows) {
+    const d = sanitizeItemDef(row.data);
+    if (d?.type === 'tome' && d.spell) byId.set(d.id, d);
+  }
+  return ids.flatMap((id) => {
+    const d = byId.get(id);
+    return d?.spell ? [{ id: serverSpellId(id), ...d.spell }] : [];
+  });
+}
+
+const idOrNull = (v: unknown) => (v === null || v === undefined ? null : String(v));
+
+/** 装備している持ち物の ID（rpg_profiles） */
+/** 装備の順番待ち（装備する・出品する・取引の取り消しが同じ人の装備を同時に読み書きしないように）。トランザクションの中で呼ぶ */
+export async function lockEquip(q: Queryable, guildId: string, userId: string): Promise<void> {
+  await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`equip:${guildId}:${userId}`]);
+}
+
+export async function readEquipIds(q: Queryable, guildId: string, userId: string): Promise<EquipIds> {
+  const r = await q.query('SELECT equip_weapon, equip_armor, equip_title FROM rpg_profiles WHERE guild_id = $1 AND user_id = $2', [guildId, userId]);
+  const row = r.rows[0] ?? {};
+  return { weapon: idOrNull(row.equip_weapon), armor: idOrNull(row.equip_armor), title: idOrNull(row.equip_title) };
+}
+
+/**
+ * 装備している品物の定義。持っていない（手放した）ものは外れている扱い。
+ * 今のランクで装備できない品物（降格・運営がランクを上げた）は効かせず blocked に入れる。記録は消さない。
+ */
+async function readEquipment(q: Queryable, guildId: string, userId: string, ids: EquipIds, rank: RpgRank): Promise<EquipState> {
+  const want = [ids.weapon, ids.armor, ids.title].filter((v): v is string => !!v);
+  if (!want.length) return { equipment: { ...EMPTY_EQUIPMENT }, blocked: [] };
+  const r = await q.query(
+    `SELECT i.id::text AS inv_id, d.data FROM rpg_inventory i
+       JOIN rpg_item_defs d ON d.guild_id = i.guild_id AND d.id = i.item_id
+      WHERE i.guild_id = $1 AND i.user_id = $2 AND i.id = ANY($3::bigint[])`,
+    [guildId, userId, want]
+  );
+  const byId = new Map(r.rows.map((row: any) => [String(row.inv_id), sanitizeItemDef(row.data)]));
+  const blocked: EquipState['blocked'] = [];
+  const pick = (id: string | null, type: 'weapon' | 'armor' | 'title') => {
+    const d = id ? byId.get(id) : null;
+    if (!d || d.type !== type) return null;
+    if (!rankAtLeast(rank, d.min_rank)) {
+      blocked.push(type);
+      return null;
+    }
+    return d;
+  };
+  const equipment = { weapon: pick(ids.weapon, 'weapon'), armor: pick(ids.armor, 'armor'), title: pick(ids.title, 'title') };
+  return { equipment, blocked };
+}
+
+async function readVcLevel(q: Queryable, guildId: string, userId: string, lock = false): Promise<{ vcLevel: number; exists: boolean }> {
+  const r = await q.query(`SELECT vc_level FROM users WHERE guild_id = $1 AND user_id = $2${lock ? ' FOR UPDATE' : ''}`, [guildId, userId]);
+  const v = Number(r.rows[0]?.vc_level);
+  return { vcLevel: Number.isFinite(v) && v >= 1 ? Math.floor(v) : 1, exists: !!r.rows[0] };
+}
+
+async function readAlloc(q: Queryable, guildId: string, userId: string, lock = false): Promise<RpgAlloc> {
+  const r = await q.query(`SELECT alloc FROM rpg_profiles WHERE guild_id = $1 AND user_id = $2${lock ? ' FOR UPDATE' : ''}`, [guildId, userId]);
+  return sanitizeAlloc(r.rows[0]?.alloc) ?? { ...EMPTY_ALLOC };
+}
+
+async function writeAlloc(q: Queryable, guildId: string, userId: string, alloc: RpgAlloc) {
+  await q.query(
+    `INSERT INTO rpg_profiles (guild_id, user_id, alloc, updated_at) VALUES ($1, $2, $3::jsonb, NOW())
+     ON CONFLICT (guild_id, user_id) DO UPDATE SET alloc = $3::jsonb, updated_at = NOW()`,
+    [guildId, userId, JSON.stringify(alloc)]
+  );
+}
+
+/**
+ * VC ポイントの状態を読む。使えるポイントは毎回 users.vc_level から計算する。
+ * VC レベルがリセットされるなどで振り分けが多すぎるときは、無料で白紙に戻す。
+ */
+export async function loadRpgProfile(
+  pool: Pool,
+  guildId: string,
+  userId: string,
+  settings: RpgSettings,
+  rank: RpgRank,
+  roles: string[] = []
+): Promise<RpgProfileView> {
+  await ensureRpgSchema(pool);
+  const [{ vcLevel }, alloc, ids, js] = await Promise.all([
+    readVcLevel(pool, guildId, userId),
+    readAlloc(pool, guildId, userId),
+    readEquipIds(pool, guildId, userId),
+    readJob(pool, guildId, userId, settings, roles),
+  ]);
+  const [eq, spells] = await Promise.all([readEquipment(pool, guildId, userId, ids, rank), readLearnedSpells(pool, guildId, userId)]);
+  const view = profileView(vcLevel, alloc, settings, false, eq, spells, js);
+  if (allocTotal(alloc) > view.available) {
+    await writeAlloc(pool, guildId, userId, { ...EMPTY_ALLOC });
+    return profileView(vcLevel, { ...EMPTY_ALLOC }, settings, true, eq, spells, js);
+  }
+  return view;
+}
+
+export type SaveAllocResult = { ok: true; profile: RpgProfileView; cost: number; balance: number | null } | { ok: false; error: string; status: number };
+
+/** 振り分けを保存する。どれかを減らすときは振り直しの値段を払う（残高が足りなければ何も変えない） */
+export async function saveRpgAlloc(
+  pool: Pool,
+  guildId: string,
+  userId: string,
+  next: RpgAlloc,
+  settings: RpgSettings,
+  rank: RpgRank,
+  opts: { maxCost?: number; roles?: string[] } = {}
+): Promise<SaveAllocResult> {
+  await ensureRpgSchema(pool);
+  return withTransaction(pool, async (client) => {
+    const { vcLevel } = await readVcLevel(client, guildId, userId, true);
+    const current = await readAlloc(client, guildId, userId, true);
+    const available = availablePoints(vcLevel, settings.points_per_level);
+    // 今の振り分けが多すぎる（VC レベルが下がった）ときは、白紙からの振り分けとして扱い、無料にする
+    const base = allocTotal(current) > available ? { ...EMPTY_ALLOC } : current;
+    const plan = planAllocChange(base, next, available, settings.realloc_cost);
+    if (!plan.ok) return { ok: false, error: plan.error, status: 400 } as const;
+    // 払ってよい上限を超える（ゲームの画面が古く、足すつもりが減らす変更になった）ときは、通貨を取らずに断る
+    if (opts.maxCost !== undefined && plan.cost > opts.maxCost) {
+      return { ok: false, error: '振り分けが変わっています。画面を開き直してから、もう一度試してください', status: 409 } as const;
+    }
+    let balance: number | null = null;
+    if (plan.cost > 0) {
+      const up = await client.query('UPDATE users SET balance = balance - $1 WHERE guild_id = $2 AND user_id = $3 AND balance >= $1 RETURNING balance', [
+        plan.cost,
+        guildId,
+        userId,
+      ]);
+      if (!up.rowCount) return { ok: false, error: '通貨が足りません', status: 400 } as const;
+      balance = Number(up.rows[0].balance);
+    }
+    await writeAlloc(client, guildId, userId, next);
+    const eq = await readEquipment(client, guildId, userId, await readEquipIds(client, guildId, userId), rank);
+    const spells = await readLearnedSpells(client, guildId, userId);
+    const js = await readJob(client, guildId, userId, settings, opts.roles ?? []);
+    return { ok: true, profile: profileView(vcLevel, next, settings, false, eq, spells, js), cost: plan.cost, balance } as const;
+  });
+}
+
+/** その人の職業だけ */
+export async function loadRpgJob(pool: Pool, guildId: string, userId: string, settings: RpgSettings, roles: string[]): Promise<RpgJob> {
+  await ensureRpgSchema(pool);
+  return (await readJob(pool, guildId, userId, settings, roles)).job;
+}
+
+export type SaveJobResult = { ok: true; profile: RpgProfileView } | { ok: false; error: string; status: number };
+
+/** 職業を選ぶ（ロールが当たる職業の中からだけ） */
+export async function saveRpgJob(
+  pool: Pool,
+  guildId: string,
+  userId: string,
+  job: unknown,
+  settings: RpgSettings,
+  rank: RpgRank,
+  roles: string[]
+): Promise<SaveJobResult> {
+  const options = jobOptions(roles, settings.job_roles);
+  if (!isRpgJob(job) || !options.includes(job)) return { ok: false, error: 'その職業は選べません', status: 400 };
+  await ensureRpgSchema(pool);
+  await pool.query(
+    `INSERT INTO rpg_profiles (guild_id, user_id, job, updated_at) VALUES ($1, $2, $3, NOW())
+     ON CONFLICT (guild_id, user_id) DO UPDATE SET job = $3, updated_at = NOW()`,
+    [guildId, userId, job]
+  );
+  return { ok: true, profile: await loadRpgProfile(pool, guildId, userId, settings, rank, roles) };
 }

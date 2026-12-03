@@ -301,6 +301,21 @@ const NPCS: Record<string, (g: Game) => Promise<void>> = {
     await g.shop();
   },
 
+  async market_guide(g) {
+    await g.say(
+      [
+        'メンバー同士で品物を売り買いする「市場」があるんだ。',
+        '値段を入力して出品するから、ゲームの中じゃなくて\nメンバーページの「RPG」タブの「市場」から使ってね。',
+        '売れたら手数料を引いた代金が届くよ。商人の職業なら手数料が半分！',
+      ],
+      g.npcName('market_guide', '市場の案内係')
+    );
+  },
+
+  async arena_clerk(g) {
+    await g.arena();
+  },
+
   async instructor(g) {
     const name = g.npcName('instructor', '教官ドルガン');
     const c = await g.choose('ここは魔法訓練場だ。どうする？', ['模擬戦をする', 'かかしで練習', '戦いの心得を聞く', 'やめる'], true);

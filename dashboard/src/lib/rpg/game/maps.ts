@@ -76,6 +76,7 @@ export const LOOKS: Record<string, Look> = {
   applicant: { hair: '#7a5a3a', style: 'short', robe: '#6a6a7a', trim: '#aaaaaa' },
   vendor: { hair: '#e8742a', style: 'bun', robe: '#c0392b', trim: '#fff27a' },
   vendor2: { hair: '#2a2a3a', style: 'short', robe: '#27ae60', trim: '#fff27a' },
+  arena_clerk: { hair: '#d8d8e0', style: 'short', robe: '#7a1f2b', trim: '#e8c050' },
   musician: { hair: '#9a7ad8', style: 'long', robe: '#8e44ad', hat: '#8e44ad', trim: '#fff27a' },
   rio: { hair: '#e8742a', style: 'spiky', robe: '#7a1f2b', trim: '#f0a030' },
   mina: { hair: '#7ec8f0', style: 'long', robe: '#1f3f7a', trim: '#8fd0ff' },
@@ -359,6 +360,7 @@ export const MAPS: Record<string, MapDef> = {
     npcs: [
       { id: 'shopkeeper', x: 5, y: 2, look: 'shopkeeper', dir: 0 },
       { id: 'student8', x: 13, y: 4, look: 'student_d', dir: 0 },
+      { id: 'market_guide', x: 17, y: 3, look: 'vendor2', dir: 0 },
     ],
     warps: [{ x: 5, y: 8, to: 'campus', tx: 5, ty: 17, dir: 0 }],
     chests: [],
@@ -370,7 +372,7 @@ export const MAPS: Record<string, MapDef> = {
     name: '魔法訓練場',
     bg: 'hall',
     tiles: [
-      '####################',
+      '###D################',
       '#P______________P__#',
       '#__________________#',
       '#___mmm______mmm___#',
@@ -381,7 +383,32 @@ export const MAPS: Record<string, MapDef> = {
       '##########D#########',
     ],
     npcs: [{ id: 'instructor', x: 10, y: 2, look: 'instructor', dir: 0 }],
-    warps: [{ x: 10, y: 8, to: 'campus', tx: 23, ty: 19, dir: 0 }],
+    warps: [
+      { x: 10, y: 8, to: 'campus', tx: 23, ty: 19, dir: 0 },
+      // 奥の闘技場（PvP）
+      { x: 3, y: 0, to: 'arena', tx: 10, ty: 7, dir: 3 },
+    ],
+    chests: [],
+    signs: [],
+  },
+
+  arena: {
+    id: 'arena',
+    name: '闘技場',
+    bg: 'hall',
+    tiles: [
+      '####################',
+      '#P____cccccccc____P#',
+      '#_____c______c_____#',
+      '#_____c______c_____#',
+      '#_____c______c_____#',
+      '#_____cccccccc_____#',
+      '#__________________#',
+      '#P________________P#',
+      '##########D#########',
+    ],
+    npcs: [{ id: 'arena_clerk', x: 4, y: 6, look: 'arena_clerk', dir: 0 }],
+    warps: [{ x: 10, y: 8, to: 'training', tx: 3, ty: 1, dir: 0 }],
     chests: [],
     signs: [],
   },

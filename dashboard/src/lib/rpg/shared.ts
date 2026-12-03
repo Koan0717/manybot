@@ -2,6 +2,9 @@
  * ELYSIA RPG（/member/[guild_id]/rpg）の設定・セーブデータの共通定義。
  * ブラウザ（ゲーム本体・ダッシュボード）とサーバー（API）の両方から使うので、DB には触れない。
  */
+import type { RpgAlloc } from './stats';
+import { MAX_CHALLENGE } from './difficulty';
+import { sanitizeJobRoles, type RpgJob } from './jobs';
 
 export type RpgDifficulty = 'easy' | 'normal' | 'hard';
 
@@ -46,6 +49,24 @@ export interface RpgSettings {
   allow_restart: boolean;
   /** メンバーが自分のキャラ（見た目・画像）を変えられる */
   allow_custom_avatar: boolean;
+  /** VC レベルが1上がるごとにもらえる能力ポイント */
+  points_per_level: number;
+  /** 戦闘で素材を受け取れる1日の回数（0 で落とさない） */
+  drop_daily_limit: number;
+  /** 同じ採集ポイントで次に採れるまでの分 */
+  gather_cooldown_min: number;
+  /** 闘技場: 同じ相手に1日に挑める回数 */
+  pvp_daily_per_opponent: number;
+  /** 職業: ロールID → 職業 */
+  job_roles: Record<string, RpgJob>;
+  /** 市場の手数料（%） */
+  market_fee_pct: number;
+  /** 市場の出品の期限（日） */
+  market_days: number;
+  /** 振り分けを減らして振り直すときの値段（鯖内通貨） */
+  realloc_cost: number;
+  /** 1ポイントあたりの上がり幅 */
+  stat_gain: RpgAlloc;
 }
 
 export const DEFAULT_RPG_SETTINGS: RpgSettings = {
@@ -60,6 +81,15 @@ export const DEFAULT_RPG_SETTINGS: RpgSettings = {
   rewards: { exam_pass: 500, forest_clear: 1000, tower_clear: 3000, bonds_max: 1000 },
   allow_restart: true,
   allow_custom_avatar: true,
+  points_per_level: 3,
+  drop_daily_limit: 30,
+  gather_cooldown_min: 60,
+  pvp_daily_per_opponent: 3,
+  job_roles: {},
+  market_fee_pct: 5,
+  market_days: 7,
+  realloc_cost: 1000,
+  stat_gain: { hp: 5, atk: 1, mag: 1, def: 1 },
 };
 
 export const MAX_RPG_REWARD = 1_000_000;
@@ -77,6 +107,7 @@ const int = (v: unknown, fallback: number, min: number, max: number) => {
 export function normalizeRpgSettings(raw: any): RpgSettings {
   const d = DEFAULT_RPG_SETTINGS;
   const r = raw && typeof raw === 'object' ? raw : {};
+  const gainRaw = r.stat_gain && typeof r.stat_gain === 'object' ? r.stat_gain : {};
   const rewardsRaw = r.rewards && typeof r.rewards === 'object' ? r.rewards : {};
   const rewards = {} as Record<RpgMilestone, number>;
   for (const m of RPG_MILESTONES) rewards[m.key] = int(rewardsRaw[m.key], d.rewards[m.key], 0, MAX_RPG_REWARD);
@@ -92,6 +123,20 @@ export function normalizeRpgSettings(raw: any): RpgSettings {
     rewards,
     allow_restart: typeof r.allow_restart === 'boolean' ? r.allow_restart : d.allow_restart,
     allow_custom_avatar: typeof r.allow_custom_avatar === 'boolean' ? r.allow_custom_avatar : d.allow_custom_avatar,
+    points_per_level: int(r.points_per_level, d.points_per_level, 0, 20),
+    drop_daily_limit: int(r.drop_daily_limit, d.drop_daily_limit, 0, 200),
+    gather_cooldown_min: int(r.gather_cooldown_min, d.gather_cooldown_min, 5, 1440),
+    pvp_daily_per_opponent: int(r.pvp_daily_per_opponent, d.pvp_daily_per_opponent, 1, 20),
+    job_roles: sanitizeJobRoles(r.job_roles),
+    market_fee_pct: int(r.market_fee_pct, d.market_fee_pct, 0, 50),
+    market_days: int(r.market_days, d.market_days, 1, 30),
+    realloc_cost: int(r.realloc_cost, d.realloc_cost, 0, MAX_RPG_REWARD),
+    stat_gain: {
+      hp: int(gainRaw.hp, d.stat_gain.hp, 1, 50),
+      atk: int(gainRaw.atk, d.stat_gain.atk, 1, 10),
+      mag: int(gainRaw.mag, d.stat_gain.mag, 1, 10),
+      def: int(gainRaw.def, d.stat_gain.def, 1, 10),
+    },
   };
 }
 
@@ -125,6 +170,9 @@ export interface RpgSave {
   flags: string[];
   bonds: Record<RpgFriend, number>;
   play_seconds: number;
+  /** ストーリーの挑戦度（楽勝が続くと上がる）と、楽勝の連続回数 */
+  challenge: number;
+  streak: number;
 }
 
 export const MAX_RPG_LEVEL = 50;
@@ -170,6 +218,8 @@ export function sanitizeRpgSave(raw: any): RpgSave | null {
     flags: list(raw.flags, 200),
     bonds,
     play_seconds: int(raw.play_seconds, 0, 0, 100_000_000),
+    challenge: int(raw.challenge, 0, 0, MAX_CHALLENGE),
+    streak: int(raw.streak, 0, -10, 10),
   };
 }
 

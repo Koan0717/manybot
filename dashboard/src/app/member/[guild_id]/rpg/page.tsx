@@ -8,6 +8,8 @@ import type { RpgCharacter, RpgMilestone, RpgSave, RpgSettings } from '@/lib/rpg
 import { loadCustomChar, loadCustomChars } from '@/lib/rpg/game/custom';
 import { RPG_MILESTONES, hasReachedMilestone } from '@/lib/rpg/shared';
 import { Game, H, Key, W } from '@/lib/rpg/game/engine';
+import type { RpgProfileView } from '@/lib/rpg/server';
+import type { RpgPendingReward } from '@/lib/rpg/events';
 
 interface RpgInfo {
   enabled: true;
@@ -18,6 +20,8 @@ interface RpgInfo {
   claimed: string[];
   npcs?: Record<string, RpgCharacter>;
   avatar?: RpgCharacter | null;
+  profile?: RpgProfileView | null;
+  pending_rewards?: RpgPendingReward[];
 }
 
 const KEYMAP: Record<string, Key> = {
@@ -137,6 +141,19 @@ export default function RpgPage() {
         return false;
       }
     };
+    /** RPG の API を呼ぶ。失敗したら表示する文を返す */
+    const api = async (path: string, method: string, body?: unknown): Promise<any> => {
+      try {
+        const res = await memberFetch(`/api/member/guilds/${guildId}/rpg${path}`, {
+          method,
+          ...(body !== undefined ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+        });
+        const data = await res.json().catch(() => ({}));
+        return res.ok ? data : data.error || 'うまくいきませんでした';
+      } catch {
+        return '通信に失敗しました。もう一度試してください。';
+      }
+    };
     const canvas = canvasRef.current;
     let cancelled = false;
     let game: Game | null = null;
@@ -152,6 +169,87 @@ export default function RpgPage() {
         currencyName: info.currency_name,
         displayName: info.display_name,
         save: info.save,
+        profile: info.profile ?? null,
+        onAllocate: async (alloc) => {
+          try {
+            const res = await memberFetch(`/api/member/guilds/${guildId}/rpg/stats`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ alloc, max_cost: 0 }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) return data.error || '振り分けを保存できませんでした';
+            return data.profile;
+          } catch {
+            return '通信に失敗しました。もう一度試してください。';
+          }
+        },
+        pendingRewards: info.pending_rewards ?? [],
+        onClaimRewards: async () => {
+          const r = await api('/rewards', 'POST');
+          if (typeof r === 'string') return r;
+          const lines = (r.claimed as RpgPendingReward[]).map((c) => `「${c.name}」`);
+          if (!lines.length) return { text: '受け取れる報酬はありませんでした（受け取り済みかもしれません）。' };
+          return {
+            text: `${lines.join('')}の報酬を受け取った！${r.balance !== null ? `\n（残高 ${Number(r.balance).toLocaleString('ja-JP')} ${r.currency_name}）` : ''}`,
+            profile: r.profile,
+          };
+        },
+        server: {
+          inventory: async () => {
+            const r = await api('/inventory', 'GET');
+            return typeof r === 'string' ? r : r.items;
+          },
+          equip: async (slot, invId) => {
+            const r = await api('/inventory', 'PUT', { slot, inv_id: invId });
+            return typeof r === 'string' ? r : r.profile;
+          },
+          shop: async () => {
+            const r = await api('/shop', 'GET');
+            return typeof r === 'string' ? r : { listings: r.listings, balance: r.balance, rank: r.rank };
+          },
+          buy: async (listingId) => {
+            const r = await api('/shop', 'POST', { listing_id: listingId });
+            return typeof r === 'string' ? r : { balance: r.balance, item: r.item };
+          },
+          drop: async (enemies) => {
+            const r = await api('/drop', 'POST', { enemies });
+            return typeof r === 'string' ? r : { items: r.items };
+          },
+          gather: async (pointId) => {
+            const r = await api('/gather', 'POST', { point_id: pointId });
+            if (typeof r === 'string') return r;
+            return r?.item_id ? { item_id: r.item_id, qty: r.qty, name: r.name } : String(r?.error ?? '採集できませんでした');
+          },
+          recipes: async () => {
+            const r = await api('/craft', 'GET');
+            return typeof r === 'string' ? r : { recipes: r.recipes, items: r.items, have: r.have, rank: r.rank, balance: r.balance };
+          },
+          craft: async (recipeId) => {
+            const r = await api('/craft', 'POST', { recipe_id: recipeId });
+            return typeof r === 'string' ? r : { item: r.item, qty: r.qty, balance: r.balance };
+          },
+          learn: async (invId) => {
+            const r = await api('/learn', 'POST', { inv_id: invId });
+            return typeof r === 'string' ? r : { spell: r.spell, profile: r.profile };
+          },
+          pvp: async () => {
+            const r = await api('/pvp', 'GET');
+            return typeof r === 'string' ? r : r;
+          },
+          pvpOptOut: async (value) => {
+            const r = await api('/pvp', 'POST', { opt_out: value });
+            return typeof r === 'string' ? r : true;
+          },
+          pvpStart: async (opponentId) => {
+            const r = await api('/pvp/start', 'POST', { opponent_id: opponentId });
+            return typeof r === 'string' ? r : r.view;
+          },
+          pvpAct: async (matchId, move) => {
+            const r = await api('/pvp/act', 'POST', { match_id: matchId, move });
+            return typeof r === 'string' ? r : { events: r.events, view: r.view };
+          },
+        },
         onSave: save,
         onMilestone: async (key, s) => {
           if (!(await save(s))) return '（通信に失敗したため、報酬は次にセーブしたときに受け取ります）';
