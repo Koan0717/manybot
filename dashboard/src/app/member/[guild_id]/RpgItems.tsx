@@ -67,7 +67,31 @@ export default function RpgItems({ guildId, reloadKey, onProfile }: { guildId: s
     }
   };
 
+  /** 魔導書を使って魔法を覚える（魔導書は消える） */
+  const learn = async (o: RpgOwnedItem) => {
+    if (!confirm(`${o.item.name}を使って、魔法「${o.item.spell?.name ?? ''}」を覚えますか？\n（魔導書はなくなります）`)) return;
+    setBusy(o.inv_id);
+    try {
+      const res = await memberFetch(`/api/member/guilds/${guildId}/rpg/learn`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inv_id: o.inv_id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      toast.success(`魔法「${data.spell?.name}」を覚えました`);
+      setProfile(data.profile);
+      onProfile?.(data.profile);
+      setItems((list) => (list ?? []).filter((x) => x.inv_id !== o.inv_id));
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const g = profile?.gear_bonus;
+  const learned = profile?.spells ?? [];
   return (
     <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-4 space-y-3">
       <div className="flex items-center justify-between">
@@ -85,12 +109,12 @@ export default function RpgItems({ guildId, reloadKey, onProfile }: { guildId: s
           <Loader2 className="w-4 h-4 animate-spin" />
         </div>
       ) : items.length === 0 ? (
-        <p className="text-xs text-zinc-400">まだ何も持っていません。サーバーショップやイベント報酬で手に入ります。</p>
+        <p className="text-xs text-zinc-400">まだ何も持っていません。サーバーショップ・イベント報酬・ゲームの戦闘や採集で手に入ります。</p>
       ) : (
         RPG_ITEM_TYPES.map((type) => {
           const list = items.filter((o) => o.item.type === type);
           if (!list.length) return null;
-          const slot = type === 'material' ? null : (type as EquipSlot);
+          const slot = type === 'material' || type === 'tome' ? null : (type as EquipSlot);
           return (
             <div key={type}>
               <div className="text-[11px] text-zinc-500 mb-1">{RPG_ITEM_TYPE_LABELS[type]}</div>
@@ -105,6 +129,15 @@ export default function RpgItems({ guildId, reloadKey, onProfile }: { guildId: s
                       {o.item.min_rank !== 'none' && <span className="text-[10px] text-zinc-500">{RPG_RANK_LABELS[o.item.min_rank]}以上</span>}
                       {o.equipped && slot && profile?.gear_blocked?.includes(slot) && <span className="text-[10px] text-red-300">ランク不足で無効</span>}
                     </span>
+                    {type === 'tome' && (
+                      <button
+                        onClick={() => learn(o)}
+                        disabled={busy !== null}
+                        className="shrink-0 px-2.5 py-1 rounded-lg text-xs font-bold bg-violet-600 hover:bg-violet-500 text-white disabled:opacity-40"
+                      >
+                        使って覚える
+                      </button>
+                    )}
                     {slot && (
                       <button
                         onClick={() => equip(slot, o.equipped ? null : o.inv_id)}
@@ -122,6 +155,12 @@ export default function RpgItems({ guildId, reloadKey, onProfile }: { guildId: s
             </div>
           );
         })
+      )}
+      {learned.length > 0 && (
+        <div className="pt-2 border-t border-zinc-800 text-xs text-zinc-300">
+          <span className="text-zinc-500">覚えた魔法: </span>
+          {learned.map((sp) => `${sp.name}（MP${sp.mp}）`).join('・')}
+        </div>
       )}
     </div>
   );
