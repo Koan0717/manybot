@@ -53,6 +53,7 @@
   "StickyTemplateModal": {
    "bases": "Modal",
    "methods": {
+    "__init__": "__init__(self, current: str | None = None)",
     "on_submit": "on_submit(self, interaction: discord.interactions.Interaction)"
    }
   },

@@ -634,6 +634,26 @@
   ],
   [
    "execute",
+   "ALTER TABLE sticky_templates ADD COLUMN IF NOT EXISTS guild_id BIGINT",
+   []
+  ],
+  [
+   "execute",
+   "ALTER TABLE sticky_templates ADD COLUMN IF NOT EXISTS panel_description TEXT",
+   []
+  ],
+  [
+   "execute",
+   "ALTER TABLE sticky_templates ADD COLUMN IF NOT EXISTS panel_color TEXT",
+   []
+  ],
+  [
+   "execute",
+   "ALTER TABLE sticky_templates ADD COLUMN IF NOT EXISTS last_panel_message_id BIGINT",
+   []
+  ],
+  [
+   "execute",
    "ALTER TABLE sticky_templates ADD COLUMN IF NOT EXISTS channel_id BIGINT",
    []
   ],
@@ -1429,6 +1449,26 @@
   [
    "execute",
    "ALTER TABLE sticky_templates ADD COLUMN IF NOT EXISTS last_text_message_id BIGINT",
+   []
+  ],
+  [
+   "execute",
+   "ALTER TABLE sticky_templates ADD COLUMN IF NOT EXISTS guild_id BIGINT",
+   []
+  ],
+  [
+   "execute",
+   "ALTER TABLE sticky_templates ADD COLUMN IF NOT EXISTS panel_description TEXT",
+   []
+  ],
+  [
+   "execute",
+   "ALTER TABLE sticky_templates ADD COLUMN IF NOT EXISTS panel_color TEXT",
+   []
+  ],
+  [
+   "execute",
+   "ALTER TABLE sticky_templates ADD COLUMN IF NOT EXISTS last_panel_message_id BIGINT",
    []
   ],
   [
@@ -3053,13 +3093,33 @@
      null,
      "YES"
     ],
+    "guild_id": [
+     "bigint",
+     null,
+     "YES"
+    ],
     "last_message_id": [
+     "bigint",
+     null,
+     "YES"
+    ],
+    "last_panel_message_id": [
      "bigint",
      null,
      "YES"
     ],
     "last_text_message_id": [
      "bigint",
+     null,
+     "YES"
+    ],
+    "panel_color": [
+     "text",
+     null,
+     "YES"
+    ],
+    "panel_description": [
+     "text",
      null,
      "YES"
     ],
@@ -4989,13 +5049,33 @@
      null,
      "YES"
     ],
+    "guild_id": [
+     "bigint",
+     null,
+     "YES"
+    ],
     "last_message_id": [
+     "bigint",
+     null,
+     "YES"
+    ],
+    "last_panel_message_id": [
      "bigint",
      null,
      "YES"
     ],
     "last_text_message_id": [
      "bigint",
+     null,
+     "YES"
+    ],
+    "panel_color": [
+     "text",
+     null,
+     "YES"
+    ],
+    "panel_description": [
+     "text",
      null,
      "YES"
     ],

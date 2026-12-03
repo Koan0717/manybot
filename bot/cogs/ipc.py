@@ -293,6 +293,21 @@ class IPC(commands.Cog):
                         await database.delete_panel_request(req_id, guild_id)
                         continue
 
+                    if panel_type == "sticky_template" or panel_type.startswith("sticky_template_remove:"):
+                        # ダッシュボードの「テンプレ設定」: 保存したら説明パネルとテンプレートを出し直す。
+                        # 削除・チャンネル変更のときは sticky_template_remove:<メッセージID>,... で前に出したものを消す
+                        import sticky_templates
+                        try:
+                            if panel_type == "sticky_template":
+                                await sticky_templates.repost(channel, guild_id)
+                            else:
+                                ids = [int(x) for x in panel_type.split(":", 1)[1].split(",") if x.strip().isdigit()]
+                                await sticky_templates.delete_messages(channel, *ids)
+                        except discord.Forbidden:
+                            print(f"[IPC ERROR] Failed to update sticky template in {channel_id}: Forbidden (No permissions)")
+                        await database.delete_panel_request(req_id, guild_id)
+                        continue
+
                     if panel_type in ("survey", "survey_results"):
                         try:
                             from cogs.survey import post_survey_panel, post_survey_results

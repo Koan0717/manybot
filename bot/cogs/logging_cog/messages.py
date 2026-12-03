@@ -1,9 +1,9 @@
 """メッセージの監視（荒らし対策・匿名チャットの転送・常設テンプレート）と、編集・削除のログ。"""
 import discord
 import datetime
-import asyncio
 import database
 import config
+import sticky_templates
 from discord.ext import commands
 from antigrief import handle_antigrief, handle_bot_message
 
@@ -48,31 +48,9 @@ class MessageLogs:
                                     
                         await panel_channel.send(embed=embed, files=files)
         
-        # 1. 常設テンプレート (Sticky Template) 処理
+        # 1. 常設テンプレート (Sticky Template) 処理: 説明パネルとテンプレートを一番下に出し直す
         if message.guild:
-            channel_id = message.channel.id
-            if channel_id not in self.sticky_locks:
-                self.sticky_locks[channel_id] = asyncio.Lock()
-            
-            async with self.sticky_locks[channel_id]:
-                sticky_data = await database.get_sticky_template(channel_id)
-                if sticky_data:
-                    if sticky_data["last_message_id"]:
-                        try:
-                            old_msg = message.channel.get_partial_message(sticky_data["last_message_id"])
-                            await old_msg.delete()
-                        except Exception:
-                            pass
-                    if sticky_data.get("last_text_message_id"):
-                        try:
-                            old_text_msg = message.channel.get_partial_message(sticky_data["last_text_message_id"])
-                            await old_text_msg.delete()
-                        except Exception:
-                            pass
-
-                    text_content = sticky_data['content']
-                    new_msg = await message.channel.send(content=text_content)
-                    await database.update_sticky_last_message(channel_id, new_msg.id, None)
+            await sticky_templates.repost(message.channel, message.guild.id)
 
     @commands.Cog.listener()
     async def on_message_edit(self, before: discord.Message, after: discord.Message):
