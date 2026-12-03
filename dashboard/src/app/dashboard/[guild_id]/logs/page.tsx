@@ -29,6 +29,7 @@ const LOG_TYPES = [
   { id: 'gacha', label: '福引ガチャの利用' },
   { id: 'evaluation_failure', label: '評価シートの浮上・不合格処理' },
   { id: 'interviewer', label: '面接官・入界処理' },
+  { id: 'referral', label: '招待の記録（誰が誰の招待か・登録・承認・お断り・取り消し・成立）' },
   { id: 'referral_reward', label: '招待報酬の付与（招待が成立して通貨を出したとき）' },
   { id: 'antigrief', label: '荒らし対策（タイムアウトの理由・対象者、未許可BOTの処分）' },
   { id: 'reaction_role', label: 'リアクションロールの付与失敗（Botの権限不足・ロールの位置など）' },

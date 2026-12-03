@@ -142,6 +142,7 @@ describe('DELETE', () => {
     db.periods = { [R2]: 20 };
     expect(await (await DELETE(req('DELETE', undefined, `?invitee_id=${R1}`), ctx)).json()).toEqual({ success: true, reverted_days: 3 });
     expect([db.referrals, db.periods[R2]]).toEqual([[], 17]);
+    expect(db.requests).toEqual([[G, 0, `referral_admin_cancel:${R1}:${R2}:established:3`]]);
   });
 
   it.each([
@@ -152,10 +153,12 @@ describe('DELETE', () => {
     db.periods = periods;
     expect((await (await DELETE(req('DELETE', undefined, `?invitee_id=${R1}`), ctx)).json()).reverted_days).toBe(reverted);
     expect(db.periods[R2]).toBe(after);
+    expect(db.requests).toEqual([[G, 0, `referral_admin_cancel:${R1}:${R2}:${row.status}:0`]]);
   });
 
   it('無ければ 404', async () => {
     const res = await DELETE(req('DELETE', undefined, `?invitee_id=${R1}`), ctx);
     expect([res.status, (await res.json()).error]).toEqual([404, '招待が見つかりません']);
+    expect(db.requests).toEqual([]);
   });
 });

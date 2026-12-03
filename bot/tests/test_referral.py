@@ -157,7 +157,7 @@ def test_decline_and_cancel_allow_registering_again(db, guild_id, bot):
     assert go(service.register(bot, guild, invitee, b)) == {"error": "招待してくれた人はすでに登録済みです（登録は1回だけです）。"}
     assert run(service.decline(guild_id, a.id, invitee.id)) is True
     assert go(service.register(bot, guild, invitee, b)) == {"status": "pending"}
-    assert run(service.cancel(guild_id, invitee.id)) == {"inviter_id": b.id}
+    assert run(service.cancel(guild_id, invitee.id)) == {"inviter_id": b.id, "status": "pending"}
     assert run(service.cancel(guild_id, invitee.id)) == {"error": "まだ招待してくれた人を登録していません。"}
 
     set_settings(guild_id, mode="select")
@@ -340,7 +340,8 @@ def test_reward_texts_and_log(monkeypatch):
         {"kind": "milestone", "key": 1, "amount": 50, "count": 1, "balance": 1350},
     ]}
     run(views.notify_established(bot, guild, 2, done))
-    assert [t for t, _ in logs] == ["referral_reward", "referral_reward"]
+    assert [t for t, _ in logs] == ["referral", "referral_reward", "referral_reward"]
+    logs.pop(0)
     assert [(f["name"], f["value"]) for f in logs[0][1]["fields"]] == [
         ("受け取った人", "<@1> (1)"), ("きっかけ", "<@2> (2) の入界で招待が成立"), ("報酬", "招待1人ごと"),
         ("金額", "300 G"), ("成立人数", "1人"), ("付与後の残高", "1,300 G"),
@@ -353,4 +354,108 @@ def test_reward_texts_and_log(monkeypatch):
     logs.clear()
     dms.clear()
     run(views.notify_established(bot, guild, 2, {**done, "rewards": []}, dm=False))
-    assert (logs, dms) == ([], [])
+    assert ([t for t, _ in logs], dms) == (["referral"], [])
+
+
+# ───────────── ログ「招待の記録」 ─────────────
+
+def fields(embed: dict) -> dict:
+    return {f["name"]: f["value"] for f in embed.get("fields", [])}
+
+
+def test_referral_log_embed():
+    created = datetime.datetime(2025, 4, 1, 3, 0, tzinfo=datetime.timezone.utc)
+    invitee = types.SimpleNamespace(created_at=created, joined_at=None)
+    e = views.referral_log_embed("register", 2, 1, invitee, mode="approve", status="pending", entered=False).to_dict()
+    assert e["title"] == "📝 招待の登録"
+    assert fields(e) == {
+        "招待された人": "<@2> (2)", "招待した人": "<@1> (1)", "登録のしかた": "本人が選んで招待した人が承認",
+        "状態": "承認待ち", "入界": "まだ", "アカウント作成日": f"<t:{int(created.timestamp())}:f>", "サーバー参加日": "不明",
+    }
+    e = views.referral_log_embed("established", 2, 1, gender="female", bonus_days=0).to_dict()
+    assert (e["title"], fields(e)["性別"], fields(e)["のびた評価期間"]) == ("🤝 招待の成立", "女性", "なし")
+    e = views.referral_log_embed("admin_cancel", 2, 1, status="established", reverted_days=3, by="ダッシュボードから取り消し").to_dict()
+    assert fields(e) == {"招待された人": "<@2> (2)", "招待した人": "<@1> (1)", "取り消す前の状態": "成立",
+                         "戻した評価期間": "-3日", "操作": "ダッシュボードから取り消し"}
+    assert "登録のしかた" not in fields(views.referral_log_embed("cancel", 2, 1, status="pending").to_dict())
+
+
+class Interaction:
+    def __init__(self, bot, guild, user, in_dm=False):
+        from tests.fakes import FakeResponse
+        self.client, self.user, self.response = bot, user, FakeResponse()
+        self.guild = None if in_dm else guild
+
+
+@pytest.fixture
+def captured(monkeypatch):
+    logs = []
+
+    async def fake_log(bot, guild, log_type, embed):
+        e = embed.to_dict()
+        logs.append((log_type, e["title"], fields(e)))
+
+    async def no_dm(user, **kwargs):
+        return None
+    monkeypatch.setattr(views, "send_log", fake_log)
+    monkeypatch.setattr(views, "_notify", no_dm)
+    return logs
+
+
+def choose(bot, guild, invitee, inviter):
+    view = views.InviterSelectView()
+    view.choose._values = [inviter]
+    inter = Interaction(bot, guild, invitee)
+    run(view.choose.callback(inter))
+    return inter
+
+
+@requires_db
+def test_logs_for_approve_flow(db, guild_id, bot, captured):
+    set_settings(guild_id, mode="approve")
+    inviter, invitee = member(guild_id, 1), member(guild_id, 2, TEMP, MALE)
+    invitee.created_at = invitee.joined_at = None
+    guild = Guild(guild_id, inviter, invitee)
+    bot.get_guild = lambda gid: guild if gid == guild_id else None
+    choose(bot, guild, invitee, inviter)
+    assert captured[-1][:2] == ("referral", "📝 招待の登録")
+    assert {k: captured[-1][2][k] for k in ("招待された人", "招待した人", "登録のしかた", "状態", "入界")} == {
+        "招待された人": "<@2> (2)", "招待した人": "<@1> (1)", "登録のしかた": "本人が選んで招待した人が承認", "状態": "承認待ち", "入界": "入界済み"}
+
+    # DM で承認 → 承認と成立のログ
+    run(views.DecisionButton("ok", invitee.id, guild_id).callback(Interaction(bot, guild, inviter, in_dm=True)))
+    assert [(t, title) for t, title, _ in captured[1:]] == [("referral", "✅ 招待の承認"), ("referral", "🤝 招待の成立")]
+    assert captured[1][2]["操作"] == "<@1> が承認（DM）" and captured[1][2]["入界"] == "入界済み"
+    assert (captured[2][2]["性別"], captured[2][2]["のびた評価期間"]) == ("男性", "なし")
+
+
+@requires_db
+def test_logs_for_decline_and_cancel(db, guild_id, bot, captured):
+    set_settings(guild_id, mode="approve")
+    inviter, invitee = member(guild_id, 1), member(guild_id, 2)
+    guild = Guild(guild_id, inviter, invitee)
+    choose(bot, guild, invitee, inviter)
+    run(views.DecisionButton("ng", invitee.id).callback(Interaction(bot, guild, inviter)))
+    assert captured[-1][1:] == ("🚫 招待のお断り", {"招待された人": "<@2> (2)", "招待した人": "<@1> (1)", "操作": "<@1> が「心当たりがない」と回答"})
+
+    set_settings(guild_id, mode="select")
+    choose(bot, guild, invitee, inviter)
+    assert (captured[-1][2]["登録のしかた"], captured[-1][2]["状態"], captured[-1][2]["入界"]) == ("本人が選ぶだけ", "入界待ち", "まだ")
+    inter = Interaction(bot, guild, invitee)
+    run(views.ReferralPanelView().cancel.callback(inter))
+    assert captured[-1][1:] == ("↩️ 登録の取り消し（本人）", {"招待された人": "<@2> (2)", "招待した人": "<@1> (1)", "取り消す前の状態": "入界待ち"})
+
+    # 断られた・取り消せなかったときはログを出さない
+    n = len(captured)
+    run(views.ReferralPanelView().cancel.callback(Interaction(bot, guild, invitee)))
+    run(views.DecisionButton("ng", invitee.id).callback(Interaction(bot, guild, inviter)))
+    assert len(captured) == n
+
+
+@requires_db
+def test_select_mode_register_logs_register_then_established(db, guild_id, bot, captured):
+    set_settings(guild_id, mode="select")
+    inviter, invitee = member(guild_id, 1), member(guild_id, 2, TEMP)
+    choose(bot, Guild(guild_id, inviter, invitee), invitee, inviter)
+    assert [title for _, title, _ in captured] == ["📝 招待の登録", "🤝 招待の成立"]
+    assert captured[0][2]["状態"] == "入界待ち"

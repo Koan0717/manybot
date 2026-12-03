@@ -111,6 +111,9 @@ export async function DELETE(request: Request, { params }: { params: { guild_id:
       );
       if (res.rowCount) reverted = row.bonus_days;
     }
+    // Bot に「招待の記録」ログへ書いてもらう（channel_id 0 は画面の無い依頼）
+    await pool.query('INSERT INTO panel_requests (guild_id, channel_id, panel_type) VALUES ($1, $2, $3)',
+      [guildId, 0, `referral_admin_cancel:${inviteeId}:${row.inviter_id}:${row.status}:${reverted}`]);
     return NextResponse.json({ success: true, reverted_days: reverted });
   } catch (error) {
     return fail('DELETE', error);

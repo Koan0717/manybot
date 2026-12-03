@@ -278,6 +278,16 @@ class IPC(commands.Cog):
                             except Exception as e:
                                 print(f"[IPC ERROR] Failed to apply_room_access_violator: {e}")
 
+                        elif panel_type.startswith("referral_admin_cancel:"):
+                            # ダッシュボードで運営が招待を取り消した記録: referral_admin_cancel:<招待された人>:<招待した人>:<状態>:<戻した日数>
+                            try:
+                                from cogs.referral import log_event
+                                invitee_id, inviter_id, status, reverted = panel_type.split(":", 1)[1].split(":")
+                                await log_event(self.bot, guild, "admin_cancel", int(invitee_id), int(inviter_id), status=status,
+                                                reverted_days=int(reverted), by="ダッシュボードから取り消し")
+                            except Exception as e:
+                                print(f"[IPC ERROR] Failed to log referral_admin_cancel: {e}")
+
                         await database.delete_panel_request(req_id, guild_id)
                         continue
 

@@ -85,7 +85,7 @@ async def cancel(guild_id: int, invitee_id: int) -> dict:
     if ref["status"] == "established":
         return {"error": "招待はもう成立しているので取り消せません。"}
     await store.delete_unestablished(guild_id, invitee_id)
-    return {"inviter_id": ref["inviter_id"]}
+    return {"inviter_id": ref["inviter_id"], "status": ref["status"]}
 
 
 async def establish_if_ready(bot, guild, member) -> dict | None:
