@@ -151,3 +151,15 @@ describe('chooseAiMove', () => {
     expect(moves.some((m) => m.kind === 'spell' && m.spell_id === 'heal')).toBe(true);
   });
 });
+
+describe('職業（PvP）', () => {
+  it('僧侶の回復は 1.15 倍', () => {
+    const base = (rate?: number) => {
+      const f = buildFighter({ user_id: 'a', name: 'A', attr: 'water', bonus: zero, learned: [], heal_rate: rate });
+      const s = startBattle(f, fighter('b'), 7);
+      s.a.hp = 1;
+      return (resolveTurn(s, { kind: 'spell', spell_id: 'heal' }, { kind: 'guard' }).events.find((e) => e.t === 'spell') as any).heal;
+    };
+    expect(base(1.15)).toBe(Math.round(base() * 1.15));
+  });
+});

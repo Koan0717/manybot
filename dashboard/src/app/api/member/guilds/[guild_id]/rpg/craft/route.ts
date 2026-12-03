@@ -5,6 +5,7 @@ import { craft, listRecipes } from '@/lib/rpg/craftServer';
 import { itemDefMap } from '@/lib/rpg/inventory';
 import type { RpgItemDef } from '@/lib/rpg/items';
 import { rpgMember } from '@/lib/rpg/memberApi';
+import { jobRecipeInputs } from '@/lib/rpg/jobs';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,13 +15,16 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
     const c = await rpgMember(request, params.guild_id);
     if (!c.ok) return c.response;
     const defs = await itemDefMap(c.pool, c.guildId);
-    const [recipes, rank, bal, inv, casino] = await Promise.all([
+    const [list, job, rank, bal, inv, casino] = await Promise.all([
       listRecipes(c.pool, c.guildId, { defs }),
+      c.job(),
       c.rank(),
       c.pool.query('SELECT balance FROM users WHERE guild_id = $1 AND user_id = $2', [c.guildId, c.userId]),
       c.pool.query('SELECT item_id, SUM(qty)::int AS qty FROM rpg_inventory WHERE guild_id = $1 AND user_id = $2 GROUP BY item_id', [c.guildId, c.userId]),
       loadCasinoSettings(c.pool, c.guildId).catch(() => null),
     ]);
+    // 職業の得意（鍛冶師・魔導士）で減った素材の数を出す
+    const recipes = list.map((r) => ({ ...r, inputs: jobRecipeInputs(r, defs.get(r.output.item_id)?.type, job) }));
     const items: Record<string, RpgItemDef> = {};
     for (const r of recipes) for (const id of [r.output.item_id, ...r.inputs.map((i) => i.item_id)]) items[id] = defs.get(id)!;
     const have: Record<string, number> = {};
@@ -39,7 +43,7 @@ export async function POST(request: Request, { params }: { params: { guild_id: s
   try {
     const c = await rpgMember(request, params.guild_id);
     if (!c.ok) return c.response;
-    const r = await craft(c.pool, c.guildId, c.userId, body.recipe_id, await c.rank());
+    const r = await craft(c.pool, c.guildId, c.userId, body.recipe_id, await c.rank(), await c.job());
     if (!r.ok) return jsonError(r.error, r.status);
     return NextResponse.json({ success: true, item: r.item, qty: r.qty, balance: r.balance });
   } catch (e) {

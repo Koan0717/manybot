@@ -194,3 +194,15 @@ describe('採集', () => {
     expect(has(calls, /INTO rpg_gathers/)).toBe(false);
   });
 });
+
+describe('職業とクラフト', () => {
+  it('鍛冶師は武器のレシピの素材が少なくて済む（鉄鉱石 4→4、ここでは 5 個のレシピで 4 個）', async () => {
+    const rec = { ...BASE_RECIPES.find((r) => r.id === 'craft_iron_sword')!, inputs: [{ item_id: 'iron_ore', qty: 5 }] };
+    const { pool, calls } = craftPool([{ id: '1', item_id: 'iron_ore', qty: 4 }], { recipe: rec });
+    const r = await craft(pool, '1', '2', 'craft_iron_sword', 'none', 'smith');
+    expect(r.ok).toBe(true);
+    expect(calls.some((c) => /DELETE FROM rpg_inventory/.test(c.sql) && c.params.includes('1'))).toBe(true);
+    const { pool: p2 } = craftPool([{ id: '1', item_id: 'iron_ore', qty: 4 }], { recipe: rec });
+    expect(await craft(p2, '1', '2', 'craft_iron_sword', 'none', 'mage')).toMatchObject({ ok: false, error: '素材が足りません' });
+  });
+});

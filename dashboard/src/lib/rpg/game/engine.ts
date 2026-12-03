@@ -758,7 +758,8 @@ export class Game {
   get bonus(): RpgAlloc {
     const v = this.o.profile?.bonus ?? { hp: 0, atk: 0, mag: 0, def: 0 };
     const g = this.o.profile?.gear_bonus ?? { hp: 0, atk: 0, mag: 0, def: 0 };
-    return { hp: v.hp + g.hp, atk: v.atk + g.atk, mag: v.mag + g.mag, def: v.def + g.def };
+    const j = this.o.profile?.job_bonus ?? { hp: 0, atk: 0, mag: 0, def: 0 };
+    return { hp: v.hp + g.hp + j.hp, atk: v.atk + g.atk + j.atk, mag: v.mag + g.mag + j.mag, def: v.def + g.def + j.def };
   }
 
   stats() {
@@ -1714,7 +1715,7 @@ export class Game {
       const st = this.stats();
       this.save.mp -= sp.mp;
       const before = this.save.hp;
-      this.save.hp = Math.min(st.maxhp, this.save.hp + Math.round(sp.power + st.mag * 0.8));
+      this.save.hp = Math.min(st.maxhp, this.save.hp + Math.round((sp.power + st.mag * 0.8) * (this.o.profile?.heal_rate ?? 1)));
       this.sfx('heal');
       await this.say(`${this.name}は${sp.name}を唱えた！\nHPが ${this.save.hp - before} 回復した。`);
     }
@@ -2361,7 +2362,7 @@ export class Game {
       await this.bmsg(`${this.name}は ${sp.name}を唱えた！`, 600);
       if (sp.kind === 'heal') {
         const before = this.save.hp;
-        this.save.hp = Math.min(st.maxhp, this.save.hp + Math.round(sp.power + st.mag * 0.8));
+        this.save.hp = Math.min(st.maxhp, this.save.hp + Math.round((sp.power + st.mag * 0.8) * (this.o.profile?.heal_rate ?? 1)));
         this.sfx('heal');
         await this.bmsg(`HPが ${this.save.hp - before} 回復した！`, 900);
         return;

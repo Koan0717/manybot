@@ -11,7 +11,15 @@ export async function POST(request: Request, { params }: { params: { guild_id: s
   try {
     const c = await rpgMember(request, params.guild_id);
     if (!c.ok) return c.response;
-    const r = await startPvpMatch(c.pool, c.guildId, c.userId, body?.opponent_id, c.settings, await c.rank(), rankOfMember(c.pool, c.guildId));
+    const r = await startPvpMatch(
+      c.pool,
+      c.guildId,
+      c.userId,
+      body?.opponent_id,
+      c.settings,
+      { rank: await c.rank(), roles: c.roles },
+      rankOfMember(c.pool, c.guildId)
+    );
     if (!r.ok) return jsonError(r.error, r.status);
     return NextResponse.json({ success: true, view: r.view });
   } catch (e) {

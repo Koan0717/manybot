@@ -15,7 +15,7 @@ export async function POST(request: Request, { params }: { params: { guild_id: s
     if (!c.ok) return c.response;
     const r = await learnTome(c.pool, c.guildId, c.userId, body.inv_id);
     if (!r.ok) return jsonError(r.error, r.status);
-    const profile = await loadRpgProfile(c.pool, c.guildId, c.userId, c.settings, await c.rank());
+    const profile = await loadRpgProfile(c.pool, c.guildId, c.userId, c.settings, await c.rank(), c.roles);
     return NextResponse.json({ success: true, spell: r.spell, profile });
   } catch (e) {
     console.error('member rpg learn POST failed:', e);

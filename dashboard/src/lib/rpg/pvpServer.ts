@@ -17,8 +17,8 @@ export const PVP_GAME_TYPE = 'rpg_pvp';
 const DAY_TZ = 'Asia/Tokyo';
 const ID_RE = /^\d{1,20}$/;
 
-/** その人の今のランク。サーバーにいなければ null */
-export type RankOf = (userId: string) => Promise<RpgRank | null>;
+/** その人の今のランクとロール。サーバーにいなければ null */
+export type RankOf = (userId: string) => Promise<{ rank: RpgRank; roles: string[] } | null>;
 
 export interface PvpView {
   match_id: string;
@@ -184,16 +184,12 @@ async function loadFighter(
   userId: string,
   info: { name: string; attr: RpgAttr },
   settings: RpgSettings,
-  rank: RpgRank
+  who: { rank: RpgRank; roles: string[] }
 ): Promise<PvpFighter> {
-  const p = await loadRpgProfile(pool, guildId, userId, settings, rank);
-  const bonus = {
-    hp: p.bonus.hp + p.gear_bonus.hp,
-    atk: p.bonus.atk + p.gear_bonus.atk,
-    mag: p.bonus.mag + p.gear_bonus.mag,
-    def: p.bonus.def + p.gear_bonus.def,
-  };
-  return buildFighter({ user_id: userId, name: info.name, attr: info.attr, bonus, learned: p.spells });
+  const p = await loadRpgProfile(pool, guildId, userId, settings, who.rank, who.roles);
+  const add = (k: 'hp' | 'atk' | 'mag' | 'def') => p.bonus[k] + p.gear_bonus[k] + p.job_bonus[k];
+  const bonus = { hp: add('hp'), atk: add('atk'), mag: add('mag'), def: add('def') };
+  return buildFighter({ user_id: userId, name: info.name, attr: info.attr, bonus, learned: p.spells, heal_rate: p.heal_rate });
 }
 
 /** 終わっていない自分の対戦を負けにする（途中で抜けて負けを消せないように） */
@@ -218,7 +214,7 @@ export async function startPvpMatch(
   me: string,
   opponentId: unknown,
   settings: RpgSettings,
-  myRank: RpgRank,
+  me_: { rank: RpgRank; roles: string[] },
   rankOf: RankOf
 ): Promise<StartResult> {
   const notFound: Fail = { ok: false, error: '挑める相手ではありません', status: 404 };
@@ -239,10 +235,10 @@ export async function startPvpMatch(
   if (optOut(me)) return { ok: false, error: '「挑戦を受けない」をオフにすると挑めます', status: 400 };
   const theirs = info(opponentId);
   if (!theirs || optOut(opponentId)) return notFound;
-  const theirRank = await rankOf(opponentId);
-  if (!theirRank) return { ok: false, error: 'その人は今サーバーにいません', status: 404 };
+  const them = await rankOf(opponentId);
+  if (!them) return { ok: false, error: 'その人は今サーバーにいません', status: 404 };
 
-  const [a, b] = [await loadFighter(pool, guildId, me, mine, settings, myRank), await loadFighter(pool, guildId, opponentId, theirs, settings, theirRank)];
+  const [a, b] = [await loadFighter(pool, guildId, me, mine, settings, me_), await loadFighter(pool, guildId, opponentId, theirs, settings, them)];
   const limit = settings.pvp_daily_per_opponent;
   return withTransaction(pool, async (client): Promise<StartResult> => {
     // 同じ人が同時に挑んでも、1日の回数をすり抜けないように

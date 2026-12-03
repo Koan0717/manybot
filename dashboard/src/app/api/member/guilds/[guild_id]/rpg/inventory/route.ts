@@ -12,7 +12,10 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
     const c = await rpgMember(request, params.guild_id);
     if (!c.ok) return c.response;
     const rank = await c.rank();
-    const [items, profile] = await Promise.all([loadInventory(c.pool, c.guildId, c.userId), loadRpgProfile(c.pool, c.guildId, c.userId, c.settings, rank)]);
+    const [items, profile] = await Promise.all([
+      loadInventory(c.pool, c.guildId, c.userId),
+      loadRpgProfile(c.pool, c.guildId, c.userId, c.settings, rank, c.roles),
+    ]);
     return NextResponse.json({ items, profile, rank });
   } catch (e) {
     console.error('member rpg inventory GET failed:', e);
@@ -33,7 +36,7 @@ export async function PUT(request: Request, { params }: { params: { guild_id: st
     const rank = await c.rank();
     const r = await equipItem(c.pool, c.guildId, c.userId, slot, invId, rank);
     if (!r.ok) return jsonError(r.error, r.status);
-    return NextResponse.json({ success: true, profile: await loadRpgProfile(c.pool, c.guildId, c.userId, c.settings, rank) });
+    return NextResponse.json({ success: true, profile: await loadRpgProfile(c.pool, c.guildId, c.userId, c.settings, rank, c.roles) });
   } catch (e) {
     console.error('member rpg inventory PUT failed:', e);
     return jsonError('装備できませんでした', 500);

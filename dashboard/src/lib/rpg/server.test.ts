@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakePool } from './fakePool';
-import { loadRpgProfile, saveRpgAlloc, seedItemDefs } from './server';
+import { loadRpgProfile, saveRpgAlloc, saveRpgJob, seedItemDefs } from './server';
 import { normalizeRpgSettings } from './shared';
 import { EMPTY_ALLOC } from './stats';
 
@@ -78,5 +78,39 @@ describe('基本の品物の投入', () => {
     await seedItemDefs(a.pool, '77');
     await seedItemDefs(b.pool, '77');
     expect(b.calls.some((c) => /INSERT INTO rpg_item_defs/.test(c.sql))).toBe(true);
+  });
+});
+
+describe('職業（サーバー）', () => {
+  const s = normalizeRpgSettings({ is_enabled: true, job_roles: { '111111111111111111': 'swordsman', '222222222222222222': 'priest' } });
+  it('ロールから職業が決まり、選んだものが一覧にあればそれ', async () => {
+    const { pool } = fakePool((sql) => {
+      if (/SELECT job FROM rpg_profiles/.test(sql)) return { rows: [{ job: 'priest' }] };
+    });
+    const p = await loadRpgProfile(pool, '1', '2', s, 'none', ['111111111111111111', '222222222222222222']);
+    expect(p.job).toBe('priest');
+    expect(p.job_options).toEqual(['swordsman', 'priest']);
+    expect(p.heal_rate).toBe(1.15);
+    expect(p.job_bonus).toEqual(EMPTY_ALLOC);
+  });
+  it('剣士は攻撃+3、ロールが無ければ学生', async () => {
+    const { pool } = fakePool(() => undefined);
+    const p = await loadRpgProfile(pool, '1', '2', s, 'none', ['111111111111111111']);
+    expect(p.job).toBe('swordsman');
+    expect(p.job_bonus.atk).toBe(3);
+    expect((await loadRpgProfile(pool, '1', '2', s, 'none')).job).toBe('student');
+  });
+  it('一覧に無い職業は選べない', async () => {
+    const { pool, calls } = fakePool(() => undefined);
+    expect(await saveRpgJob(pool, '1', '2', 'mage', s, 'none', ['111111111111111111'])).toMatchObject({ ok: false, status: 400 });
+    expect(calls.some((c) => /SET job/.test(c.sql))).toBe(false);
+    const ok = await saveRpgJob(pool, '1', '2', 'swordsman', s, 'none', ['111111111111111111']);
+    expect(ok.ok).toBe(true);
+    expect(calls.some((c) => /job = \$3/.test(c.sql) && c.params.includes('swordsman'))).toBe(true);
+  });
+  it('設定: 市場の手数料（既定5・0〜50）と期限（既定7・1〜30）', () => {
+    expect(normalizeRpgSettings({})).toMatchObject({ market_fee_pct: 5, market_days: 7, job_roles: {} });
+    expect(normalizeRpgSettings({ market_fee_pct: 99, market_days: 0 })).toMatchObject({ market_fee_pct: 50, market_days: 1 });
+    expect(s.job_roles).toEqual({ '111111111111111111': 'swordsman', '222222222222222222': 'priest' });
   });
 });

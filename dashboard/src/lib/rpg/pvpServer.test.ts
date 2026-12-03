@@ -32,28 +32,29 @@ function world(w: World = {}) {
   });
 }
 
-const rankOf = async (u: string) => (u === '9' ? null : ('none' as const));
+const ME = { rank: 'none' as const, roles: [] as string[] };
+const rankOf = async (u: string) => (u === '9' ? null : { rank: 'none' as const, roles: [] as string[] });
 
 describe('挑戦を始める', () => {
   it('自分には挑めない', async () => {
     const { pool } = world();
-    expect(await startPvpMatch(pool, 'g', '1', '1', settings, 'none', rankOf)).toMatchObject({ ok: false, status: 400 });
+    expect(await startPvpMatch(pool, 'g', '1', '1', settings, ME, rankOf)).toMatchObject({ ok: false, status: 400 });
   });
   it('相手が「挑戦を受けない」・セーブなし・サーバーにいないなら挑めない', async () => {
-    expect(await startPvpMatch(world({ optOut: ['2'] }).pool, 'g', '1', '2', settings, 'none', rankOf)).toMatchObject({ ok: false, status: 404 });
-    expect(await startPvpMatch(world().pool, 'g', '1', '3', settings, 'none', rankOf)).toMatchObject({ ok: false, status: 404 });
+    expect(await startPvpMatch(world({ optOut: ['2'] }).pool, 'g', '1', '2', settings, ME, rankOf)).toMatchObject({ ok: false, status: 404 });
+    expect(await startPvpMatch(world().pool, 'g', '1', '3', settings, ME, rankOf)).toMatchObject({ ok: false, status: 404 });
     const gone = world({ saves: [save('1', 'アリス'), save('9', 'ナイン')] });
-    expect(await startPvpMatch(gone.pool, 'g', '1', '9', settings, 'none', rankOf)).toMatchObject({ ok: false, status: 404 });
-    expect(await startPvpMatch(world().pool, 'g', '1', 'abc', settings, 'none', rankOf)).toMatchObject({ ok: false, status: 404 });
+    expect(await startPvpMatch(gone.pool, 'g', '1', '9', settings, ME, rankOf)).toMatchObject({ ok: false, status: 404 });
+    expect(await startPvpMatch(world().pool, 'g', '1', 'abc', settings, ME, rankOf)).toMatchObject({ ok: false, status: 404 });
   });
   it('自分が「挑戦を受けない」なら挑めない・ゲームを始めていなければ挑めない', async () => {
-    expect(await startPvpMatch(world({ optOut: ['1'] }).pool, 'g', '1', '2', settings, 'none', rankOf)).toMatchObject({ ok: false, status: 400 });
+    expect(await startPvpMatch(world({ optOut: ['1'] }).pool, 'g', '1', '2', settings, ME, rankOf)).toMatchObject({ ok: false, status: 400 });
     const noSave = world({ saves: [save('2', 'ボブ')] });
-    expect(await startPvpMatch(noSave.pool, 'g', '1', '2', settings, 'none', rankOf)).toMatchObject({ ok: false, status: 400 });
+    expect(await startPvpMatch(noSave.pool, 'g', '1', '2', settings, ME, rankOf)).toMatchObject({ ok: false, status: 400 });
   });
   it('同じ相手には1日の回数まで（挑む人ごとのロックの中で数える）', async () => {
     const { pool, calls } = world({ today: 3 });
-    const r = await startPvpMatch(pool, 'g', '1', '2', settings, 'none', rankOf);
+    const r = await startPvpMatch(pool, 'g', '1', '2', settings, ME, rankOf);
     expect(r).toMatchObject({ ok: false, status: 429 });
     expect((r as any).error).toContain('今日は');
     expect(has(calls, /pg_advisory_xact_lock/)).toBe(true);
@@ -61,7 +62,7 @@ describe('挑戦を始める', () => {
   });
   it('始めると対戦を記録し、乱数の状態はブラウザに渡さない', async () => {
     const { pool, calls } = world();
-    const r = await startPvpMatch(pool, 'g', '1', '2', settings, 'none', rankOf);
+    const r = await startPvpMatch(pool, 'g', '1', '2', settings, ME, rankOf);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.view).toMatchObject({
@@ -78,7 +79,7 @@ describe('挑戦を始める', () => {
   });
   it('終わっていない前の対戦は負けにする（相手に勝ち）', async () => {
     const { pool, calls } = world({ active: [{ id: '5', opponent_id: '3' }] });
-    expect((await startPvpMatch(pool, 'g', '1', '2', settings, 'none', rankOf)).ok).toBe(true);
+    expect((await startPvpMatch(pool, 'g', '1', '2', settings, ME, rankOf)).ok).toBe(true);
     expect(calls.some((c) => /UPDATE rpg_pvp_matches SET status = 'done'/.test(c.sql) && c.params.includes('5'))).toBe(true);
     const stats = calls.filter((c) => /INSERT INTO user_game_stats/.test(c.sql));
     expect(stats.map((c) => [c.params[1], c.params[3], c.params[4]])).toEqual([

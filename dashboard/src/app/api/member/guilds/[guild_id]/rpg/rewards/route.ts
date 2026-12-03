@@ -15,7 +15,7 @@ export async function POST(request: Request, { params }: { params: { guild_id: s
     const r = await claimRewards(c.pool, c.guildId, c.userId);
     const [casino, profile] = await Promise.all([
       loadCasinoSettings(c.pool, c.guildId).catch(() => null),
-      loadRpgProfile(c.pool, c.guildId, c.userId, c.settings, await c.rank()),
+      loadRpgProfile(c.pool, c.guildId, c.userId, c.settings, await c.rank(), c.roles),
     ]);
     return NextResponse.json({ ...r, profile, currency_name: casino?.currencyName ?? 'コイン' });
   } catch (e) {

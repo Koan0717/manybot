@@ -9,6 +9,7 @@ import { addItems, itemDefMap } from './inventory';
 import { ITEM_ID_RE, RPG_RANK_LABELS, rankAtLeast, sanitizeItemDef, serverSpellId, type RpgItemDef, type RpgRank } from './items';
 import { ensureRpgSchema, readSpellIds, type Queryable, type RpgLearnedSpell } from './server';
 import type { RpgSettings } from './shared';
+import { jobRecipeInputs, type RpgJob } from './jobs';
 
 type Fail = { ok: false; error: string; status: number };
 
@@ -61,22 +62,23 @@ export type CraftResult = { ok: true; item: RpgItemDef; qty: number; balance: nu
  * レシピで作る。素材の行を FOR UPDATE で読んでから、通貨を払い、素材を減らし（0 の行は消す）、品物を足す。
  * 素材や通貨が足りなければ何も変えない。
  */
-export async function craft(pool: Pool, guildId: string, userId: string, recipeId: string, rank: RpgRank): Promise<CraftResult> {
+export async function craft(pool: Pool, guildId: string, userId: string, recipeId: string, rank: RpgRank, job: RpgJob = 'student'): Promise<CraftResult> {
   if (typeof recipeId !== 'string' || !ITEM_ID_RE.test(recipeId)) return { ok: false, error: 'レシピが見つかりません', status: 404 };
   const defs = await itemDefMap(pool, guildId);
   const recipe = (await listRecipes(pool, guildId, { defs })).find((r) => r.id === recipeId);
   if (!recipe) return { ok: false, error: 'レシピが見つかりません', status: 404 };
   if (!rankAtLeast(rank, recipe.min_rank)) return { ok: false, error: `${RPG_RANK_LABELS[recipe.min_rank]}以上で作れます`, status: 403 };
   const item = defs.get(recipe.output.item_id)!;
+  const inputs = jobRecipeInputs(recipe, item.type, job);
   return withTransaction(pool, async (client): Promise<CraftResult> => {
-    const ids = recipe.inputs.map((i) => i.item_id);
+    const ids = inputs.map((i) => i.item_id);
     const r = await client.query(
       `SELECT id::text AS id, item_id, qty FROM rpg_inventory
         WHERE guild_id = $1 AND user_id = $2 AND item_id = ANY($3::text[]) ORDER BY id FOR UPDATE`,
       [guildId, userId, ids]
     );
     const rows = r.rows.map((x: any) => ({ id: String(x.id), item_id: String(x.item_id), qty: Number(x.qty) }));
-    for (const need of recipe.inputs) {
+    for (const need of inputs) {
       const have = rows.filter((x) => x.item_id === need.item_id).reduce((a, x) => a + x.qty, 0);
       if (have < need.qty) return { ok: false, error: '素材が足りません', status: 400 };
     }
@@ -90,7 +92,7 @@ export async function craft(pool: Pool, guildId: string, userId: string, recipeI
       if (!up.rowCount) return { ok: false, error: '通貨が足りません', status: 400 };
       balance = Number(up.rows[0].balance);
     }
-    for (const need of recipe.inputs) {
+    for (const need of inputs) {
       let left = need.qty;
       for (const row of rows) {
         if (left <= 0) break;

@@ -13,6 +13,7 @@ import {
 } from './shared';
 import { BASE_ITEM_DEFS, gearBonus, rankAtLeast, sanitizeItemDef, serverSpellId, type RpgItemDef, type RpgRank, type RpgSpellSpec } from './items';
 import { EMPTY_ALLOC, allocBonus, allocTotal, availablePoints, planAllocChange, sanitizeAlloc, type RpgAlloc } from './stats';
+import { isRpgJob, jobBonus, jobHealRate, jobOptions, resolveJob, type RpgJob } from './jobs';
 
 /**
  * ELYSIA RPG のDB処理。サーバーごとのDB（getPool(guildId)）に置く。
@@ -86,6 +87,8 @@ export async function ensureRpgSchema(pool: Pool): Promise<void> {
   await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS equip_title BIGINT');
   // 魔導書で覚えた魔法（魔導書の item_id の配列）
   await pool.query("ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS spells JSONB NOT NULL DEFAULT '[]'::jsonb");
+  // 本人が選んだ職業（当たる職業が複数あるとき）
+  await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS job TEXT');
   await pool.query(`
     CREATE TABLE IF NOT EXISTS rpg_item_defs (
       guild_id BIGINT NOT NULL,
@@ -403,6 +406,14 @@ export interface RpgProfileView {
   gear_blocked: ('weapon' | 'armor' | 'title')[];
   /** 魔導書で覚えた魔法（id は srv_<魔導書の item_id>） */
   spells: RpgLearnedSpell[];
+  /** 職業（ロールから決まる） */
+  job: RpgJob;
+  /** 選べる職業（ロールが複数の職業に当たるとき2つ以上） */
+  job_options: RpgJob[];
+  /** 職業による上乗せ（剣士の攻撃 +3） */
+  job_bonus: RpgAlloc;
+  /** 回復魔法の倍率（僧侶 1.15） */
+  heal_rate: number;
 }
 
 export type RpgLearnedSpell = RpgSpellSpec & { id: string };
@@ -427,7 +438,28 @@ interface EquipState {
   blocked: RpgProfileView['gear_blocked'];
 }
 
-const profileView = (vcLevel: number, alloc: RpgAlloc, settings: RpgSettings, reset: boolean, eq: EquipState, spells: RpgLearnedSpell[]): RpgProfileView => ({
+interface JobState {
+  job: RpgJob;
+  options: RpgJob[];
+}
+
+/** ロールと本人の選択から職業を決める */
+async function readJob(q: Queryable, guildId: string, userId: string, settings: RpgSettings, roles: string[]): Promise<JobState> {
+  const options = jobOptions(roles, settings.job_roles);
+  if (options.length < 2) return { job: options[0], options };
+  const r = await q.query('SELECT job FROM rpg_profiles WHERE guild_id = $1 AND user_id = $2', [guildId, userId]);
+  return { job: resolveJob(options, r.rows[0]?.job), options };
+}
+
+const profileView = (
+  vcLevel: number,
+  alloc: RpgAlloc,
+  settings: RpgSettings,
+  reset: boolean,
+  eq: EquipState,
+  spells: RpgLearnedSpell[],
+  js: JobState
+): RpgProfileView => ({
   vc_level: vcLevel,
   available: availablePoints(vcLevel, settings.points_per_level),
   alloc,
@@ -437,6 +469,10 @@ const profileView = (vcLevel: number, alloc: RpgAlloc, settings: RpgSettings, re
   gear_bonus: gearBonus([eq.equipment.weapon, eq.equipment.armor]),
   gear_blocked: eq.blocked,
   spells,
+  job: js.job,
+  job_options: js.options,
+  job_bonus: jobBonus(js.job),
+  heal_rate: jobHealRate(js.job),
 });
 
 /** 覚えた魔導書の item_id の一覧 */
@@ -522,18 +558,26 @@ async function writeAlloc(q: Queryable, guildId: string, userId: string, alloc: 
  * VC ポイントの状態を読む。使えるポイントは毎回 users.vc_level から計算する。
  * VC レベルがリセットされるなどで振り分けが多すぎるときは、無料で白紙に戻す。
  */
-export async function loadRpgProfile(pool: Pool, guildId: string, userId: string, settings: RpgSettings, rank: RpgRank): Promise<RpgProfileView> {
+export async function loadRpgProfile(
+  pool: Pool,
+  guildId: string,
+  userId: string,
+  settings: RpgSettings,
+  rank: RpgRank,
+  roles: string[] = []
+): Promise<RpgProfileView> {
   await ensureRpgSchema(pool);
-  const [{ vcLevel }, alloc, ids] = await Promise.all([
+  const [{ vcLevel }, alloc, ids, js] = await Promise.all([
     readVcLevel(pool, guildId, userId),
     readAlloc(pool, guildId, userId),
     readEquipIds(pool, guildId, userId),
+    readJob(pool, guildId, userId, settings, roles),
   ]);
   const [eq, spells] = await Promise.all([readEquipment(pool, guildId, userId, ids, rank), readLearnedSpells(pool, guildId, userId)]);
-  const view = profileView(vcLevel, alloc, settings, false, eq, spells);
+  const view = profileView(vcLevel, alloc, settings, false, eq, spells, js);
   if (allocTotal(alloc) > view.available) {
     await writeAlloc(pool, guildId, userId, { ...EMPTY_ALLOC });
-    return profileView(vcLevel, { ...EMPTY_ALLOC }, settings, true, eq, spells);
+    return profileView(vcLevel, { ...EMPTY_ALLOC }, settings, true, eq, spells, js);
   }
   return view;
 }
@@ -548,7 +592,7 @@ export async function saveRpgAlloc(
   next: RpgAlloc,
   settings: RpgSettings,
   rank: RpgRank,
-  opts: { maxCost?: number } = {}
+  opts: { maxCost?: number; roles?: string[] } = {}
 ): Promise<SaveAllocResult> {
   await ensureRpgSchema(pool);
   return withTransaction(pool, async (client) => {
@@ -576,6 +620,36 @@ export async function saveRpgAlloc(
     await writeAlloc(client, guildId, userId, next);
     const eq = await readEquipment(client, guildId, userId, await readEquipIds(client, guildId, userId), rank);
     const spells = await readLearnedSpells(client, guildId, userId);
-    return { ok: true, profile: profileView(vcLevel, next, settings, false, eq, spells), cost: plan.cost, balance } as const;
+    const js = await readJob(client, guildId, userId, settings, opts.roles ?? []);
+    return { ok: true, profile: profileView(vcLevel, next, settings, false, eq, spells, js), cost: plan.cost, balance } as const;
   });
+}
+
+/** その人の職業だけ */
+export async function loadRpgJob(pool: Pool, guildId: string, userId: string, settings: RpgSettings, roles: string[]): Promise<RpgJob> {
+  await ensureRpgSchema(pool);
+  return (await readJob(pool, guildId, userId, settings, roles)).job;
+}
+
+export type SaveJobResult = { ok: true; profile: RpgProfileView } | { ok: false; error: string; status: number };
+
+/** 職業を選ぶ（ロールが当たる職業の中からだけ） */
+export async function saveRpgJob(
+  pool: Pool,
+  guildId: string,
+  userId: string,
+  job: unknown,
+  settings: RpgSettings,
+  rank: RpgRank,
+  roles: string[]
+): Promise<SaveJobResult> {
+  const options = jobOptions(roles, settings.job_roles);
+  if (!isRpgJob(job) || !options.includes(job)) return { ok: false, error: 'その職業は選べません', status: 400 };
+  await ensureRpgSchema(pool);
+  await pool.query(
+    `INSERT INTO rpg_profiles (guild_id, user_id, job, updated_at) VALUES ($1, $2, $3, NOW())
+     ON CONFLICT (guild_id, user_id) DO UPDATE SET job = $3, updated_at = NOW()`,
+    [guildId, userId, job]
+  );
+  return { ok: true, profile: await loadRpgProfile(pool, guildId, userId, settings, rank, roles) };
 }

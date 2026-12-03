@@ -40,7 +40,7 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
       loadCasinoSettings(pool, guildId).catch(() => null),
       loadNpcCharacters(pool, guildId),
       settings.allow_custom_avatar ? loadPlayerCharacter(pool, guildId, session.discord_id) : null,
-      loadRpgProfile(pool, guildId, session.discord_id, settings, rank),
+      loadRpgProfile(pool, guildId, session.discord_id, settings, rank, member.roles),
       pendingRewards(pool, guildId, session.discord_id),
     ]);
     return NextResponse.json({

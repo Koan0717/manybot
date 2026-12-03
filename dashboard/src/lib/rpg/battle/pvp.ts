@@ -34,6 +34,8 @@ export interface PvpFighter {
   mag: number;
   spd: number;
   spells: PvpSpell[];
+  /** 回復魔法の倍率（僧侶） */
+  heal_rate?: number;
 }
 
 export interface PvpFighterState extends PvpFighter {
@@ -67,7 +69,7 @@ export type PvpEvent =
   | { t: 'timeout' }
   | { t: 'end'; winner: PvpSide | 'draw' };
 
-export function buildFighter(p: { user_id: string; name: string; attr: RpgAttr; bonus: RpgAlloc; learned: RpgLearnedSpell[] }): PvpFighter {
+export function buildFighter(p: { user_id: string; name: string; attr: RpgAttr; bonus: RpgAlloc; learned: RpgLearnedSpell[]; heal_rate?: number }): PvpFighter {
   const s = statsAt(p.attr, PVP_BASE_LEVEL);
   const spells: PvpSpell[] = ATTRS[p.attr].spells
     .filter((x) => x.lv === 1)
@@ -91,6 +93,7 @@ export function buildFighter(p: { user_id: string; name: string; attr: RpgAttr; 
     mag: atLeast1(s.mag + p.bonus.mag),
     spd: atLeast1(s.spd),
     spells,
+    ...(p.heal_rate && p.heal_rate !== 1 ? { heal_rate: p.heal_rate } : {}),
   };
 }
 
@@ -162,7 +165,7 @@ function act(s: PvpBattle, side: PvpSide, move: PvpMove, rng: SeededRng, events:
   me.mp -= sp.mp;
   if (sp.kind === 'heal') {
     const before = me.hp;
-    me.hp = Math.min(me.maxhp, me.hp + Math.round(sp.power + me.mag * 0.8));
+    me.hp = Math.min(me.maxhp, me.hp + Math.round((sp.power + me.mag * 0.8) * (me.heal_rate ?? 1)));
     events.push({ t: 'spell', by: side, spell_id: sp.id, name: sp.name, color: sp.color, heal: me.hp - before });
     return;
   }
