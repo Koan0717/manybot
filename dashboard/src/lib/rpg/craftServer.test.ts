@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import { fakePool } from './fakePool';
+import { craft, learnTome, listRecipes } from './craftServer';
+import { BASE_ITEM_DEFS } from './items';
+import { BASE_RECIPES } from './crafting';
+
+const def = (id: string) => BASE_ITEM_DEFS.find((d) => d.id === id)!;
+const has = (calls: { sql: string }[], re: RegExp) => calls.some((c) => re.test(c.sql));
+const recipeRows = () => BASE_RECIPES.map((r) => ({ data: r }));
+const defRows = () => BASE_ITEM_DEFS.map((d) => ({ data: d }));
+
+/** 鉄の剣のレシピ: 鉄鉱石4・樫の木材1 */
+function craftPool(inv: { id: string; item_id: string; qty: number }[], opts: { balance?: number | null; recipe?: any } = {}) {
+  return fakePool((sql) => {
+    if (/FROM rpg_recipes/.test(sql)) return { rows: opts.recipe ? [{ data: opts.recipe }] : recipeRows() };
+    if (/FROM rpg_item_defs/.test(sql)) return { rows: defRows() };
+    if (/FROM rpg_inventory/.test(sql) && /FOR UPDATE/.test(sql)) return { rows: inv };
+    if (/UPDATE users SET balance/.test(sql))
+      return opts.balance === null ? { rows: [], rowCount: 0 } : { rows: [{ balance: opts.balance ?? 900 }], rowCount: 1 };
+  });
+}
+
+describe('レシピの一覧', () => {
+  it('最初に基本レシピを入れ、非表示は出さない', async () => {
+    const hidden = { ...BASE_RECIPES[0], is_active: false };
+    const { pool, calls } = fakePool((sql) => {
+      if (/SELECT data FROM rpg_recipes/.test(sql)) return { rows: [{ data: hidden }, ...recipeRows().slice(1)] };
+      if (/FROM rpg_item_defs/.test(sql)) return { rows: defRows() };
+    });
+    const list = await listRecipes(pool, '1');
+    expect(list.find((r) => r.id === hidden.id)).toBeUndefined();
+    expect(list.length).toBe(BASE_RECIPES.length - 1);
+    expect(has(calls, /INSERT INTO rpg_recipes/)).toBe(true);
+    expect((await listRecipes(pool, '1', { includeHidden: true })).length).toBe(BASE_RECIPES.length);
+  });
+});
+
+describe('作る', () => {
+  it('素材が足りれば減らして品物を足す（0 になった行は消す）', async () => {
+    const { pool, calls } = craftPool([
+      { id: '1', item_id: 'iron_ore', qty: 3 },
+      { id: '2', item_id: 'iron_ore', qty: 2 },
+      { id: '3', item_id: 'oak_wood', qty: 1 },
+    ]);
+    const r = await craft(pool, '1', '2', 'craft_iron_sword', 'none');
+    expect(r).toMatchObject({ ok: true, item: { id: 'iron_sword' }, qty: 1, balance: null });
+    expect(calls.some((c) => /DELETE FROM rpg_inventory/.test(c.sql) && c.params.includes('1'))).toBe(true);
+    expect(calls.some((c) => /UPDATE rpg_inventory SET qty = qty - /.test(c.sql) && c.params.includes('2') && c.params.includes(1))).toBe(true);
+    expect(calls.some((c) => /DELETE FROM rpg_inventory/.test(c.sql) && c.params.includes('3'))).toBe(true);
+    expect(calls.some((c) => /INSERT INTO rpg_inventory/.test(c.sql) && c.params.includes('iron_sword'))).toBe(true);
+    expect(has(calls, /UPDATE users SET balance/)).toBe(false);
+    expect(has(calls, /COMMIT/)).toBe(true);
+  });
+  it('素材が足りなければ何も動かない', async () => {
+    const { pool, calls } = craftPool([{ id: '1', item_id: 'iron_ore', qty: 3 }]);
+    expect(await craft(pool, '1', '2', 'craft_iron_sword', 'none')).toMatchObject({ ok: false, status: 400, error: '素材が足りません' });
+    expect(has(calls, /DELETE FROM rpg_inventory|UPDATE rpg_inventory|INSERT INTO rpg_inventory/)).toBe(false);
+  });
+  it('通貨が足りなければ素材も品物も動かない', async () => {
+    const { pool, calls } = craftPool(
+      [
+        { id: '1', item_id: 'magic_crystal', qty: 2 },
+        { id: '2', item_id: 'wisp_dust', qty: 2 },
+      ],
+      { balance: null }
+    );
+    expect(await craft(pool, '1', '2', 'craft_tome_frost', 'none')).toMatchObject({ ok: false, error: '通貨が足りません' });
+    expect(has(calls, /DELETE FROM rpg_inventory|UPDATE rpg_inventory|INSERT INTO rpg_inventory/)).toBe(false);
+  });
+  it('通貨がかかるレシピは払った残高を返す', async () => {
+    const { pool } = craftPool(
+      [
+        { id: '1', item_id: 'magic_crystal', qty: 2 },
+        { id: '2', item_id: 'wisp_dust', qty: 5 },
+      ],
+      { balance: 400 }
+    );
+    expect(await craft(pool, '1', '2', 'craft_tome_frost', 'none')).toMatchObject({ ok: true, balance: 400, item: { id: 'tome_frost' } });
+  });
+  it('無い・非表示のレシピは 404、ランク不足は 403', async () => {
+    const inv = [
+      { id: '1', item_id: 'magic_crystal', qty: 9 },
+      { id: '2', item_id: 'oak_wood', qty: 9 },
+    ];
+    expect(await craft(craftPool(inv).pool, '1', '2', 'nope', 'main')).toMatchObject({ ok: false, status: 404 });
+    expect(await craft(craftPool(inv).pool, '1', '2', 'BAD!', 'main')).toMatchObject({ ok: false, status: 404 });
+    const hidden = craftPool(inv, { recipe: { ...BASE_RECIPES[0], is_active: false } });
+    expect(await craft(hidden.pool, '1', '2', BASE_RECIPES[0].id, 'main')).toMatchObject({ ok: false, status: 404 });
+    const low = craftPool(inv);
+    expect(await craft(low.pool, '1', '2', 'craft_crystal_wand', 'new')).toMatchObject({ ok: false, status: 403 });
+    expect(has(low.calls, /FOR UPDATE/)).toBe(false);
+  });
+});
+
+describe('魔導書を使う', () => {
+  const tomeRow = (over: Record<string, any> = {}) => ({ id: '9', item_id: 'tome_frost', data: def('tome_frost'), ...over });
+  it('自分の魔導書なら消して覚える', async () => {
+    const { pool, calls } = fakePool((sql) => {
+      if (/FROM rpg_inventory/.test(sql)) return { rows: [tomeRow()] };
+      if (/SELECT spells FROM rpg_profiles/.test(sql)) return { rows: [{ spells: ['tome_cure'] }] };
+    });
+    const r = await learnTome(pool, '1', '2', '9');
+    expect(r).toMatchObject({ ok: true, spell: { id: 'srv_tome_frost', name: 'フロスト' } });
+    expect(calls.some((c) => /DELETE FROM rpg_inventory/.test(c.sql) && c.params.includes('9'))).toBe(true);
+    expect(calls.some((c) => /UPDATE rpg_profiles SET spells/.test(c.sql) && c.params.includes('tome_frost'))).toBe(true);
+    const sel = calls.find((c) => /FROM rpg_inventory/.test(c.sql))!;
+    expect(sel.sql).toMatch(/user_id = \$3/);
+    expect(sel.sql).toMatch(/FOR UPDATE/);
+  });
+  it('覚え済みなら 409 で何も減らさない', async () => {
+    const { pool, calls } = fakePool((sql) => {
+      if (/FROM rpg_inventory/.test(sql)) return { rows: [tomeRow()] };
+      if (/SELECT spells FROM rpg_profiles/.test(sql)) return { rows: [{ spells: ['tome_frost'] }] };
+    });
+    expect(await learnTome(pool, '1', '2', '9')).toMatchObject({ ok: false, status: 409, error: 'もう覚えています' });
+    expect(has(calls, /DELETE FROM rpg_inventory|UPDATE rpg_profiles SET spells/)).toBe(false);
+  });
+  it('他人・無い行は 404、魔導書でなければ 400', async () => {
+    expect(await learnTome(fakePool(() => undefined).pool, '1', '2', '9')).toMatchObject({ ok: false, status: 404 });
+    expect(await learnTome(fakePool(() => undefined).pool, '1', '2', 'x')).toMatchObject({ ok: false, status: 404 });
+    const sword = fakePool((sql) => (/FROM rpg_inventory/.test(sql) ? { rows: [tomeRow({ item_id: 'iron_sword', data: def('iron_sword') })] } : undefined));
+    expect(await learnTome(sword.pool, '1', '2', '9')).toMatchObject({ ok: false, status: 400 });
+    expect(has(sword.calls, /DELETE FROM rpg_inventory/)).toBe(false);
+  });
+});

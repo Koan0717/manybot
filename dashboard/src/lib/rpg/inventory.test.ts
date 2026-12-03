@@ -92,6 +92,31 @@ describe('持ち物の一覧', () => {
   });
 });
 
+describe('素材の行が分かれない', () => {
+  it('素材を足す前に、同じ人・同じ素材のロックを取る', async () => {
+    const { pool, calls } = fakePool(() => undefined);
+    await addItems(pool, '1', '2', [{ item_id: 'herb', qty: 2 }], defs, 'test');
+    const lock = calls.findIndex((c) => /pg_advisory_xact_lock/.test(c.sql));
+    const write = calls.findIndex((c) => /rpg_inventory/.test(c.sql));
+    expect(lock).toBeGreaterThanOrEqual(0);
+    expect(lock).toBeLessThan(write);
+    expect(calls[lock].params).toEqual(['1', '2', 'herb']);
+  });
+});
+
+describe('覚えた魔法', () => {
+  it('プロフィールに srv_ 付きで出る（定義が無いものは出さない）', async () => {
+    const tome = BASE_ITEM_DEFS.find((d) => d.id === 'tome_frost')!;
+    const { pool } = fakePool((sql) => {
+      if (/FROM rpg_profiles/.test(sql))
+        return { rows: [{ alloc: {}, equip_weapon: null, equip_armor: null, equip_title: null, spells: ['tome_frost', 'gone'] }] };
+      if (/FROM rpg_item_defs/.test(sql) && /ANY/.test(sql)) return { rows: [{ data: { ...tome, is_active: false } }] };
+    });
+    const p = await loadRpgProfile(pool, '1', '2', settings, 'none');
+    expect(p.spells).toEqual([{ id: 'srv_tome_frost', ...tome.spell }]);
+  });
+});
+
 describe('プロフィールの装備', () => {
   it('装備と gear_bonus を返す', async () => {
     const { pool } = fakePool((sql) => {

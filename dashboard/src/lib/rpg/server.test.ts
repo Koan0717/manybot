@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakePool } from './fakePool';
-import { loadRpgProfile, saveRpgAlloc } from './server';
+import { loadRpgProfile, saveRpgAlloc, seedItemDefs } from './server';
 import { normalizeRpgSettings } from './shared';
 import { EMPTY_ALLOC } from './stats';
 
@@ -68,5 +68,15 @@ describe('VCポイントの保存（サーバー）', () => {
     expect(r).toMatchObject({ ok: false, status: 409 });
     expect(calls.some((c) => /UPDATE users SET balance/.test(c.sql))).toBe(false);
     expect(wrote(calls).length).toBe(0);
+  });
+});
+
+describe('基本の品物の投入', () => {
+  it('別のプール（DB の接続先が変わった）では入れ直す', async () => {
+    const a = fakePool(() => undefined);
+    const b = fakePool(() => undefined);
+    await seedItemDefs(a.pool, '77');
+    await seedItemDefs(b.pool, '77');
+    expect(b.calls.some((c) => /INSERT INTO rpg_item_defs/.test(c.sql))).toBe(true);
   });
 });

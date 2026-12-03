@@ -57,6 +57,8 @@ export async function addItems(
     const d = defs.get(item_id);
     if (!d || qty <= 0) continue;
     if (d.type === 'material') {
+      // 同じ人・同じ素材を同時に足しても行が2つに分かれないよう、トランザクションの終わりまで順番待ちにする
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1 || ':' || $2 || ':' || $3))", [guildId, userId, item_id]);
       const up = await client.query(
         `UPDATE rpg_inventory SET qty = LEAST(${MAX_MATERIAL}, qty + $4)
           WHERE id = (SELECT id FROM rpg_inventory WHERE guild_id = $1 AND user_id = $2 AND item_id = $3 ORDER BY id LIMIT 1)

@@ -11,7 +11,7 @@ import {
   normalizeRpgSettings,
   sanitizeRpgSave,
 } from './shared';
-import { BASE_ITEM_DEFS, gearBonus, rankAtLeast, sanitizeItemDef, type RpgItemDef, type RpgRank } from './items';
+import { BASE_ITEM_DEFS, gearBonus, rankAtLeast, sanitizeItemDef, serverSpellId, type RpgItemDef, type RpgRank, type RpgSpellSpec } from './items';
 import { EMPTY_ALLOC, allocBonus, allocTotal, availablePoints, planAllocChange, sanitizeAlloc, type RpgAlloc } from './stats';
 
 /**
@@ -84,6 +84,8 @@ export async function ensureRpgSchema(pool: Pool): Promise<void> {
   await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS equip_weapon BIGINT');
   await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS equip_armor BIGINT');
   await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS equip_title BIGINT');
+  // 魔導書で覚えた魔法（魔導書の item_id の配列）
+  await pool.query("ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS spells JSONB NOT NULL DEFAULT '[]'::jsonb");
   await pool.query(`
     CREATE TABLE IF NOT EXISTS rpg_item_defs (
       guild_id BIGINT NOT NULL,
@@ -138,17 +140,46 @@ export async function ensureRpgSchema(pool: Pool): Promise<void> {
       is_active BOOLEAN NOT NULL DEFAULT TRUE
     )
   `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_recipes (
+      guild_id BIGINT NOT NULL,
+      id TEXT NOT NULL,
+      data JSONB NOT NULL,
+      PRIMARY KEY (guild_id, id)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_drop_days (
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      day DATE NOT NULL,
+      count INT NOT NULL DEFAULT 0,
+      PRIMARY KEY (guild_id, user_id, day)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_gathers (
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      point_id TEXT NOT NULL,
+      last_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (guild_id, user_id, point_id)
+    )
+  `);
   ensured.add(pool);
 }
 
 /** 最初から入る品物を入れる（運営が編集した内容は上書きしない）。サーバーごとに1回 */
-const seeded = new Set<string>();
+/** 基本の品物を入れたギルド（プールごと。DB の接続先が変わったら入れ直す） */
+const seeded = new WeakMap<object, Set<string>>();
 export async function seedItemDefs(q: Queryable, guildId: string) {
-  if (seeded.has(guildId)) return;
+  const done = seeded.get(q) ?? new Set<string>();
+  if (done.has(guildId)) return;
   for (const d of BASE_ITEM_DEFS) {
     await q.query('INSERT INTO rpg_item_defs (guild_id, id, data) VALUES ($1, $2, $3::jsonb) ON CONFLICT DO NOTHING', [guildId, d.id, JSON.stringify(d)]);
   }
-  seeded.add(guildId);
+  done.add(guildId);
+  seeded.set(q, done);
 }
 
 /** 定義が消えた持ち物の、仮の定義 */
@@ -354,7 +385,11 @@ export interface RpgProfileView {
   gear_bonus: RpgAlloc;
   /** 装備しているがランクが足りず、今は効いていない枠（ランクが戻れば効く） */
   gear_blocked: ('weapon' | 'armor' | 'title')[];
+  /** 魔導書で覚えた魔法（id は srv_<魔導書の item_id>） */
+  spells: RpgLearnedSpell[];
 }
+
+export type RpgLearnedSpell = RpgSpellSpec & { id: string };
 
 export interface RpgEquipment {
   weapon: RpgItemDef | null;
@@ -376,7 +411,7 @@ interface EquipState {
   blocked: RpgProfileView['gear_blocked'];
 }
 
-const profileView = (vcLevel: number, alloc: RpgAlloc, settings: RpgSettings, reset = false, eq: EquipState): RpgProfileView => ({
+const profileView = (vcLevel: number, alloc: RpgAlloc, settings: RpgSettings, reset: boolean, eq: EquipState, spells: RpgLearnedSpell[]): RpgProfileView => ({
   vc_level: vcLevel,
   available: availablePoints(vcLevel, settings.points_per_level),
   alloc,
@@ -385,7 +420,31 @@ const profileView = (vcLevel: number, alloc: RpgAlloc, settings: RpgSettings, re
   equipment: eq.equipment,
   gear_bonus: gearBonus([eq.equipment.weapon, eq.equipment.armor]),
   gear_blocked: eq.blocked,
+  spells,
 });
+
+/** 覚えた魔導書の item_id の一覧 */
+export async function readSpellIds(q: Queryable, guildId: string, userId: string, lock = false): Promise<string[]> {
+  const r = await q.query(`SELECT spells FROM rpg_profiles WHERE guild_id = $1 AND user_id = $2${lock ? ' FOR UPDATE' : ''}`, [guildId, userId]);
+  const v = r.rows[0]?.spells;
+  return Array.isArray(v) ? v.filter((x: unknown): x is string => typeof x === 'string') : [];
+}
+
+/** 覚えた魔法の中身。魔導書の定義が非表示でも使える。定義が消えたものは出さない */
+async function readLearnedSpells(q: Queryable, guildId: string, userId: string): Promise<RpgLearnedSpell[]> {
+  const ids = await readSpellIds(q, guildId, userId);
+  if (!ids.length) return [];
+  const r = await q.query('SELECT data FROM rpg_item_defs WHERE guild_id = $1 AND id = ANY($2::text[])', [guildId, ids]);
+  const byId = new Map<string, RpgItemDef>();
+  for (const row of r.rows) {
+    const d = sanitizeItemDef(row.data);
+    if (d?.type === 'tome' && d.spell) byId.set(d.id, d);
+  }
+  return ids.flatMap((id) => {
+    const d = byId.get(id);
+    return d?.spell ? [{ id: serverSpellId(id), ...d.spell }] : [];
+  });
+}
 
 const idOrNull = (v: unknown) => (v === null || v === undefined ? null : String(v));
 
@@ -454,11 +513,11 @@ export async function loadRpgProfile(pool: Pool, guildId: string, userId: string
     readAlloc(pool, guildId, userId),
     readEquipIds(pool, guildId, userId),
   ]);
-  const eq = await readEquipment(pool, guildId, userId, ids, rank);
-  const view = profileView(vcLevel, alloc, settings, false, eq);
+  const [eq, spells] = await Promise.all([readEquipment(pool, guildId, userId, ids, rank), readLearnedSpells(pool, guildId, userId)]);
+  const view = profileView(vcLevel, alloc, settings, false, eq, spells);
   if (allocTotal(alloc) > view.available) {
     await writeAlloc(pool, guildId, userId, { ...EMPTY_ALLOC });
-    return profileView(vcLevel, { ...EMPTY_ALLOC }, settings, true, eq);
+    return profileView(vcLevel, { ...EMPTY_ALLOC }, settings, true, eq, spells);
   }
   return view;
 }
@@ -500,6 +559,7 @@ export async function saveRpgAlloc(
     }
     await writeAlloc(client, guildId, userId, next);
     const eq = await readEquipment(client, guildId, userId, await readEquipIds(client, guildId, userId), rank);
-    return { ok: true, profile: profileView(vcLevel, next, settings, false, eq), cost: plan.cost, balance } as const;
+    const spells = await readLearnedSpells(client, guildId, userId);
+    return { ok: true, profile: profileView(vcLevel, next, settings, false, eq, spells), cost: plan.cost, balance } as const;
   });
 }
