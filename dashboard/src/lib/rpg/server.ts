@@ -185,6 +185,45 @@ export async function ensureRpgSchema(pool: Pool): Promise<void> {
     )
   `);
   await pool.query('CREATE INDEX IF NOT EXISTS idx_rpg_pvp_matches_challenger ON rpg_pvp_matches (guild_id, challenger_id, created_at)');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_market_listings (
+      id BIGSERIAL PRIMARY KEY,
+      guild_id BIGINT NOT NULL,
+      seller_id BIGINT NOT NULL,
+      item_id TEXT NOT NULL,
+      qty INTEGER NOT NULL,
+      price BIGINT NOT NULL,
+      fee_pct INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'active',
+      buyer_id BIGINT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      expires_at TIMESTAMPTZ NOT NULL,
+      closed_at TIMESTAMPTZ
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_rpg_market_active ON rpg_market_listings (guild_id, status, expires_at)');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_market_log (
+      id BIGSERIAL PRIMARY KEY,
+      guild_id BIGINT NOT NULL,
+      listing_id BIGINT,
+      action TEXT NOT NULL,
+      actor_id BIGINT,
+      data JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_rpg_market_log_guild ON rpg_market_log (guild_id, id)');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_market_bans (
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      by_id BIGINT,
+      reason TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (guild_id, user_id)
+    )
+  `);
   ensured.add(pool);
 }
 
