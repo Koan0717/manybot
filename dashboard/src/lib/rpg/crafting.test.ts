@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASE_RECIPES, GATHER_POINTS, RPG_DROP_TABLE, rollDrops, sanitizeRecipe } from './crafting';
+import { BASE_RECIPES, GATHER_POINTS, MAX_DROP_ENEMIES, RPG_DROP_TABLE, rollDrops, sanitizeRecipe } from './crafting';
 import { BASE_ITEM_DEFS } from './items';
 import { ENEMIES } from './game/data';
 import { MAPS } from './game/maps';
@@ -62,15 +62,26 @@ describe('落とす物', () => {
       for (const d of list) expect(defs.get(d.item_id)?.type).toBe('material');
     }
   });
-  it('知らない敵は無視し、5体まで、同じ素材はまとめる', () => {
+  it('知らない敵は無視し、3体まで、同じ素材はまとめる', () => {
     const got = rollDrops(['slime', 'nope', 'slime'], () => 0);
     expect(got.every((g) => defs.has(g.item_id))).toBe(true);
     const total = (keys: string[]) => rollDrops(keys, () => 0).reduce((a, g) => a + g.qty, 0);
     expect(total(['nope'])).toBe(0);
-    expect(total(Array(9).fill('slime'))).toBe(total(Array(5).fill('slime')));
+    expect(total(Array(9).fill('slime'))).toBe(total(Array(3).fill('slime')));
     expect(new Set(got.map((g) => g.item_id)).size).toBe(got.length);
     expect(rollDrops(['slime'], () => 0.9999)).toEqual([]);
     expect(rollDrops('slime' as any, () => 0)).toEqual([]);
+  });
+});
+
+describe('落とす物の申告を書きかえても増やしすぎない', () => {
+  it('ボス（物語で1回だけ戦う）は申告では落とさない', () => {
+    for (const [k, e] of Object.entries(ENEMIES)) if (e.boss) expect(RPG_DROP_TABLE[k], k).toBeUndefined();
+    expect(rollDrops(['nox', 'nox', 'golem', 'guardian'], () => 0)).toEqual([]);
+  });
+  it('数える敵は、マップで一度に出る最大の数（3体）まで', () => {
+    expect(MAX_DROP_ENEMIES).toBe(3);
+    for (const m of Object.values(MAPS)) for (const g of m.encounter?.groups ?? []) expect(g.length).toBeLessThanOrEqual(MAX_DROP_ENEMIES);
   });
 });
 

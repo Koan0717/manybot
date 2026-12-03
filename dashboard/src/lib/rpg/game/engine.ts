@@ -771,7 +771,7 @@ export class Game {
 
   /** 魔法の中身。魔導書の魔法（srv_）はサーバーの profile から */
   spellDef(id: string): SpellDef {
-    return this.spellDef(id) ?? this.o.profile?.spells?.find((s) => s.id === id) ?? UNKNOWN_SPELL;
+    return SPELLS[id] ?? this.o.profile?.spells?.find((s) => s.id === id) ?? UNKNOWN_SPELL;
   }
 
   addItem(id: string, n = 1) {
@@ -1952,7 +1952,7 @@ export class Game {
       await this.gainExp(exp);
       // サーバーの素材（練習の戦いでは落とさない。失敗・上限は黙って進む）
       const srv = this.o.server;
-      if (srv?.drop && !opts.sparring && !group.every((k) => k === 'dummy')) {
+      if (srv?.drop && !opts.sparring && !opts.boss && !group.every((k) => k === 'dummy')) {
         const r = await srv.drop(group);
         if (typeof r !== 'string') {
           for (const it of r.items) {

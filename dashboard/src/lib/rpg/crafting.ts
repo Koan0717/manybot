@@ -117,7 +117,9 @@ export const BASE_RECIPES: RpgRecipe[] = [
   ),
 ];
 
-/** 敵ごとに落とす素材（確率）。ボスは魔力の結晶を必ず落とす */
+/**
+ * 敵ごとに落とす素材（確率）。ボスは入れない（物語で1回だけ戦う相手なので、ブラウザの申告で何度も受け取れてしまう）。
+ */
 export const RPG_DROP_TABLE: Record<string, { item_id: string; rate: number }[]> = {
   slime: [{ item_id: 'herb', rate: 0.25 }],
   bat: [{ item_id: 'oak_wood', rate: 0.2 }],
@@ -125,24 +127,21 @@ export const RPG_DROP_TABLE: Record<string, { item_id: string; rate: number }[]>
     { item_id: 'herb', rate: 0.2 },
     { item_id: 'wisp_dust', rate: 0.08 },
   ],
-  golem: [{ item_id: 'magic_crystal', rate: 1 }],
   wisp: [{ item_id: 'wisp_dust', rate: 0.3 }],
   mushroom: [{ item_id: 'herb', rate: 0.35 }],
   wolf: [{ item_id: 'wolf_fang', rate: 0.35 }],
-  guardian: [{ item_id: 'magic_crystal', rate: 1 }],
   shadow: [{ item_id: 'iron_ore', rate: 0.3 }],
   gargoyle: [
     { item_id: 'iron_ore', rate: 0.35 },
     { item_id: 'magic_crystal', rate: 0.08 },
   ],
   grimoire: [{ item_id: 'magic_crystal', rate: 0.15 }],
-  nox: [{ item_id: 'magic_crystal', rate: 1 }],
 };
 
-/** 1回の戦闘で数える敵の数 */
-export const MAX_DROP_ENEMIES = 5;
+/** 1回の戦闘で数える敵の数（マップで一度に出る最大の数） */
+export const MAX_DROP_ENEMIES = 3;
 
-/** 落とす素材を決める（サーバーで呼ぶ）。知らない敵は無視、最初の5体まで、同じ素材はまとめる */
+/** 落とす素材を決める（サーバーで呼ぶ）。知らない敵は無視、最初の3体まで、同じ素材はまとめる */
 export function rollDrops(enemyKeys: unknown, rng: () => number): { item_id: string; qty: number }[] {
   if (!Array.isArray(enemyKeys)) return [];
   const out = new Map<string, number>();
