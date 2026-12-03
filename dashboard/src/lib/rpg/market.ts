@@ -86,7 +86,7 @@ export async function returnListing(
     status,
   ]);
   if (!up.rowCount) return false;
-  await addItems(client, guildId, row.seller_id, [{ item_id: row.item_id, qty: row.qty }], defs, 'market_return');
+  await addItems(client, guildId, row.seller_id, [{ item_id: row.item_id, qty: row.qty }], defs, 'market_return', { uncapped: true });
   await logMarket(client, guildId, row.id, status === 'cancelled' ? 'cancel' : status === 'expired' ? 'expire' : 'remove', actorId, {
     seller: row.seller_id,
     item_id: row.item_id,
@@ -100,15 +100,42 @@ export async function returnListing(
 export async function expireListings(pool: Pool, guildId: string): Promise<void> {
   await ensureRpgSchema(pool);
   const defs = await itemDefMap(pool, guildId);
-  await withTransaction(pool, async (client) => {
-    const r = await client.query(
-      `SELECT ${listingCols} FROM rpg_market_listings
-        WHERE guild_id = $1 AND status = 'active' AND expires_at < NOW()
-        ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED`,
-      [guildId]
-    );
-    for (const row of r.rows) await returnListing(client, guildId, toListingRow(row), 'expired', null, defs);
-  });
+  // 50 件ずつ、残りが無くなるまで（1回で多くても 1000 件）
+  for (let round = 0; round < 20; round++) {
+    const n = await withTransaction(pool, async (client) => {
+      const r = await client.query(
+        `SELECT ${listingCols} FROM rpg_market_listings
+          WHERE guild_id = $1 AND status = 'active' AND expires_at < NOW()
+          ORDER BY id LIMIT ${EXPIRE_BATCH} FOR UPDATE SKIP LOCKED`,
+        [guildId]
+      );
+      for (const row of r.rows) await returnListing(client, guildId, toListingRow(row), 'expired', null, defs);
+      return r.rows.length;
+    });
+    if (n < EXPIRE_BATCH) break;
+  }
+}
+
+const EXPIRE_BATCH = 50;
+
+/**
+ * 2人の残高の行を user_id の順にロックする。互いの出品を同時に買っても、ロックの順番が逆にならない（デッドロックしない）。
+ * 行が無い人の分は先に作る。トランザクションの中で呼ぶ。
+ */
+export async function lockBalances(client: Queryable, guildId: string, userIds: string[]): Promise<void> {
+  const ids = Array.from(new Set(userIds)).sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : BigInt(a) > BigInt(b) ? 1 : 0));
+  for (const id of ids) await client.query('INSERT INTO users (guild_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [guildId, id]);
+  await client.query('SELECT user_id FROM users WHERE guild_id = $1 AND user_id = ANY($2::bigint[]) ORDER BY user_id FOR UPDATE', [guildId, ids]);
+}
+
+/** デッドロック・直列化の失敗で止められたら「もう一度」を返す（中身は全部取り消されている） */
+export async function retryable<T>(fn: () => Promise<T | Fail>): Promise<T | Fail> {
+  try {
+    return await fn();
+  } catch (e: any) {
+    if (e?.code === '40P01' || e?.code === '40001') return { ok: false, error: 'ほかの取引と重なりました。もう一度お試しください', status: 409 };
+    throw e;
+  }
 }
 
 export interface MarketListingView {
@@ -154,8 +181,9 @@ export async function listMarket(pool: Pool, guildId: string, me: string, settin
          FROM rpg_market_listings l
          LEFT JOIN rpg_saves s ON s.guild_id = l.guild_id AND s.user_id = l.seller_id
         WHERE l.guild_id = $1 AND l.status = 'active' AND l.expires_at > NOW()
+          AND (l.seller_id = $2 OR NOT EXISTS (SELECT 1 FROM rpg_market_bans b WHERE b.guild_id = l.guild_id AND b.user_id = l.seller_id))
         ORDER BY l.id DESC LIMIT 300`,
-      [guildId]
+      [guildId, me]
     ),
     isMarketBanned(pool, guildId, me),
   ]);
@@ -230,41 +258,49 @@ export async function buyMarketListing(pool: Pool, guildId: string, me: string, 
   await ensureRpgSchema(pool);
   if (await isMarketBanned(pool, guildId, me)) return { ok: false, error: '市場の利用が止められています', status: 403 };
   const defs = await itemDefMap(pool, guildId);
-  return withTransaction(pool, async (client): Promise<BuyMarketResult> => {
-    const r = await client.query(`SELECT ${listingCols} FROM rpg_market_listings WHERE id = $1 AND guild_id = $2 FOR UPDATE`, [listingId, guildId]);
-    if (!r.rows[0]) return { ok: false, error: '出品が見つかりません', status: 404 };
-    const l = toListingRow(r.rows[0]);
-    if (l.status !== 'active' || l.expired) return { ok: false, error: 'もう売れたか、取り下げられました', status: 409 };
-    if (l.seller_id === me) return { ok: false, error: '自分の出品は買えません', status: 400 };
-    const item = defs.get(l.item_id);
-    if (!item) return { ok: false, error: 'この品物は今は買えません', status: 409 };
-    if (item.type === 'material') {
-      // 持てる数を超えると品物だけが消えるので、先に確かめる（addItems と同じ順番待ち）
-      await client.query("SELECT pg_advisory_xact_lock(hashtext($1 || ':' || $2 || ':' || $3))", [guildId, me, l.item_id]);
-      const h = await client.query('SELECT COALESCE(SUM(qty), 0)::int AS n FROM rpg_inventory WHERE guild_id = $1 AND user_id = $2 AND item_id = $3', [
+  return retryable(() =>
+    withTransaction(pool, async (client): Promise<BuyMarketResult> => {
+      const r = await client.query(`SELECT ${listingCols} FROM rpg_market_listings WHERE id = $1 AND guild_id = $2 FOR UPDATE`, [listingId, guildId]);
+      if (!r.rows[0]) return { ok: false, error: '出品が見つかりません', status: 404 };
+      const l = toListingRow(r.rows[0]);
+      if (l.status !== 'active' || l.expired) return { ok: false, error: 'もう売れたか、取り下げられました', status: 409 };
+      if (l.seller_id === me) return { ok: false, error: '自分の出品は買えません', status: 400 };
+      const item = defs.get(l.item_id);
+      if (!item) return { ok: false, error: 'この品物は今は買えません', status: 409 };
+      if (await isMarketBanned(client, guildId, l.seller_id))
+        return { ok: false, error: '出品した人が市場の利用を止められているため、今は買えません', status: 409 };
+      if (item.type === 'material') {
+        // 持てる数を超えると品物だけが消えるので、先に確かめる（addItems と同じ順番待ち）
+        await client.query("SELECT pg_advisory_xact_lock(hashtext($1 || ':' || $2 || ':' || $3))", [guildId, me, l.item_id]);
+        const h = await client.query('SELECT COALESCE(SUM(qty), 0)::int AS n FROM rpg_inventory WHERE guild_id = $1 AND user_id = $2 AND item_id = $3', [
+          guildId,
+          me,
+          l.item_id,
+        ]);
+        if (Number(h.rows[0]?.n ?? 0) + l.qty > MAX_MATERIAL) return { ok: false, error: `${item.name} は ${MAX_MATERIAL} 個までしか持てません`, status: 400 };
+      }
+      await lockBalances(client, guildId, [me, l.seller_id]);
+      const down = await client.query('UPDATE users SET balance = balance - $1 WHERE guild_id = $2 AND user_id = $3 AND balance >= $1 RETURNING balance', [
+        l.price,
         guildId,
         me,
-        l.item_id,
       ]);
-      if (Number(h.rows[0]?.n ?? 0) + l.qty > MAX_MATERIAL) return { ok: false, error: `${item.name} は ${MAX_MATERIAL} 個までしか持てません`, status: 400 };
-    }
-    const down = await client.query('UPDATE users SET balance = balance - $1 WHERE guild_id = $2 AND user_id = $3 AND balance >= $1 RETURNING balance', [
-      l.price,
-      guildId,
-      me,
-    ]);
-    if (!down.rowCount) return { ok: false, error: '通貨が足りません', status: 400 };
-    const fee = Math.floor((l.price * l.fee_pct) / 100);
-    const paid = l.price - fee;
-    if (paid > 0) {
-      await client.query('INSERT INTO users (guild_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [guildId, l.seller_id]);
-      await client.query('UPDATE users SET balance = balance + $1 WHERE guild_id = $2 AND user_id = $3 RETURNING balance', [paid, guildId, l.seller_id]);
-    }
-    await addItems(client, guildId, me, [{ item_id: l.item_id, qty: l.qty }], defs, `market:${l.id}`);
-    await client.query(`UPDATE rpg_market_listings SET status = 'sold', buyer_id = $3, closed_at = NOW() WHERE id = $1 AND guild_id = $2`, [l.id, guildId, me]);
-    await logMarket(client, guildId, l.id, 'buy', me, { seller: l.seller_id, item_id: l.item_id, qty: l.qty, price: l.price, fee, paid });
-    return { ok: true, balance: Number(down.rows[0].balance), item, qty: l.qty, fee, paid };
-  });
+      if (!down.rowCount) return { ok: false, error: '通貨が足りません', status: 400 };
+      const fee = Math.floor((l.price * l.fee_pct) / 100);
+      const paid = l.price - fee;
+      if (paid > 0) {
+        await client.query('UPDATE users SET balance = balance + $1 WHERE guild_id = $2 AND user_id = $3 RETURNING balance', [paid, guildId, l.seller_id]);
+      }
+      await addItems(client, guildId, me, [{ item_id: l.item_id, qty: l.qty }], defs, `market:${l.id}`);
+      await client.query(`UPDATE rpg_market_listings SET status = 'sold', buyer_id = $3, closed_at = NOW() WHERE id = $1 AND guild_id = $2`, [
+        l.id,
+        guildId,
+        me,
+      ]);
+      await logMarket(client, guildId, l.id, 'buy', me, { seller: l.seller_id, item_id: l.item_id, qty: l.qty, price: l.price, fee, paid });
+      return { ok: true, balance: Number(down.rows[0].balance), item, qty: l.qty, fee, paid };
+    })
+  );
 }
 
 /** 自分の出品を取り下げる（品物は戻る） */

@@ -53,7 +53,9 @@ export async function addItems(
   userId: string,
   items: { item_id: string; qty: number }[],
   defs: Map<string, RpgItemDef>,
-  source: string
+  source: string,
+  /** uncapped: 持てる数を超えても全部入れる（市場で預かっていた品物を持ち主に戻すとき。消すわけにいかない） */
+  opts: { uncapped?: boolean } = {}
 ): Promise<void> {
   for (const { item_id, qty } of items) {
     const d = defs.get(item_id);
@@ -62,7 +64,7 @@ export async function addItems(
       // 同じ人・同じ素材を同時に足しても行が2つに分かれないよう、トランザクションの終わりまで順番待ちにする
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1 || ':' || $2 || ':' || $3))", [guildId, userId, item_id]);
       const up = await client.query(
-        `UPDATE rpg_inventory SET qty = LEAST(${MAX_MATERIAL}, qty + $4)
+        `UPDATE rpg_inventory SET qty = ${opts.uncapped ? 'qty + $4' : `GREATEST(qty, LEAST(${MAX_MATERIAL}, qty + $4))`}
           WHERE id = (SELECT id FROM rpg_inventory WHERE guild_id = $1 AND user_id = $2 AND item_id = $3 ORDER BY id LIMIT 1)
           RETURNING id`,
         [guildId, userId, item_id, qty]
@@ -72,7 +74,7 @@ export async function addItems(
           guildId,
           userId,
           item_id,
-          Math.min(MAX_MATERIAL, qty),
+          opts.uncapped ? qty : Math.min(MAX_MATERIAL, qty),
           source,
         ]);
       }
