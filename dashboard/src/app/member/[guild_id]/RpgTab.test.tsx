@@ -162,7 +162,8 @@ describe('工房と魔導書', () => {
       fireEvent.click(screen.getByRole('button', { name: /フロストの書を作る/ }));
     });
     expect(state.bodies).toContainEqual({ path: '/api/member/guilds/1/rpg/craft', body: { recipe_id: 'r_frost' } });
-    expect(count('GET /api/member/guilds/1/rpg/inventory')).toBe(inv0 + 1);
+    // 持ち物カードと市場カード（出品の候補）が読み直す
+    expect(count('GET /api/member/guilds/1/rpg/inventory')).toBe(inv0 + 2);
     expect(count('GET /api/member/guilds/1/rpg/shop')).toBe(shop0 + 1);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /使って覚える/ }));

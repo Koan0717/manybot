@@ -360,6 +360,7 @@ export const MAPS: Record<string, MapDef> = {
     npcs: [
       { id: 'shopkeeper', x: 5, y: 2, look: 'shopkeeper', dir: 0 },
       { id: 'student8', x: 13, y: 4, look: 'student_d', dir: 0 },
+      { id: 'market_guide', x: 17, y: 3, look: 'vendor2', dir: 0 },
     ],
     warps: [{ x: 5, y: 8, to: 'campus', tx: 5, ty: 17, dir: 0 }],
     chests: [],
