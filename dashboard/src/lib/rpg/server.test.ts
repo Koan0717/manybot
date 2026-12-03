@@ -1,22 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { Pool } from 'pg';
+import { fakePool } from './fakePool';
 import { loadRpgProfile, saveRpgAlloc } from './server';
 import { normalizeRpgSettings } from './shared';
 import { EMPTY_ALLOC } from './stats';
-
-type Handler = (sql: string, params: any[]) => { rows?: any[]; rowCount?: number } | undefined;
-
-/** SQL の中身で返す行を決める偽の Pool。呼ばれた SQL を記録する */
-function fakePool(handler: Handler) {
-  const calls: { sql: string; params: any[] }[] = [];
-  const query = async (sql: string, params: any[] = []) => {
-    calls.push({ sql, params });
-    const r = handler(sql, params) ?? {};
-    return { rows: r.rows ?? [], rowCount: r.rowCount ?? r.rows?.length ?? 0 };
-  };
-  const pool = { query, connect: async () => ({ query, release: () => {} }) } as unknown as Pool;
-  return { pool, calls };
-}
 
 const settings = normalizeRpgSettings({ is_enabled: true });
 const wrote = (calls: { sql: string; params: any[] }[]) => calls.filter((c) => /INSERT INTO rpg_profiles|UPDATE rpg_profiles/.test(c.sql));

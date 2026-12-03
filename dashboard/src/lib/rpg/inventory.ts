@@ -1,0 +1,146 @@
+/**
+ * サーバー側の持ち物・装備・品物の定義（DB）。
+ * お金や品物が動く処理は、呼ぶ側か ここで withTransaction の中で行う。
+ */
+import type { Pool } from 'pg';
+import { ITEM_ID_RE, RPG_RANK_LABELS, rankAtLeast, sanitizeItemDef, type RpgItemDef, type RpgRank } from './items';
+import { ensureRpgSchema, missingItemDef, readEquipIds, seedItemDefs, type Queryable } from './server';
+
+/** 品物の定義の一覧（最初の1回は基本の品物を入れる） */
+export async function listItemDefs(q: Pool, guildId: string, opts: { includeHidden?: boolean } = {}): Promise<RpgItemDef[]> {
+  await ensureRpgSchema(q);
+  await seedItemDefs(q, guildId);
+  const r = await q.query('SELECT data FROM rpg_item_defs WHERE guild_id = $1 ORDER BY id', [guildId]);
+  const defs = r.rows.map((row: any) => sanitizeItemDef(row.data)).filter((d): d is RpgItemDef => !!d);
+  return opts.includeHidden ? defs : defs.filter((d) => d.is_active);
+}
+
+export async function itemDefMap(pool: Pool, guildId: string): Promise<Map<string, RpgItemDef>> {
+  return new Map((await listItemDefs(pool, guildId, { includeHidden: true })).map((d) => [d.id, d]));
+}
+
+export async function saveItemDef(pool: Pool, guildId: string, raw: unknown): Promise<RpgItemDef | null> {
+  const d = sanitizeItemDef(raw);
+  if (!d) return null;
+  await ensureRpgSchema(pool);
+  await seedItemDefs(pool, guildId);
+  await pool.query(
+    `INSERT INTO rpg_item_defs (guild_id, id, data) VALUES ($1, $2, $3::jsonb)
+     ON CONFLICT (guild_id, id) DO UPDATE SET data = $3::jsonb`,
+    [guildId, d.id, JSON.stringify(d)]
+  );
+  return d;
+}
+
+/** 非表示にする（持っている人の分は消さない） */
+export async function hideItemDef(pool: Pool, guildId: string, id: string): Promise<void> {
+  if (!ITEM_ID_RE.test(id)) return;
+  await ensureRpgSchema(pool);
+  await pool.query(`UPDATE rpg_item_defs SET data = jsonb_set(data, '{is_active}', 'false'::jsonb) WHERE guild_id = $1 AND id = $2`, [guildId, id]);
+}
+
+const MAX_MATERIAL = 9999;
+
+/**
+ * 持ち物を増やす。素材は同じ品物の行に足し、武器・防具・称号は1個ずつ行を作る。
+ * 定義の無い品物は飛ばす。トランザクションの中で呼ぶ前提。
+ */
+export async function addItems(
+  client: Queryable,
+  guildId: string,
+  userId: string,
+  items: { item_id: string; qty: number }[],
+  defs: Map<string, RpgItemDef>,
+  source: string
+): Promise<void> {
+  for (const { item_id, qty } of items) {
+    const d = defs.get(item_id);
+    if (!d || qty <= 0) continue;
+    if (d.type === 'material') {
+      const up = await client.query(
+        `UPDATE rpg_inventory SET qty = LEAST(${MAX_MATERIAL}, qty + $4)
+          WHERE id = (SELECT id FROM rpg_inventory WHERE guild_id = $1 AND user_id = $2 AND item_id = $3 ORDER BY id LIMIT 1)
+          RETURNING id`,
+        [guildId, userId, item_id, qty]
+      );
+      if (!up.rowCount) {
+        await client.query('INSERT INTO rpg_inventory (guild_id, user_id, item_id, qty, source) VALUES ($1, $2, $3, $4, $5)', [
+          guildId,
+          userId,
+          item_id,
+          Math.min(MAX_MATERIAL, qty),
+          source,
+        ]);
+      }
+    } else {
+      await client.query('INSERT INTO rpg_inventory (guild_id, user_id, item_id, qty, source) SELECT $1, $2, $3, 1, $4 FROM generate_series(1, $5::int)', [
+        guildId,
+        userId,
+        item_id,
+        source,
+        qty,
+      ]);
+    }
+  }
+}
+
+export interface RpgOwnedItem {
+  inv_id: string;
+  item: RpgItemDef;
+  qty: number;
+  equipped: boolean;
+}
+
+/** 自分の持ち物。非表示になった品物も出す（定義が無いものは仮の名前） */
+export async function loadInventory(pool: Pool, guildId: string, userId: string): Promise<RpgOwnedItem[]> {
+  await ensureRpgSchema(pool);
+  await seedItemDefs(pool, guildId);
+  const [r, eq] = await Promise.all([
+    pool.query(
+      `SELECT i.id::text AS inv_id, i.item_id, i.qty, d.data FROM rpg_inventory i
+         LEFT JOIN rpg_item_defs d ON d.guild_id = i.guild_id AND d.id = i.item_id
+        WHERE i.guild_id = $1 AND i.user_id = $2 ORDER BY i.id`,
+      [guildId, userId]
+    ),
+    readEquipIds(pool, guildId, userId),
+  ]);
+  const equipped = new Set([eq.weapon, eq.armor, eq.title].filter(Boolean));
+  return r.rows.map((row: any) => ({
+    inv_id: String(row.inv_id),
+    item: sanitizeItemDef(row.data) ?? missingItemDef(String(row.item_id)),
+    qty: Number(row.qty),
+    equipped: equipped.has(String(row.inv_id)),
+  }));
+}
+
+export type EquipSlot = 'weapon' | 'armor' | 'title';
+export const EQUIP_SLOTS: EquipSlot[] = ['weapon', 'armor', 'title'];
+const SLOT_COLUMN: Record<EquipSlot, string> = { weapon: 'equip_weapon', armor: 'equip_armor', title: 'equip_title' };
+
+export type EquipResult = { ok: true } | { ok: false; error: string; status: number };
+
+/** 装備する（invId が null なら外す）。自分の持ち物で、枠に合う種類で、ランクが足りているときだけ */
+export async function equipItem(pool: Pool, guildId: string, userId: string, slot: EquipSlot, invId: string | null, rank: RpgRank): Promise<EquipResult> {
+  await ensureRpgSchema(pool);
+  const col = SLOT_COLUMN[slot];
+  if (!col) return { ok: false, error: '装備する場所が不正です', status: 400 };
+  if (invId !== null) {
+    if (!/^\d{1,19}$/.test(invId)) return { ok: false, error: '持っていない品物です', status: 404 };
+    const r = await pool.query(
+      `SELECT i.item_id, d.data FROM rpg_inventory i
+         LEFT JOIN rpg_item_defs d ON d.guild_id = i.guild_id AND d.id = i.item_id
+        WHERE i.id = $1 AND i.guild_id = $2 AND i.user_id = $3`,
+      [invId, guildId, userId]
+    );
+    if (!r.rows[0]) return { ok: false, error: '持っていない品物です', status: 404 };
+    const d = sanitizeItemDef(r.rows[0].data);
+    if (!d || d.type !== slot) return { ok: false, error: 'その場所には装備できない品物です', status: 400 };
+    if (!rankAtLeast(rank, d.min_rank)) return { ok: false, error: `${RPG_RANK_LABELS[d.min_rank]}以上で装備できます`, status: 403 };
+  }
+  await pool.query(
+    `INSERT INTO rpg_profiles (guild_id, user_id, ${col}, updated_at) VALUES ($1, $2, $3, NOW())
+     ON CONFLICT (guild_id, user_id) DO UPDATE SET ${col} = $3, updated_at = NOW()`,
+    [guildId, userId, invId]
+  );
+  return { ok: true };
+}

@@ -11,6 +11,7 @@ import {
   normalizeRpgSettings,
   sanitizeRpgSave,
 } from './shared';
+import { BASE_ITEM_DEFS, gearBonus, sanitizeItemDef, type RpgItemDef } from './items';
 import { EMPTY_ALLOC, allocBonus, allocTotal, availablePoints, planAllocChange, sanitizeAlloc, type RpgAlloc } from './stats';
 
 /**
@@ -20,7 +21,9 @@ import { EMPTY_ALLOC, allocBonus, allocTotal, availablePoints, planAllocChange, 
  * - rpg_saves   : プレイヤーごとのセーブデータ（1人1つ）
  * - rpg_rewards : 節目の報酬（鯖内通貨）を受け取った記録。同じ節目は1人1回だけ
  * - rpg_characters: キャラの見た目の上書き。owner = 'npc:<LOOKSのキー>' か 'user:<ユーザーID>'
- * - rpg_profiles: サーバー側で持つプレイヤー情報（VC ポイントの振り分けなど。ブラウザでは書きかえられない）
+ * - rpg_profiles: サーバー側で持つプレイヤー情報（VC ポイントの振り分け・装備など。ブラウザでは書きかえられない）
+ * - rpg_item_defs: 品物の定義（最初は BASE_ITEM_DEFS。運営が編集・追加できる）
+ * - rpg_inventory: サーバー側の持ち物（武器・防具・称号は1個1行、素材は品物ごとに1行）
  */
 
 const ensured = new WeakSet<Pool>();
@@ -76,7 +79,45 @@ export async function ensureRpgSchema(pool: Pool): Promise<void> {
       PRIMARY KEY (guild_id, user_id)
     )
   `);
+  await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS equip_weapon BIGINT');
+  await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS equip_armor BIGINT');
+  await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS equip_title BIGINT');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_item_defs (
+      guild_id BIGINT NOT NULL,
+      id TEXT NOT NULL,
+      data JSONB NOT NULL,
+      PRIMARY KEY (guild_id, id)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_inventory (
+      id BIGSERIAL PRIMARY KEY,
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      item_id TEXT NOT NULL,
+      qty INTEGER NOT NULL CHECK (qty > 0),
+      source TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS rpg_inventory_owner ON rpg_inventory (guild_id, user_id)');
   ensured.add(pool);
+}
+
+/** 最初から入る品物を入れる（運営が編集した内容は上書きしない）。サーバーごとに1回 */
+const seeded = new Set<string>();
+export async function seedItemDefs(q: Queryable, guildId: string) {
+  if (seeded.has(guildId)) return;
+  for (const d of BASE_ITEM_DEFS) {
+    await q.query('INSERT INTO rpg_item_defs (guild_id, id, data) VALUES ($1, $2, $3::jsonb) ON CONFLICT DO NOTHING', [guildId, d.id, JSON.stringify(d)]);
+  }
+  seeded.add(guildId);
+}
+
+/** 定義が消えた持ち物の、仮の定義 */
+export function missingItemDef(id: string): RpgItemDef {
+  return { id, name: '（なくなった品物）', type: 'material', desc: '', color: '#666666', stats: { ...EMPTY_ALLOC }, min_rank: 'none', is_active: false };
 }
 
 export async function loadRpgSettings(pool: Pool, guildId: string): Promise<RpgSettings> {
@@ -271,17 +312,63 @@ export interface RpgProfileView {
   bonus: RpgAlloc;
   /** VC レベルが下がって振り分けを白紙に戻したとき true（その回だけ） */
   reset_notice: boolean;
+  /** 装備しているサーバーの品物 */
+  equipment: RpgEquipment;
+  /** 装備による上乗せ（武器・防具） */
+  gear_bonus: RpgAlloc;
 }
 
-type Queryable = Pick<Pool, 'query'>;
+export interface RpgEquipment {
+  weapon: RpgItemDef | null;
+  armor: RpgItemDef | null;
+  title: RpgItemDef | null;
+}
 
-const profileView = (vcLevel: number, alloc: RpgAlloc, settings: RpgSettings, reset = false): RpgProfileView => ({
+export const EMPTY_EQUIPMENT: RpgEquipment = { weapon: null, armor: null, title: null };
+export interface EquipIds {
+  weapon: string | null;
+  armor: string | null;
+  title: string | null;
+}
+
+export type Queryable = Pick<Pool, 'query'>;
+
+const profileView = (vcLevel: number, alloc: RpgAlloc, settings: RpgSettings, reset = false, equipment: RpgEquipment = EMPTY_EQUIPMENT): RpgProfileView => ({
   vc_level: vcLevel,
   available: availablePoints(vcLevel, settings.points_per_level),
   alloc,
   bonus: allocBonus(alloc, settings.stat_gain),
   reset_notice: reset,
+  equipment,
+  gear_bonus: gearBonus([equipment.weapon, equipment.armor]),
 });
+
+const idOrNull = (v: unknown) => (v === null || v === undefined ? null : String(v));
+
+/** 装備している持ち物の ID（rpg_profiles） */
+export async function readEquipIds(q: Queryable, guildId: string, userId: string): Promise<EquipIds> {
+  const r = await q.query('SELECT equip_weapon, equip_armor, equip_title FROM rpg_profiles WHERE guild_id = $1 AND user_id = $2', [guildId, userId]);
+  const row = r.rows[0] ?? {};
+  return { weapon: idOrNull(row.equip_weapon), armor: idOrNull(row.equip_armor), title: idOrNull(row.equip_title) };
+}
+
+/** 装備している品物の定義。持っていない（手放した）ものは外れている扱い */
+async function readEquipment(q: Queryable, guildId: string, userId: string, ids: EquipIds): Promise<RpgEquipment> {
+  const want = [ids.weapon, ids.armor, ids.title].filter((v): v is string => !!v);
+  if (!want.length) return { ...EMPTY_EQUIPMENT };
+  const r = await q.query(
+    `SELECT i.id::text AS inv_id, d.data FROM rpg_inventory i
+       JOIN rpg_item_defs d ON d.guild_id = i.guild_id AND d.id = i.item_id
+      WHERE i.guild_id = $1 AND i.user_id = $2 AND i.id = ANY($3::bigint[])`,
+    [guildId, userId, want]
+  );
+  const byId = new Map(r.rows.map((row: any) => [String(row.inv_id), sanitizeItemDef(row.data)]));
+  const pick = (id: string | null, type: RpgItemDef['type']) => {
+    const d = id ? byId.get(id) : null;
+    return d && d.type === type ? d : null;
+  };
+  return { weapon: pick(ids.weapon, 'weapon'), armor: pick(ids.armor, 'armor'), title: pick(ids.title, 'title') };
+}
 
 async function readVcLevel(q: Queryable, guildId: string, userId: string, lock = false): Promise<{ vcLevel: number; exists: boolean }> {
   const r = await q.query(`SELECT vc_level FROM users WHERE guild_id = $1 AND user_id = $2${lock ? ' FOR UPDATE' : ''}`, [guildId, userId]);
@@ -308,11 +395,16 @@ async function writeAlloc(q: Queryable, guildId: string, userId: string, alloc: 
  */
 export async function loadRpgProfile(pool: Pool, guildId: string, userId: string, settings: RpgSettings): Promise<RpgProfileView> {
   await ensureRpgSchema(pool);
-  const [{ vcLevel }, alloc] = await Promise.all([readVcLevel(pool, guildId, userId), readAlloc(pool, guildId, userId)]);
-  const view = profileView(vcLevel, alloc, settings);
+  const [{ vcLevel }, alloc, ids] = await Promise.all([
+    readVcLevel(pool, guildId, userId),
+    readAlloc(pool, guildId, userId),
+    readEquipIds(pool, guildId, userId),
+  ]);
+  const equipment = await readEquipment(pool, guildId, userId, ids);
+  const view = profileView(vcLevel, alloc, settings, false, equipment);
   if (allocTotal(alloc) > view.available) {
     await writeAlloc(pool, guildId, userId, { ...EMPTY_ALLOC });
-    return profileView(vcLevel, { ...EMPTY_ALLOC }, settings, true);
+    return profileView(vcLevel, { ...EMPTY_ALLOC }, settings, true, equipment);
   }
   return view;
 }
@@ -352,6 +444,7 @@ export async function saveRpgAlloc(
       balance = Number(up.rows[0].balance);
     }
     await writeAlloc(client, guildId, userId, next);
-    return { ok: true, profile: profileView(vcLevel, next, settings), cost: plan.cost, balance } as const;
+    const equipment = await readEquipment(client, guildId, userId, await readEquipIds(client, guildId, userId));
+    return { ok: true, profile: profileView(vcLevel, next, settings, false, equipment), cost: plan.cost, balance } as const;
   });
 }

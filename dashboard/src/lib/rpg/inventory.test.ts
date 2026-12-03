@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import { fakePool } from './fakePool';
+import { addItems, equipItem, loadInventory } from './inventory';
+import { BASE_ITEM_DEFS } from './items';
+import { loadRpgProfile } from './server';
+import { normalizeRpgSettings } from './shared';
+
+const defs = new Map(BASE_ITEM_DEFS.map((d) => [d.id, d]));
+const settings = normalizeRpgSettings({ is_enabled: true });
+const sword = defs.get('iron_sword')!;
+const wand = defs.get('crystal_wand')!; // サブ以上
+const coat = defs.get('leather_coat')!;
+const profileWrites = (calls: { sql: string }[]) => calls.filter((c) => /INSERT INTO rpg_profiles|UPDATE rpg_profiles/.test(c.sql));
+
+describe('装備', () => {
+  it('他人の持ち物は装備できない', async () => {
+    const { pool, calls } = fakePool(() => undefined);
+    const r = await equipItem(pool, '1', '2', 'weapon', '55', 'main');
+    expect(r).toMatchObject({ ok: false, status: 404 });
+    expect(profileWrites(calls).length).toBe(0);
+  });
+  it('ランクが足りない品物は装備できない', async () => {
+    const { pool, calls } = fakePool((sql) => (/FROM rpg_inventory/.test(sql) ? { rows: [{ item_id: wand.id, data: wand }] } : undefined));
+    const r = await equipItem(pool, '1', '2', 'weapon', '55', 'new');
+    expect(r).toMatchObject({ ok: false, status: 403 });
+    expect(profileWrites(calls).length).toBe(0);
+  });
+  it('種類の違う枠には装備できない', async () => {
+    const { pool } = fakePool((sql) => (/FROM rpg_inventory/.test(sql) ? { rows: [{ item_id: coat.id, data: coat }] } : undefined));
+    expect(await equipItem(pool, '1', '2', 'weapon', '55', 'main')).toMatchObject({ ok: false, status: 400 });
+  });
+  it('自分の武器なら装備でき、null なら外す', async () => {
+    const { pool, calls } = fakePool((sql) => (/FROM rpg_inventory/.test(sql) ? { rows: [{ item_id: sword.id, data: sword }] } : undefined));
+    expect(await equipItem(pool, '1', '2', 'weapon', '55', 'none')).toEqual({ ok: true });
+    expect(profileWrites(calls)[0].sql).toMatch(/equip_weapon/);
+    const off = fakePool(() => undefined);
+    expect(await equipItem(off.pool, '1', '2', 'armor', null, 'none')).toEqual({ ok: true });
+    expect(profileWrites(off.calls)[0].sql).toMatch(/equip_armor/);
+  });
+});
+
+describe('持ち物を増やす', () => {
+  it('素材は既存の行に足し、武器は個数ぶん行を作る', async () => {
+    const { pool, calls } = fakePool((sql) => (/UPDATE rpg_inventory SET qty/.test(sql) ? { rows: [{ id: 1 }], rowCount: 1 } : undefined));
+    await addItems(
+      pool,
+      '1',
+      '2',
+      [
+        { item_id: 'herb', qty: 3 },
+        { item_id: 'iron_sword', qty: 2 },
+      ],
+      defs,
+      'test'
+    );
+    const upd = calls.filter((c) => /UPDATE rpg_inventory SET qty/.test(c.sql));
+    expect(upd.length).toBe(1);
+    expect(upd[0].params).toContain('herb');
+    const ins = calls.filter((c) => /INSERT INTO rpg_inventory/.test(c.sql));
+    expect(ins.length).toBe(1);
+    expect(ins[0].params).toContain('iron_sword');
+    expect(ins[0].params).toContain(2);
+  });
+  it('素材の行が無ければ作る', async () => {
+    const { pool, calls } = fakePool(() => undefined);
+    await addItems(pool, '1', '2', [{ item_id: 'herb', qty: 3 }], defs, 'test');
+    expect(calls.some((c) => /INSERT INTO rpg_inventory/.test(c.sql) && c.params.includes('herb'))).toBe(true);
+  });
+  it('定義の無い品物は飛ばす', async () => {
+    const { pool, calls } = fakePool(() => undefined);
+    await addItems(pool, '1', '2', [{ item_id: 'ghost', qty: 1 }], defs, 'test');
+    expect(calls.some((c) => /rpg_inventory/.test(c.sql) && c.params.includes('ghost'))).toBe(false);
+  });
+});
+
+describe('持ち物の一覧', () => {
+  it('非表示の品物も出し、定義が無ければ仮の名前', async () => {
+    const hidden = { ...sword, is_active: false };
+    const { pool } = fakePool((sql) => {
+      if (/FROM rpg_inventory/.test(sql))
+        return {
+          rows: [
+            { inv_id: '5', item_id: sword.id, qty: 1, data: hidden },
+            { inv_id: '6', item_id: 'gone', qty: 1, data: null },
+          ],
+        };
+      if (/FROM rpg_profiles/.test(sql)) return { rows: [{ alloc: {}, equip_weapon: '5', equip_armor: null, equip_title: null }] };
+    });
+    const items = await loadInventory(pool, '1', '2');
+    expect(items[0]).toMatchObject({ inv_id: '5', equipped: true, item: { name: sword.name, is_active: false } });
+    expect(items[1].item.name).toBe('（なくなった品物）');
+  });
+});
+
+describe('プロフィールの装備', () => {
+  it('装備と gear_bonus を返す', async () => {
+    const { pool } = fakePool((sql) => {
+      if (/FROM rpg_profiles/.test(sql)) return { rows: [{ alloc: {}, equip_weapon: '5', equip_armor: '6', equip_title: null }] };
+      if (/FROM rpg_inventory/.test(sql))
+        return {
+          rows: [
+            { inv_id: '5', data: sword },
+            { inv_id: '6', data: coat },
+          ],
+        };
+    });
+    const p = await loadRpgProfile(pool, '1', '2', settings);
+    expect(p.equipment.weapon?.id).toBe('iron_sword');
+    expect(p.equipment.armor?.id).toBe('leather_coat');
+    expect(p.equipment.title).toBeNull();
+    expect(p.gear_bonus).toEqual({ hp: 10, atk: 6, mag: 0, def: 4 });
+  });
+});
