@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { toast } from 'react-hot-toast';
-import { ExternalLink, Gift, Loader2, RotateCcw, Save, ScrollText, Settings2, Sparkles, UserRound, Users } from 'lucide-react';
+import { ExternalLink, Gift, Loader2, RotateCcw, Save, ScrollText, Settings2, Sparkles, UserRound, Users, Zap } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import { DEFAULT_RPG_INTRO, DEFAULT_RPG_SETTINGS, RPG_MILESTONES, RpgSettings } from '@/lib/rpg/shared';
+import { RPG_STAT_KEYS, RPG_STAT_LABELS } from '@/lib/rpg/stats';
 
 const DIFFICULTIES: { key: RpgSettings['difficulty']; label: string; desc: string }[] = [
   { key: 'easy', label: 'やさしい', desc: '敵が弱め（×0.75）' },
@@ -194,6 +195,47 @@ export default function RpgSettingsPage() {
           </label>
         </div>
         <p className="font-tech text-[11px] text-zinc-500 mt-2">ゲーム内ゴールド（G）はRPGの中だけのお金です。サーバーの通貨とは別です。</p>
+      </Section>
+
+      <Section icon={Zap} title="VCポイント（能力の振り分け）">
+        <p className="font-tech text-xs text-zinc-500 mb-4">
+          VC（通話）のレベルが1上がるごとにポイントがもらえ、メンバーが自分で 体力・攻撃力・魔力・防御力
+          に振り分けます。足すだけなら無料、減らして振り直すときはサーバーの通貨がかかります。強くなった人ほど、ストーリーの敵も強くなります。
+        </p>
+        <div className="grid md:grid-cols-2 gap-4">
+          <label className="block">
+            <span className="font-tech text-xs text-zinc-400">1レベルあたりのポイント（0〜20）</span>
+            <input
+              type="number"
+              min={0}
+              max={20}
+              className={input}
+              value={s.points_per_level}
+              onChange={(e) => set('points_per_level', Number(e.target.value))}
+            />
+          </label>
+          <label className="block">
+            <span className="font-tech text-xs text-zinc-400">振り直しの値段（{currency}）</span>
+            <input type="number" min={0} className={input} value={s.realloc_cost} onChange={(e) => set('realloc_cost', Number(e.target.value))} />
+          </label>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
+          {RPG_STAT_KEYS.map((k) => (
+            <label key={k} className="block">
+              <span className="font-tech text-xs text-zinc-400">
+                1ptで{RPG_STAT_LABELS[k]}+（{k === 'hp' ? '1〜50' : '1〜10'}）
+              </span>
+              <input
+                type="number"
+                min={1}
+                max={k === 'hp' ? 50 : 10}
+                className={input}
+                value={s.stat_gain[k]}
+                onChange={(e) => set('stat_gain', { ...s.stat_gain, [k]: Number(e.target.value) })}
+              />
+            </label>
+          ))}
+        </div>
       </Section>
 
       <Section icon={Gift} title={`節目の報酬（サーバーの通貨: ${currency}）`}>

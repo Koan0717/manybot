@@ -1,7 +1,9 @@
 import { Coins } from 'lucide-react';
 import MinecraftLink from './Minecraft';
 import RpgAvatar from './RpgAvatar';
-import type { RpgSave } from '@/lib/rpg/shared';
+import RpgStats from './RpgStats';
+import type { RpgInfo } from './RpgTab';
+import type { RpgProfileView } from '@/lib/rpg/server';
 import { fmt, type LevelStat, type Profile } from './profile';
 
 function LevelBar({ label, stat }: { label: string; stat: LevelStat }) {
@@ -23,18 +25,24 @@ function LevelBar({ label, stat }: { label: string; stat: LevelStat }) {
 }
 
 /** プロフィールタブ: アイコン・所持金・マイクラ連携・レベル */
-export default function ProfileTab({ guildId, profile, rpg }: { guildId: string; profile: Profile; rpg?: { save: RpgSave | null } | null }) {
+export default function ProfileTab({
+  guildId,
+  profile,
+  rpg,
+  onRpgProfile,
+}: {
+  guildId: string;
+  profile: Profile;
+  rpg?: RpgInfo | null;
+  onRpgProfile?: (p: RpgProfileView) => void;
+}) {
   return (
     <div className="space-y-4">
       <div className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-5 flex items-center gap-4">
         <img src={profile.member.avatar_url} alt="" className="w-16 h-16 rounded-full ring-2 ring-zinc-800" />
         <div className="min-w-0">
           <div className="text-lg font-bold truncate">{profile.member.display_name}</div>
-          {profile.member.joined_at && (
-            <div className="text-xs text-zinc-500">
-              参加日 {new Date(profile.member.joined_at).toLocaleDateString('ja-JP')}
-            </div>
-          )}
+          {profile.member.joined_at && <div className="text-xs text-zinc-500">参加日 {new Date(profile.member.joined_at).toLocaleDateString('ja-JP')}</div>}
         </div>
       </div>
 
@@ -45,13 +53,12 @@ export default function ProfileTab({ guildId, profile, rpg }: { guildId: string;
         <div className="text-3xl font-bold mt-1">
           {fmt(profile.stats.balance)} <span className="text-base font-normal text-zinc-400">{profile.currency_name}</span>
         </div>
-        {profile.stats.event_points > 0 && (
-          <div className="text-sm text-zinc-500 mt-2">イベントポイント: {fmt(profile.stats.event_points)}</div>
-        )}
+        {profile.stats.event_points > 0 && <div className="text-sm text-zinc-500 mt-2">イベントポイント: {fmt(profile.stats.event_points)}</div>}
       </div>
 
       <MinecraftLink guildId={guildId} currency={profile.currency_name} />
 
+      {rpg?.profile && <RpgStats guildId={guildId} settings={rpg.settings} currencyName={rpg.currency_name} profile={rpg.profile} onChange={onRpgProfile} />}
       {rpg && <RpgAvatar guildId={guildId} attr={rpg.save?.attr} />}
 
       <div className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-5 space-y-5">

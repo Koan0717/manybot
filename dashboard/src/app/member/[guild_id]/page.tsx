@@ -27,7 +27,6 @@ const TABS: { key: Tab; label: string; icon: typeof User }[] = [
   { key: 'api', label: 'API設定', icon: KeyRound },
 ];
 
-
 export default function MemberGuildPage() {
   const router = useRouter();
   const { guild_id: guildId } = useParams<{ guild_id: string }>();
@@ -80,7 +79,9 @@ export default function MemberGuildPage() {
         let target = new URLSearchParams(window.location.search).get('game');
         if (target) window.history.replaceState(null, '', window.location.pathname);
         else if (ctx) {
-          const j = await memberFetch(`/api/member/guilds/${guildId}/boardgames/join`).then((r) => r.json()).catch(() => null);
+          const j = await memberFetch(`/api/member/guilds/${guildId}/boardgames/join`)
+            .then((r) => r.json())
+            .catch(() => null);
           target = j?.game_id ?? null;
         }
         if (!target && ctx) {
@@ -141,7 +142,9 @@ export default function MemberGuildPage() {
         if (!cancelled) setError('サーバーに接続できませんでした');
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [guildId, router]);
 
   // ブラウザの保存データはサーバーの描画では読めないので、表示後に読む（描画中に読むと表示が食い違う）
@@ -153,7 +156,13 @@ export default function MemberGuildPage() {
   const icon = profile ? guildIconUrl(profile.guild) : cachedGuild ? guildIconUrl(cachedGuild) : null;
 
   const visibleTabs = TABS.filter(
-    (t) => (t.key !== 'casino' || casino) && (t.key !== 'shop' || shop) && (t.key !== 'gacha' || gacha) && (t.key !== 'games' || games) && (t.key !== 'rpg' || rpg) && (t.key !== 'api' || apiNotify)
+    (t) =>
+      (t.key !== 'casino' || casino) &&
+      (t.key !== 'shop' || shop) &&
+      (t.key !== 'gacha' || gacha) &&
+      (t.key !== 'games' || games) &&
+      (t.key !== 'rpg' || rpg) &&
+      (t.key !== 'api' || apiNotify)
   );
 
   // ゲームタブ以外を見ているあいだに対局の申し込みが届いたら、上にお知らせを出す
@@ -190,10 +199,7 @@ export default function MemberGuildPage() {
   return (
     <main className="min-h-screen bg-zinc-950 text-white p-4 md:p-8">
       <div className="max-w-2xl mx-auto">
-        <button
-          onClick={() => router.push('/member')}
-          className="flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white mb-5 transition-colors"
-        >
+        <button onClick={() => router.push('/member')} className="flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white mb-5 transition-colors">
           <ArrowLeft className="w-4 h-4" /> 別のサーバーを選ぶ
         </button>
 
@@ -253,7 +259,7 @@ export default function MemberGuildPage() {
             <Loader2 className="w-6 h-6 animate-spin" />
           </div>
         ) : tab === 'profile' ? (
-          <ProfileTab guildId={guildId} profile={profile} rpg={rpg} />
+          <ProfileTab guildId={guildId} profile={profile} rpg={rpg} onRpgProfile={(p) => setRpg((r) => (r ? { ...r, profile: p } : r))} />
         ) : tab === 'transfer' ? (
           <TransferPanel
             guildId={guildId}
@@ -289,7 +295,7 @@ export default function MemberGuildPage() {
         ) : tab === 'games' && games ? (
           <Games key={guildId} guildId={guildId} info={games} onChanged={refreshProfile} openGameId={openGameId} onOpened={() => setOpenGameId(null)} />
         ) : tab === 'rpg' && rpg ? (
-          <RpgTab guildId={guildId} info={rpg} />
+          <RpgTab guildId={guildId} info={rpg} onProfile={(p) => setRpg((r) => (r ? { ...r, profile: p } : r))} />
         ) : tab === 'api' && apiNotify ? (
           <ApiSettings guildId={guildId} info={apiNotify} onChange={setApiNotify} />
         ) : tab === 'casino' && casino ? (
@@ -299,16 +305,7 @@ export default function MemberGuildPage() {
             info={casino}
             onPlayed={({ balance, plays_today, bet_delta }) => {
               setCasino((c) =>
-                c
-                  ? {
-                      ...c,
-                      status: {
-                        balance,
-                        plays_today: plays_today ?? c.status.plays_today,
-                        bet_today: c.status.bet_today + (bet_delta ?? 0),
-                      },
-                    }
-                  : c
+                c ? { ...c, status: { balance, plays_today: plays_today ?? c.status.plays_today, bet_today: c.status.bet_today + (bet_delta ?? 0) } } : c
               );
               setProfile((p) => (p ? { ...p, stats: { ...p.stats, balance } } : p));
             }}
