@@ -119,6 +119,21 @@ describe('RPG のマップ', () => {
 });
 
 describe('RPG の設定・セーブデータ', () => {
+  it('VCポイントの設定項目の初期値と範囲', () => {
+    const s = normalizeRpgSettings({ points_per_level: 999, realloc_cost: -5, stat_gain: { hp: 0, atk: 99 } });
+    expect(s.points_per_level).toBe(20);
+    expect(s.realloc_cost).toBe(0);
+    expect(s.stat_gain).toEqual({ hp: 1, atk: 10, mag: 1, def: 1 });
+    expect(normalizeRpgSettings({}).stat_gain).toEqual({ hp: 5, atk: 1, mag: 1, def: 1 });
+    expect(normalizeRpgSettings({}).points_per_level).toBe(3);
+    expect(normalizeRpgSettings({}).realloc_cost).toBe(1000);
+  });
+  it('古いセーブは挑戦度 0', () => {
+    const s = sanitizeRpgSave({ attr: 'fire' })!;
+    expect(s.challenge).toBe(0);
+    expect(s.streak).toBe(0);
+    expect(sanitizeRpgSave({ attr: 'fire', challenge: 99 })!.challenge).toBe(5);
+  });
   it('設定の足りない値は既定値で埋め、範囲外は丸める', () => {
     const s = normalizeRpgSettings({ is_enabled: true, exp_rate: 99999, rewards: { exam_pass: -5, tower_clear: '200' }, difficulty: 'nightmare' });
     expect(s.is_enabled).toBe(true);

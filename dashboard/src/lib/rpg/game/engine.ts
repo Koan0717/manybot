@@ -938,6 +938,8 @@ export class Game {
       flags: [],
       bonds: { rio: 0, mina: 0, seira: 0 },
       play_seconds: 0,
+      challenge: 0,
+      streak: 0,
     };
     this.fullHeal();
     await this.fadeTo(1);
