@@ -24,6 +24,7 @@ import { EMPTY_ALLOC, allocBonus, allocTotal, availablePoints, planAllocChange, 
  * - rpg_profiles: サーバー側で持つプレイヤー情報（VC ポイントの振り分け・装備など。ブラウザでは書きかえられない）
  * - rpg_item_defs: 品物の定義（最初は BASE_ITEM_DEFS。運営が編集・追加できる）
  * - rpg_inventory: サーバー側の持ち物（武器・防具・称号は1個1行、素材は品物ごとに1行）
+ * - rpg_shop: 運営ショップの出品（鯖内通貨で買う）
  */
 
 const ensured = new WeakSet<Pool>();
@@ -102,6 +103,18 @@ export async function ensureRpgSchema(pool: Pool): Promise<void> {
     )
   `);
   await pool.query('CREATE INDEX IF NOT EXISTS rpg_inventory_owner ON rpg_inventory (guild_id, user_id)');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_shop (
+      id BIGSERIAL PRIMARY KEY,
+      guild_id BIGINT NOT NULL,
+      item_id TEXT NOT NULL,
+      price INTEGER NOT NULL CHECK (price >= 0),
+      stock INTEGER NULL CHECK (stock IS NULL OR stock >= 0),
+      min_rank TEXT NOT NULL DEFAULT 'none',
+      sort INTEGER NOT NULL DEFAULT 0,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE
+    )
+  `);
   ensured.add(pool);
 }
 
