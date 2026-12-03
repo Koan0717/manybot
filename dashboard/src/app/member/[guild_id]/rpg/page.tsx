@@ -8,6 +8,7 @@ import type { RpgCharacter, RpgMilestone, RpgSave, RpgSettings } from '@/lib/rpg
 import { loadCustomChar, loadCustomChars } from '@/lib/rpg/game/custom';
 import { RPG_MILESTONES, hasReachedMilestone } from '@/lib/rpg/shared';
 import { Game, H, Key, W } from '@/lib/rpg/game/engine';
+import type { RpgProfileView } from '@/lib/rpg/server';
 
 interface RpgInfo {
   enabled: true;
@@ -18,6 +19,7 @@ interface RpgInfo {
   claimed: string[];
   npcs?: Record<string, RpgCharacter>;
   avatar?: RpgCharacter | null;
+  profile?: RpgProfileView | null;
 }
 
 const KEYMAP: Record<string, Key> = {
@@ -152,6 +154,21 @@ export default function RpgPage() {
         currencyName: info.currency_name,
         displayName: info.display_name,
         save: info.save,
+        profile: info.profile ?? null,
+        onAllocate: async (alloc) => {
+          try {
+            const res = await memberFetch(`/api/member/guilds/${guildId}/rpg/stats`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ alloc }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) return data.error || '振り分けを保存できませんでした';
+            return data.profile;
+          } catch {
+            return '通信に失敗しました。もう一度試してください。';
+          }
+        },
         onSave: save,
         onMilestone: async (key, s) => {
           if (!(await save(s))) return '（通信に失敗したため、報酬は次にセーブしたときに受け取ります）';

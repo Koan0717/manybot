@@ -7,6 +7,9 @@ import { runNpc, runSign, runOpening } from './story';
 import { renderMap, type RenderedMap } from './mapRender';
 import { buildCustomSprite, spriteDrawSize, type CustomChar } from './custom';
 import { buildBattleBg, buildNightCastle, BG_H } from './battleBg';
+import type { RpgProfileView } from '../server';
+import { RPG_STAT_KEYS, RPG_STAT_LABELS, allocTotal, type RpgAlloc } from '../stats';
+import { MAX_CHALLENGE, challengeEnemyRate, challengeRewardRate, nextChallenge, strengthScale } from '../difficulty';
 
 // ───────────────────────── 定数 ─────────────────────────
 
@@ -41,6 +44,10 @@ export interface GameOptions {
   avatar?: CustomChar | null;
   /** ダッシュボードで変えた NPC（キーは LOOKS のキー） */
   npcs?: Record<string, CustomChar>;
+  /** VC ポイント（サーバーで計算したもの） */
+  profile?: RpgProfileView | null;
+  /** VC ポイントを振り分けて保存する。成功なら新しい profile、失敗なら表示する文 */
+  onAllocate?: (alloc: RpgAlloc) => Promise<RpgProfileView | string>;
 }
 
 // ───────────────────────── 描画の小物 ─────────────────────────
@@ -651,7 +658,8 @@ export class Game {
 
   // ───── 能力値 ─────
 
-  stats() {
+  /** VC ポイントの上乗せ前の能力（レベルとストーリーの装備だけ） */
+  baseStats() {
     const s = statsAt(this.save.attr, this.save.lv);
     const w = EQUIPS[this.save.weapon];
     const a = EQUIPS[this.save.armor];
@@ -664,6 +672,20 @@ export class Game {
       spd: s.spd,
     };
   }
+
+  /** VC ポイントの上乗せ */
+  get bonus(): RpgAlloc {
+    return this.o.profile?.bonus ?? { hp: 0, atk: 0, mag: 0, def: 0 };
+  }
+
+  stats() {
+    const s = this.baseStats();
+    const b = this.bonus;
+    return { ...s, maxhp: s.maxhp + b.hp, atk: s.atk + b.atk, mag: s.mag + b.mag, def: s.def + b.def };
+  }
+
+  /** 敵の強さの倍率（難易度設定 × 強さに合わせる × 挑戦度） */
+  private enemyScale = 1;
 
   fullHeal() {
     const st = this.stats();
@@ -837,6 +859,7 @@ export class Game {
           this.loadMap(p.map, p.x, p.y, p.dir);
         }
         await this.fadeTo(0);
+        await this.resetNotice();
         return;
       }
       if (choice === 'はじめから') {
@@ -854,6 +877,7 @@ export class Game {
           this.o.save = null;
         }
         await this.newGame();
+        await this.resetNotice();
         return;
       }
     }
@@ -1201,13 +1225,16 @@ export class Game {
     this.syncPosition();
     let sel = 0;
     for (;;) {
-      const items = ['ステータス', 'まほう', 'どうぐ', 'きずな', 'セーブ', 'とじる'];
+      const items = ['ステータス', 'のうりょく', 'まほう', 'どうぐ', 'きずな', 'セーブ', 'とじる'];
       const i = await this.list({ items: items.map((label) => ({ label })), x: W - 196, y: 16, w: 180, start: sel });
       if (i < 0 || items[i] === 'とじる') return;
       sel = i;
       switch (items[i]) {
         case 'ステータス':
           await this.view((g, ctx) => g.drawStatus(ctx));
+          break;
+        case 'のうりょく':
+          await this.allocMenu();
           break;
         case 'まほう':
           await this.spellMenu(false);
@@ -1226,6 +1253,74 @@ export class Game {
         }
       }
     }
+  }
+
+  /** VC ポイントの振り分け（ゲームの中では足すだけ。振り直しはメンバー画面で） */
+  private async allocMenu() {
+    const p = this.o.profile;
+    if (!p || !this.o.onAllocate) {
+      await this.say('今は能力ポイントを振り分けられません。');
+      return;
+    }
+    const gain = this.settings.stat_gain;
+    const draft = { ...p.alloc };
+    let sel = 0;
+    for (;;) {
+      const left = p.available - allocTotal(draft);
+      const changed = allocTotal(draft) !== allocTotal(p.alloc);
+      if (left <= 0 && !changed) {
+        await this.say(
+          p.available > 0
+            ? 'ポイントはすべて振り分けました。\nVC（通話）でレベルが上がると、また増えます。\n（振り直しはメンバー画面の「RPG」からできます）'
+            : 'VC（通話）でレベルを上げると、能力ポイントがもらえます。\nポイントは 体力・攻撃力・魔力・防御力 に振り分けられます。'
+        );
+        return;
+      }
+      const items = [
+        ...RPG_STAT_KEYS.map((k) => ({ label: `${RPG_STAT_LABELS[k]}　${draft[k]} pt（+${draft[k] * gain[k]}）` })),
+        { label: changed ? '決定する' : '（＋して決定）' },
+        { label: 'やめる' },
+      ];
+      const i = await this.list({
+        title: `のうりょく　VC Lv ${p.vc_level}　残り ${left} pt`,
+        items,
+        x: 120,
+        y: 70,
+        w: 400,
+        start: sel,
+        cancel: true,
+        desc: (j) => (j < 4 ? `1ポイントで${RPG_STAT_LABELS[RPG_STAT_KEYS[j]]}が +${gain[RPG_STAT_KEYS[j]]}` : ''),
+      });
+      if (i < 0 || i === 5) return;
+      sel = i;
+      if (i < 4) {
+        if (left <= 0) {
+          this.sfx('buzz');
+          continue;
+        }
+        draft[RPG_STAT_KEYS[i]]++;
+        this.sfx('cursor');
+        continue;
+      }
+      if (!changed) continue;
+      const r = await this.o.onAllocate(draft);
+      if (typeof r === 'string') {
+        this.sfx('buzz');
+        await this.say(r);
+        return;
+      }
+      this.o.profile = r;
+      this.sfx('level');
+      await this.say('能力ポイントを振り分けました！');
+      return;
+    }
+  }
+
+  /** VC レベルが下がって振り分けが白紙に戻ったときのお知らせ（1回だけ） */
+  private async resetNotice() {
+    if (!this.o.profile?.reset_notice) return;
+    this.o.profile = { ...this.o.profile, reset_notice: false };
+    await this.say('VCレベルが変わったため、能力ポイントを白紙に戻しました。\nメニューの「のうりょく」から振り直してください。');
   }
 
   /** 戦闘中なら選んだ魔法の id を返す（使うのは呼んだ側） */
@@ -1391,7 +1486,8 @@ export class Game {
 
   /** 戦闘。'win' | 'lose' | 'escape' */
   async fight(group: string[], opts: { boss?: boolean; noEscape?: boolean; scale?: number; sparring?: boolean } = {}): Promise<'win' | 'lose' | 'escape'> {
-    const rate = DIFFICULTY_RATE[this.settings.difficulty] * (opts.scale ?? 1);
+    this.enemyScale = strengthScale(this.baseStats(), this.bonus) * challengeEnemyRate(this.save.challenge);
+    const rate = DIFFICULTY_RATE[this.settings.difficulty] * (opts.scale ?? 1) * this.enemyScale;
     const enemies: BEnemy[] = group.map((key) => {
       const d = ENEMIES[key];
       const hp = Math.round(d.hp * rate);
@@ -1431,6 +1527,8 @@ export class Game {
     await this.bmsg(opts.boss ? `${names.join('と')}が 立ちはだかった！` : `${names.join('と')}が あらわれた！`, 1000);
 
     let result: 'win' | 'lose' | 'escape' = 'lose';
+    let turns = 0;
+    const hpAtStart = this.save.hp;
     for (;;) {
       const alive = b.enemies.filter((e) => e.alive);
       if (!alive.length) {
@@ -1444,6 +1542,7 @@ export class Game {
       // コマンド
       const act = await this.chooseAction(b, !!(opts.boss || opts.noEscape));
       if (!act) continue;
+      turns++;
       if (act.kind === 'escape') {
         const st = this.stats();
         const maxSpd = Math.max(...alive.map((e) => e.spd));
@@ -1470,10 +1569,11 @@ export class Game {
       }
     }
 
+    const bonusRate = challengeRewardRate(this.save.challenge);
     if (result === 'win') {
       this.sfx('win');
-      const expRate = this.settings.exp_rate / 100;
-      const goldRate = this.settings.gold_rate / 100;
+      const expRate = (this.settings.exp_rate / 100) * bonusRate;
+      const goldRate = (this.settings.gold_rate / 100) * bonusRate;
       const exp = Math.round(b.enemies.reduce((a, e) => a + e.def.exp, 0) * expRate * (opts.sparring ? 0.8 : 1));
       const gold = Math.round(b.enemies.reduce((a, e) => a + e.def.gold, 0) * goldRate * (opts.sparring ? 0.5 : 1));
       await this.bmsg(`${opts.boss ? b.enemies[0].def.name : 'まものたち'}を やっつけた！`, 1000);
@@ -1481,7 +1581,7 @@ export class Game {
       this.save.gold += gold;
       // 戦利品
       for (const e of b.enemies) {
-        if (e.def.drop && Math.random() < e.def.drop.rate) {
+        if (e.def.drop && Math.random() < e.def.drop.rate * bonusRate) {
           this.addItem(e.def.drop.item);
           await this.bmsg(`${e.def.name}は ${ITEMS[e.def.drop.item].name}を落としていった！`, 1100);
         }
@@ -1490,6 +1590,17 @@ export class Game {
     } else if (result === 'lose') {
       await this.bmsg(`${this.name}は力尽きてしまった……`, 1500);
     }
+    // 戦いぶりで挑戦度を変える（楽勝が続くと上がり、負けると下がる）
+    const maxhp = Math.max(1, this.stats().maxhp);
+    const before = this.save.challenge;
+    const next = nextChallenge(
+      { challenge: this.save.challenge, streak: this.save.streak },
+      { result, turns, hpLostRatio: Math.max(0, hpAtStart - this.save.hp) / maxhp }
+    );
+    this.save.challenge = next.challenge;
+    this.save.streak = next.streak;
+    if (next.challenge > before) await this.bmsg(`（楽勝が続いたので、難しさが ★${next.challenge + 1} に上がった！）`, 1300);
+    else if (next.challenge < before) await this.bmsg(`（難しさが ★${next.challenge + 1} に下がった）`, 1100);
 
     await this.fadeTo(1);
     this.battle = null;
@@ -1708,7 +1819,7 @@ export class Game {
       let sk = skills.find((s) => Math.random() < s.rate) ?? null;
       if (sk?.kind === 'heal' && e.hp > e.maxhp * 0.6) sk = null;
       if (sk?.kind === 'heal') {
-        const amt = Math.round(sk.power * DIFFICULTY_RATE[this.settings.difficulty]);
+        const amt = Math.round(sk.power * DIFFICULTY_RATE[this.settings.difficulty] * this.enemyScale);
         e.hp = Math.min(e.maxhp, e.hp + amt);
         this.sfx('heal');
         await this.bmsg(`${e.name}の ${sk.name}！\n${e.name}の傷がふさがっていく……`, 1000);
@@ -1717,7 +1828,10 @@ export class Game {
       let dmg: number;
       if (sk?.kind === 'magic') {
         await this.bmsg(`${e.name}の ${sk.name}！`, 600);
-        dmg = Math.max(1, Math.round((sk.power * DIFFICULTY_RATE[this.settings.difficulty] + e.mag * 0.6 - st.def * 0.3) * (0.9 + Math.random() * 0.2)));
+        dmg = Math.max(
+          1,
+          Math.round((sk.power * DIFFICULTY_RATE[this.settings.difficulty] * this.enemyScale + e.mag * 0.6 - st.def * 0.3) * (0.9 + Math.random() * 0.2))
+        );
       } else {
         await this.bmsg(sk ? `${e.name}の ${sk.name}！` : `${e.name}の こうげき！`, 500);
         const miss = Math.random() < Math.min(0.2, Math.max(0.03, (st.spd - e.spd) * 0.01));
@@ -2207,6 +2321,7 @@ export class Game {
       ['魔力', `${st.mag}`],
       ['素早さ', `${st.spd}`],
     ];
+    const b = this.bonus;
     rows.forEach(([k, v], i) => {
       text(ctx, k, 72, 146 + i * 30, '#c9b8ff', 20);
       text(ctx, v, 300, 146 + i * 30, '#ffffff', 20, 'right');
@@ -2235,6 +2350,8 @@ export class Game {
       '#dcd6f0',
       16
     );
+    text(ctx, `難しさ ★${s.challenge + 1}（最大 ★${MAX_CHALLENGE + 1}）`, 72, 372, '#f0d060', 16);
+    if (b.hp || b.atk || b.mag || b.def) text(ctx, `VCボーナス 体+${b.hp} 攻+${b.atk} 魔+${b.mag} 防+${b.def}`, 300, 372, '#8fd0ff', 16);
     text(ctx, 'A/B: もどる', W - 64, H - 64, '#8a80b0', 14, 'right');
   }
 
