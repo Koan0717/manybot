@@ -25,6 +25,7 @@ function world(w: World = {}) {
     if (/SELECT user_id::text AS user_id, pvp_opt_out FROM rpg_profiles/.test(sql))
       return { rows: (params[1] as string[]).map((u) => ({ user_id: u, pvp_opt_out: (w.optOut ?? []).includes(u) })) };
     if (/COUNT\(\*\)/.test(sql) && /rpg_pvp_matches/.test(sql)) return { rows: [{ n: w.today ?? 0 }] };
+    if (/SKIP LOCKED/.test(sql)) return { rows: [] };
     if (/FROM rpg_pvp_matches/.test(sql) && /status = 'active'/.test(sql) && /FOR UPDATE/.test(sql)) return { rows: w.active ?? [] };
     if (/INSERT INTO rpg_pvp_matches/.test(sql)) return { rows: [{ id: '77' }] };
     if (/FROM rpg_pvp_matches/.test(sql) && /WHERE id = \$1/.test(sql)) return { rows: w.match ? [w.match] : [] };
@@ -139,7 +140,7 @@ describe('闘技場の一覧', () => {
       if (/FROM user_game_stats WHERE guild_id = \$1 AND user_id = \$2/.test(sql)) return { rows: [{ wins: 2, losses: 1, draws: 0 }] };
       if (/FROM rpg_saves s/.test(sql)) return { rows: [{ ...save('2', 'ボブ', 'water'), wins: 4, losses: 0, today: 1 }] };
       if (/FROM user_game_stats g/.test(sql)) return { rows: [{ user_id: '2', wins: 4, losses: 0, display_name: 'ボブさん', data: { name: 'ボブ' } }] };
-      if (/FROM rpg_pvp_matches/.test(sql) && /status = 'active'/.test(sql)) return { rows: [{ id: '8', state: st }] };
+      if (/FROM rpg_pvp_matches/.test(sql) && /status = 'active'/.test(sql) && !/SKIP LOCKED/.test(sql)) return { rows: [{ id: '8', state: st }] };
     });
     const o = await pvpOverview(pool, 'g', '1', settings);
     expect(o.opt_out).toBe(false);
@@ -154,5 +155,30 @@ describe('闘技場の一覧', () => {
     const { pool, calls } = fakePool(() => undefined);
     await setPvpOptOut(pool, 'g', '1', true);
     expect(calls.some((c) => /pvp_opt_out/.test(c.sql) && /INSERT INTO rpg_profiles/.test(c.sql) && c.params.includes(true))).toBe(true);
+  });
+});
+
+describe('レビューの直し', () => {
+  it('放っておかれた対戦（30分動きなし）は、挑んだ側の負けで閉じる', async () => {
+    const { pool, calls } = fakePool((sql) => {
+      if (/FROM rpg_pvp_matches/.test(sql) && /SKIP LOCKED/.test(sql)) return { rows: [{ id: '5', challenger_id: '1', opponent_id: '3' }] };
+    });
+    await pvpOverview(pool, 'g', '9', settings);
+    const sel = calls.find((c) => /SKIP LOCKED/.test(c.sql))!;
+    expect(sel.sql).toMatch(/updated_at < NOW\(\) - make_interval\(mins => 30\)/);
+    expect(calls.some((c) => /UPDATE rpg_pvp_matches SET status = 'done'/.test(c.sql) && c.params.includes('5'))).toBe(true);
+    const stats = calls.filter((c) => /INSERT INTO user_game_stats/.test(c.sql)).map((c) => [c.params[1], c.params[3], c.params[4]]);
+    expect(stats).toContainEqual(['1', 0, 1]);
+    expect(stats).toContainEqual(['3', 1, 0]);
+  });
+  it('2人の戦績は、いつも user_id の小さい順に書く（デッドロックで片方が消えないように）', async () => {
+    const st = startBattle(fighter('5'), fighter('2'), 99);
+    st.b.hp = 1;
+    st.b.spd = 1;
+    st.a.spd = 999;
+    const { pool, calls } = world({ match: { id: '77', opponent_id: '2', state: st, status: 'active' } });
+    await pvpAct(pool, 'g', '5', '77', { kind: 'spell', spell_id: 'fire' });
+    const order = calls.filter((c) => /INSERT INTO user_game_stats/.test(c.sql)).map((c) => c.params[1]);
+    expect(order).toEqual(['2', '5']);
   });
 });

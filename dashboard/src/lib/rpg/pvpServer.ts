@@ -63,8 +63,32 @@ async function record(client: PoolClient, guildId: string, userId: string, resul
 async function recordBoth(client: PoolClient, guildId: string, challenger: string, opponent: string, winner: PvpBattle['winner']) {
   const a = winner === 'a' ? 'win' : winner === 'b' ? 'lose' : 'draw';
   const b = winner === 'b' ? 'win' : winner === 'a' ? 'lose' : 'draw';
-  await record(client, guildId, challenger, a, 'challenge');
-  await record(client, guildId, opponent, b, 'defend');
+  const rows: [string, 'win' | 'lose' | 'draw', 'challenge' | 'defend'][] = [
+    [challenger, a, 'challenge'],
+    [opponent, b, 'defend'],
+  ];
+  // いつも同じ順（user_id の小さい順）で書く。逆向きの対戦が同時に終わっても行の取り合い（デッドロック）にならない
+  rows.sort((x, y) => (BigInt(x[0]) < BigInt(y[0]) ? -1 : 1));
+  for (const [u, r, k] of rows) await record(client, guildId, u, r, k);
+}
+
+/** これだけ動きのない対戦は、挑んだ側の負けで閉じる（途中で抜けて負けを消せないように） */
+const STALE_MIN = 30;
+
+/** 放っておかれた対戦を負けで閉じる（だれかが闘技場を開いたとき・挑んだときに行う） */
+async function expireStaleMatches(pool: Pool, guildId: string) {
+  await withTransaction(pool, async (client) => {
+    const r = await client.query(
+      `SELECT id::text AS id, challenger_id::text AS challenger_id, opponent_id::text AS opponent_id FROM rpg_pvp_matches
+        WHERE guild_id = $1 AND status = 'active' AND updated_at < NOW() - make_interval(mins => ${STALE_MIN})
+        ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED`,
+      [guildId]
+    );
+    for (const row of r.rows) {
+      await client.query(`UPDATE rpg_pvp_matches SET status = 'done', winner = 'b', updated_at = NOW() WHERE id = $1`, [String(row.id)]);
+      await recordBoth(client, guildId, String(row.challenger_id), String(row.opponent_id), 'b');
+    }
+  });
 }
 
 const num = (v: unknown) => Number(v) || 0;
@@ -82,6 +106,7 @@ export interface PvpOverview {
 export async function pvpOverview(pool: Pool, guildId: string, me: string, settings: RpgSettings): Promise<PvpOverview> {
   await ensureRpgSchema(pool);
   await ensureCasinoTables(pool);
+  await expireStaleMatches(pool, guildId);
   const limit = settings.pvp_daily_per_opponent;
   const [opt, rec, opp, rank, act] = await Promise.all([
     pool.query('SELECT pvp_opt_out FROM rpg_profiles WHERE guild_id = $1 AND user_id = $2', [guildId, me]),
@@ -201,6 +226,7 @@ export async function startPvpMatch(
   if (opponentId === me) return { ok: false, error: '自分には挑めません', status: 400 };
   await ensureRpgSchema(pool);
   await ensureCasinoTables(pool);
+  await expireStaleMatches(pool, guildId);
   const ids = [me, opponentId];
   const [saves, opts] = await Promise.all([
     pool.query('SELECT user_id::text AS user_id, display_name, data FROM rpg_saves WHERE guild_id = $1 AND user_id = ANY($2::bigint[])', [guildId, ids]),
