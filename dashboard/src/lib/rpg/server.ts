@@ -25,6 +25,7 @@ import { EMPTY_ALLOC, allocBonus, allocTotal, availablePoints, planAllocChange, 
  * - rpg_item_defs: 品物の定義（最初は BASE_ITEM_DEFS。運営が編集・追加できる）
  * - rpg_inventory: サーバー側の持ち物（武器・防具・称号は1個1行、素材は品物ごとに1行）
  * - rpg_shop: 運営ショップの出品（鯖内通貨で買う）
+ * - rpg_events / rpg_event_grants: イベント報酬（運営が達成者に配り、本人が受け取る。notified = Bot が DM 済み）
  */
 
 const ensured = new WeakSet<Pool>();
@@ -103,6 +104,28 @@ export async function ensureRpgSchema(pool: Pool): Promise<void> {
     )
   `);
   await pool.query('CREATE INDEX IF NOT EXISTS rpg_inventory_owner ON rpg_inventory (guild_id, user_id)');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_events (
+      id BIGSERIAL PRIMARY KEY,
+      guild_id BIGINT NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      rewards JSONB NOT NULL,
+      archived BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_event_grants (
+      event_id BIGINT NOT NULL,
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      granted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      claimed_at TIMESTAMPTZ NULL,
+      notified BOOLEAN NOT NULL DEFAULT FALSE,
+      PRIMARY KEY (event_id, user_id)
+    )
+  `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS rpg_shop (
       id BIGSERIAL PRIMARY KEY,
