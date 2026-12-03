@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { toast } from 'react-hot-toast';
 import {
+  Briefcase,
   ExternalLink,
   Gift,
   Hammer,
@@ -22,6 +23,7 @@ import {
   Zap,
 } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
+import JobRoles, { type GuildRole } from './JobRoles';
 import { DEFAULT_RPG_INTRO, DEFAULT_RPG_SETTINGS, RPG_MILESTONES, RpgSettings } from '@/lib/rpg/shared';
 import { RPG_STAT_KEYS, RPG_STAT_LABELS } from '@/lib/rpg/stats';
 
@@ -49,6 +51,7 @@ export default function RpgSettingsPage() {
   const { guild_id: guildId } = useParams<{ guild_id: string }>();
   const [s, setS] = useState<RpgSettings>(DEFAULT_RPG_SETTINGS);
   const [currency, setCurrency] = useState('コイン');
+  const [roles, setRoles] = useState<GuildRole[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -63,6 +66,11 @@ export default function RpgSettingsPage() {
       })
       .catch((e) => setError(`設定の取得に失敗しました: ${e.message}`))
       .finally(() => setLoading(false));
+    // 職業の対応に使うサーバーのロール（読めなくても他の設定は使える）
+    fetch(`/api/guilds/${guildId}/roles`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((list) => setRoles(Array.isArray(list) ? list.map((r: any) => ({ id: String(r.id), name: String(r.name), managed: !!r.managed })) : []))
+      .catch(() => setRoles([]));
   }, [guildId]);
 
   const set = <K extends keyof RpgSettings>(k: K, v: RpgSettings[K]) => setS((p) => ({ ...p, [k]: v }));
@@ -263,6 +271,23 @@ export default function RpgSettingsPage() {
               value={s.gather_cooldown_min}
               onChange={(e) => set('gather_cooldown_min', Number(e.target.value))}
             />
+          </label>
+        </div>
+      </Section>
+
+      <Section icon={Briefcase} title="職業">
+        <JobRoles guildId={guildId} roles={roles} value={s.job_roles} onChange={(v) => set('job_roles', v)} />
+      </Section>
+
+      <Section icon={Store} title="市場（メンバー同士の売り買い）">
+        <div className="grid sm:grid-cols-2 gap-4">
+          <label className="block">
+            <span className="font-tech text-xs text-zinc-400">手数料（%、0〜50。商人は半分）</span>
+            <input type="number" min={0} max={50} className={input} value={s.market_fee_pct} onChange={(e) => set('market_fee_pct', Number(e.target.value))} />
+          </label>
+          <label className="block">
+            <span className="font-tech text-xs text-zinc-400">出品の期限（日、1〜30。過ぎたら持ち主に戻る）</span>
+            <input type="number" min={1} max={30} className={input} value={s.market_days} onChange={(e) => set('market_days', Number(e.target.value))} />
           </label>
         </div>
       </Section>

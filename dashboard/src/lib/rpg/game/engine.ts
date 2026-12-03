@@ -29,6 +29,7 @@ import type { RpgPendingReward } from '../events';
 import type { EquipSlot, RpgOwnedItem } from '../inventory';
 import { RPG_RANK_LABELS, rankAtLeast, type RpgItemDef, type RpgRank } from '../items';
 import type { RpgShopListing } from '../shop';
+import { RPG_JOB_LABELS } from '../jobs';
 import type { PvpEvent, PvpFighterState, PvpMove } from '../battle/pvp';
 import type { PvpOverview, PvpView } from '../pvpServer';
 import { MAX_CHALLENGE, challengeEnemyRate, challengeRewardRate, nextChallenge, enemyScales } from '../difficulty';
@@ -2937,7 +2938,14 @@ export class Game {
     const spr = this.player?.sprite ?? this.playerSprite(s.attr);
     if (spr.portrait) ctx.drawImage(spr.portrait, 60, 44, 80, 80);
     text(ctx, s.name, 150, 56, '#ffffff', 26);
-    text(ctx, `${ATTRS[s.attr].name}の属性　Lv ${s.lv}`, 150, 92, ATTRS[s.attr].color, 20);
+    text(
+      ctx,
+      `${ATTRS[s.attr].name}の属性　Lv ${s.lv}${this.o.profile?.job ? `　${RPG_JOB_LABELS[this.o.profile.job]}` : ''}`,
+      150,
+      92,
+      ATTRS[s.attr].color,
+      20
+    );
     const rows: [string, string][] = [
       ['HP', `${s.hp} / ${st.maxhp}`],
       ['MP', `${s.mp} / ${st.maxmp}`],

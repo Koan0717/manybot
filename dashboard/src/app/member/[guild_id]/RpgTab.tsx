@@ -10,6 +10,7 @@ import RpgItems from './RpgItems';
 import RpgShop from './RpgShop';
 import RpgCraft from './RpgCraft';
 import RpgArena from './RpgArena';
+import RpgJob from './RpgJob';
 import { CHAPTER_LABELS, RPG_MILESTONES } from '@/lib/rpg/shared';
 import type { RpgSave, RpgSettings } from '@/lib/rpg/shared';
 import RpgAvatar from './RpgAvatar';
@@ -117,6 +118,8 @@ export default function RpgTab({ guildId, info, onProfile }: { guildId: string; 
           </button>
         </div>
       )}
+
+      {info.profile && <RpgJob guildId={guildId} profile={info.profile} onChange={onProfile} />}
 
       {info.profile && <RpgStats guildId={guildId} settings={s} currencyName={info.currency_name} profile={info.profile} onChange={onProfile} />}
 
