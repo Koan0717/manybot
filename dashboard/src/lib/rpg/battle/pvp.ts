@@ -67,9 +67,6 @@ export type PvpEvent =
   | { t: 'timeout' }
   | { t: 'end'; winner: PvpSide | 'draw' };
 
-const COLOR_HEAL = '#7be07b';
-const COLOR_SRV = '#8fd0ff';
-
 export function buildFighter(p: { user_id: string; name: string; attr: RpgAttr; bonus: RpgAlloc; learned: RpgLearnedSpell[] }): PvpFighter {
   const s = statsAt(p.attr, PVP_BASE_LEVEL);
   const spells: PvpSpell[] = ATTRS[p.attr].spells
@@ -80,7 +77,7 @@ export function buildFighter(p: { user_id: string; name: string; attr: RpgAttr; 
     });
   for (const l of p.learned) {
     if (spells.some((x) => x.id === l.id)) continue;
-    spells.push({ id: l.id, name: l.name, mp: l.mp, kind: l.kind, power: l.power, color: l.kind === 'heal' ? COLOR_HEAL : COLOR_SRV });
+    spells.push({ id: l.id, name: l.name, mp: l.mp, kind: l.kind, power: l.power, color: l.color });
   }
   const atLeast1 = (v: number) => Math.max(1, Math.floor(v));
   return {

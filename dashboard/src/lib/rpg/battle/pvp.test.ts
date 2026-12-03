@@ -25,7 +25,7 @@ describe('buildFighter', () => {
       name: 'A',
       attr: 'fire',
       bonus: { hp: 10, atk: 5, mag: 0, def: 0 },
-      learned: [{ id: 'srv_tome_frost', name: 'フロスト', mp: 5, kind: 'attack', target: 'one', power: 24, desc: '' }],
+      learned: [{ id: 'srv_tome_frost', name: 'フロスト', mp: 5, kind: 'attack', target: 'one', power: 24, desc: '', color: '#8fd0ff' }],
     });
     expect(f.atk).toBe(base.atk + 5);
     expect(f.maxhp).toBe(base.maxhp + 10);
