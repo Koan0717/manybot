@@ -9,6 +9,7 @@ import type { RpgPendingReward } from '@/lib/rpg/events';
 import RpgItems from './RpgItems';
 import RpgShop from './RpgShop';
 import RpgCraft from './RpgCraft';
+import RpgArena from './RpgArena';
 import { CHAPTER_LABELS, RPG_MILESTONES } from '@/lib/rpg/shared';
 import type { RpgSave, RpgSettings } from '@/lib/rpg/shared';
 import RpgAvatar from './RpgAvatar';
@@ -131,6 +132,8 @@ export default function RpgTab({ guildId, info, onProfile }: { guildId: string; 
           setShopKey((k) => k + 1);
         }}
       />
+
+      <RpgArena guildId={guildId} />
 
       <RpgAvatar guildId={guildId} attr={save?.attr} />
 

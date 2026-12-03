@@ -4,7 +4,23 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { toast } from 'react-hot-toast';
-import { ExternalLink, Gift, Hammer, Loader2, Package, Store, RotateCcw, Save, ScrollText, Settings2, Sparkles, UserRound, Users, Zap } from 'lucide-react';
+import {
+  ExternalLink,
+  Gift,
+  Hammer,
+  Loader2,
+  Package,
+  Store,
+  RotateCcw,
+  Save,
+  ScrollText,
+  Settings2,
+  Sparkles,
+  Swords,
+  UserRound,
+  Users,
+  Zap,
+} from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import { DEFAULT_RPG_INTRO, DEFAULT_RPG_SETTINGS, RPG_MILESTONES, RpgSettings } from '@/lib/rpg/shared';
 import { RPG_STAT_KEYS, RPG_STAT_LABELS } from '@/lib/rpg/stats';
@@ -249,6 +265,24 @@ export default function RpgSettingsPage() {
             />
           </label>
         </div>
+      </Section>
+
+      <Section icon={Swords} title="闘技場（PvP）">
+        <p className="font-tech text-xs text-zinc-500 mb-4">
+          魔法訓練場の奥の闘技場で、メンバー同士が戦えます（相手の動きはコンピューター）。強さは VC
+          ポイント・サーバーの装備・魔導書の魔法だけで決まり、勝っても通貨や品物は増えません（戦績とランキングだけ）。
+        </p>
+        <label className="block max-w-xs">
+          <span className="font-tech text-xs text-zinc-400">同じ相手に1日に挑める回数（1〜20）</span>
+          <input
+            type="number"
+            min={1}
+            max={20}
+            className={input}
+            value={s.pvp_daily_per_opponent}
+            onChange={(e) => set('pvp_daily_per_opponent', Number(e.target.value))}
+          />
+        </label>
       </Section>
 
       <Section icon={Zap} title="VCポイント（能力の振り分け）">

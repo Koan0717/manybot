@@ -4,6 +4,7 @@
 import type { Pool } from 'pg';
 import type { NextResponse } from 'next/server';
 import { getPool } from '@/lib/db';
+import { DiscordApiError, botRequest, type DiscordGuildMember } from '@/lib/discordApi';
 import { jsonError, requireGuildMember } from '@/lib/memberAuth';
 import { loadRoleKinds } from '@/lib/memberRoles';
 import { rankOf, type RpgRank } from './items';
@@ -22,4 +23,17 @@ export async function rpgMember(request: Request, guildIdParam: string): Promise
   const settings = await loadRpgSettings(pool, guildId);
   if (!settings.is_enabled) return { ok: false, response: jsonError('RPGは現在遊べません', 403) };
   return { ok: true, guildId, userId: session.discord_id, pool, settings, rank: async () => rankOf(member.roles, await loadRoleKinds(pool, guildId)) };
+}
+
+/** 他のメンバーの今のランク（闘技場の相手の装備に使う）。サーバーにいなければ null */
+export function rankOfMember(pool: Pool, guildId: string): (userId: string) => Promise<RpgRank | null> {
+  return async (userId) => {
+    try {
+      const m = await botRequest<DiscordGuildMember>(`/guilds/${guildId}/members/${userId}`);
+      return rankOf(m.roles, await loadRoleKinds(pool, guildId));
+    } catch (e) {
+      if (e instanceof DiscordApiError && (e.status === 404 || e.status === 403)) return null;
+      throw e;
+    }
+  };
 }
