@@ -211,6 +211,13 @@ async def log_event(bot, guild: discord.Guild, event: str, invitee_id: int, invi
         print(f"[Referral] Failed to send log: {e}")
 
 
+async def log_admin_cancel(bot, guild: discord.Guild, request: str):
+    """ダッシュボードで運営が取り消した記録を残す。request: referral_admin_cancel:<招待された人>:<招待した人>:<状態>:<戻した日数>"""
+    invitee_id, inviter_id, status, reverted = request.split(":", 1)[1].split(":")
+    await log_event(bot, guild, "admin_cancel", int(invitee_id), int(inviter_id), status=status,
+                    reverted_days=int(reverted), by="ダッシュボードから取り消し")
+
+
 async def notify_established(bot, guild: discord.Guild, invitee_id: int, done: dict, dm: bool = True):
     """成立を招待した人に知らせ（dm=False なら知らせない）、成立と払った報酬をログに残す。"""
     await log_event(bot, guild, "established", invitee_id, done["inviter_id"], gender=done.get("gender"), bonus_days=done.get("bonus_days", 0))

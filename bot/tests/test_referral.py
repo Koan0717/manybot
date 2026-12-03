@@ -459,3 +459,15 @@ def test_select_mode_register_logs_register_then_established(db, guild_id, bot, 
     choose(bot, Guild(guild_id, inviter, invitee), invitee, inviter)
     assert [title for _, title, _ in captured] == ["📝 招待の登録", "🤝 招待の成立"]
     assert captured[0][2]["状態"] == "入界待ち"
+
+
+def test_dashboard_cancel_log_from_ipc(captured):
+    """IPC（cogs/ipc.py）がダッシュボードの依頼を受けて、運営の取り消しを記録する。"""
+    import inspect
+
+    import cogs.ipc
+    from cogs.referral import log_admin_cancel
+    assert "from cogs.referral import log_admin_cancel" in inspect.getsource(cogs.ipc)
+    run(log_admin_cancel(FakeBot(), Guild(5), "referral_admin_cancel:2:1:established:3"))
+    assert captured == [("referral", "🗑️ 招待の取り消し（運営）", {
+        "招待された人": "<@2> (2)", "招待した人": "<@1> (1)", "取り消す前の状態": "成立", "戻した評価期間": "-3日", "操作": "ダッシュボードから取り消し"})]
