@@ -5,7 +5,7 @@ import type { Pool } from 'pg';
 import { withTransaction } from '@/lib/casino/db';
 import { addItems, listItemDefs } from './inventory';
 import { RPG_RANKS, RPG_RANK_LABELS, rankAtLeast, sanitizeItemDef, type RpgItemDef, type RpgRank } from './items';
-import { ensureRpgSchema, seedItemDefs } from './server';
+import { ensureRpgSchema, seedItemDefs, type Queryable } from './server';
 import { MAX_RPG_REWARD } from './shared';
 
 export interface RpgShopListing {
@@ -77,31 +77,51 @@ export async function listShop(pool: Pool, guildId: string, opts: { includeHidde
   return r.rows.map(toListing).filter((l): l is RpgShopListing => !!l && (opts.includeHidden ? true : l.is_active && l.item.is_active));
 }
 
-export async function saveListing(pool: Pool, guildId: string, id: string | null, raw: unknown): Promise<RpgShopListing | null> {
+/**
+ * 運営ショップの出品を足す・直す。onWrite を渡すと、書き込みと同じトランザクションの中で呼ぶ（従業員の記録など）。
+ */
+export async function saveListing(
+  pool: Pool,
+  guildId: string,
+  id: string | null,
+  raw: unknown,
+  onWrite?: (client: Queryable, id: string) => Promise<void>
+): Promise<RpgShopListing | null> {
   const known = new Set((await listItemDefs(pool, guildId, { includeHidden: true })).map((d) => d.id));
   const l = sanitizeListing(raw, known);
   if (!l) return null;
   if (id !== null && !/^\d{1,19}$/.test(id)) return null;
   const params = [guildId, l.item_id, l.price, l.stock, l.min_rank, l.sort, l.is_active];
-  const r =
-    id === null
-      ? await pool.query(
-          'INSERT INTO rpg_shop (guild_id, item_id, price, stock, min_rank, sort, is_active) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
-          params
-        )
-      : await pool.query(
-          'UPDATE rpg_shop SET item_id = $2, price = $3, stock = $4, min_rank = $5, sort = $6, is_active = $7 WHERE guild_id = $1 AND id = $8 RETURNING id',
-          [...params, id]
-        );
-  const newId = r.rows[0]?.id;
-  if (newId === undefined) return null;
-  return (await listShop(pool, guildId, { includeHidden: true })).find((x) => x.id === String(newId)) ?? null;
+  const newId = await withTransaction(pool, async (client) => {
+    const r =
+      id === null
+        ? await client.query(
+            'INSERT INTO rpg_shop (guild_id, item_id, price, stock, min_rank, sort, is_active) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
+            params
+          )
+        : await client.query(
+            'UPDATE rpg_shop SET item_id = $2, price = $3, stock = $4, min_rank = $5, sort = $6, is_active = $7 WHERE guild_id = $1 AND id = $8 RETURNING id',
+            [...params, id]
+          );
+    const got = r.rows[0]?.id;
+    if (got === undefined) return null;
+    if (onWrite) await onWrite(client, String(got));
+    return String(got);
+  });
+  if (newId === null) return null;
+  return (await listShop(pool, guildId, { includeHidden: true })).find((x) => x.id === newId) ?? null;
 }
 
-export async function deleteListing(pool: Pool, guildId: string, id: string): Promise<void> {
-  if (!/^\d{1,19}$/.test(id)) return;
+/** 運営ショップの出品をやめる。消えたら true。onWrite は消したのと同じトランザクションの中で呼ぶ */
+export async function deleteListing(pool: Pool, guildId: string, id: string, onWrite?: (client: Queryable) => Promise<void>): Promise<boolean> {
+  if (!/^\d{1,19}$/.test(id)) return false;
   await ensureRpgSchema(pool);
-  await pool.query('DELETE FROM rpg_shop WHERE guild_id = $1 AND id = $2', [guildId, id]);
+  return withTransaction(pool, async (client) => {
+    const r = await client.query('DELETE FROM rpg_shop WHERE guild_id = $1 AND id = $2', [guildId, id]);
+    if (!r.rowCount) return false;
+    if (onWrite) await onWrite(client);
+    return true;
+  });
 }
 
 export type BuyResult = { ok: true; balance: number; item: RpgItemDef } | { ok: false; error: string; status: number };

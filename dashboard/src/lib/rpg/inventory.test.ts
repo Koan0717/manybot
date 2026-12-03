@@ -12,6 +12,20 @@ const wand = defs.get('crystal_wand')!; // サブ以上
 const coat = defs.get('leather_coat')!;
 const profileWrites = (calls: { sql: string }[]) => calls.filter((c) => /INSERT INTO rpg_profiles|UPDATE rpg_profiles/.test(c.sql));
 
+describe('素材の持てる数', () => {
+  it('ふつうは 9999 まで。ただし前より減らすことはない', async () => {
+    const { pool, calls } = fakePool((sql) => (/UPDATE rpg_inventory/.test(sql) ? { rows: [{ id: '1' }], rowCount: 1 } : undefined));
+    await addItems(pool, '1', '2', [{ item_id: 'herb', qty: 3 }], defs, 'test');
+    expect(calls.find((c) => /UPDATE rpg_inventory/.test(c.sql))!.sql).toMatch(/GREATEST\(qty, LEAST\(9999, qty \+ \$4\)\)/);
+  });
+  it('uncapped なら超えても全部入れる', async () => {
+    const { pool, calls } = fakePool(() => undefined);
+    await addItems(pool, '1', '2', [{ item_id: 'herb', qty: 12000 }], defs, 'test', { uncapped: true });
+    expect(calls.find((c) => /UPDATE rpg_inventory/.test(c.sql))!.sql).not.toMatch(/LEAST/);
+    expect(calls.find((c) => /INSERT INTO rpg_inventory/.test(c.sql))!.params).toContain(12000);
+  });
+});
+
 describe('装備', () => {
   it('装備は「装備の順番待ち」を取ってから、持ち物を確かめて書く（出品・取り消しと同時に走らない）', async () => {
     const { pool, calls } = fakePool((sql) => (/FROM rpg_inventory/.test(sql) ? { rows: [{ item_id: sword.id, data: sword }] } : undefined));

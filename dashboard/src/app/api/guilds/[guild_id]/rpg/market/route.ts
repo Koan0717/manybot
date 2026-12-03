@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getPool } from '@/lib/db';
 import { itemDefMap } from '@/lib/rpg/inventory';
+import { expireListings } from '@/lib/rpg/market';
 import { ensureRpgSchema } from '@/lib/rpg/server';
 import { listBans, listMarketLog, listStaffLog, recentListings } from '@/lib/rpg/staff';
 
@@ -11,6 +12,7 @@ export async function GET(_request: Request, { params }: { params: { guild_id: s
   try {
     const pool = await getPool(params.guild_id);
     await ensureRpgSchema(pool);
+    await expireListings(pool, params.guild_id);
     const defs = await itemDefMap(pool, params.guild_id);
     const [listings, market_log, staff_log, bans] = await Promise.all([
       recentListings(pool, params.guild_id, defs, 200),

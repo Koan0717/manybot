@@ -159,3 +159,52 @@ describe('取り下げ・期限切れ', () => {
     expect(has(calls, /SKIP LOCKED/)).toBe(true);
   });
 });
+
+describe('後回しにした問題', () => {
+  it('2人の残高は user_id の順にまとめてロックしてから動かす（互いに買い合ってもデッドロックしない）', async () => {
+    const { pool, calls } = world({ listing: listing({ seller_id: '7' }) });
+    expect((await buyMarketListing(pool, 'g', '9', '30')).ok).toBe(true);
+    const lock = calls.findIndex((c) => /FROM users/.test(c.sql) && /FOR UPDATE/.test(c.sql));
+    expect(lock).toBeGreaterThan(-1);
+    expect(calls[lock].params).toEqual(['g', ['7', '9']]);
+    expect(lock).toBeLessThan(calls.findIndex((c) => /UPDATE users SET balance = balance - /.test(c.sql)));
+  });
+  it('デッドロックで止められたら 409（もう一度）を返す', async () => {
+    const { pool } = fakePool((sql) => {
+      if (/FROM rpg_market_bans/.test(sql)) return { rows: [] };
+      if (/FROM rpg_item_defs/.test(sql) && !/JOIN/.test(sql)) return { rows: defRows() };
+      if (/FROM rpg_market_listings/.test(sql) && /FOR UPDATE/.test(sql)) return { rows: [listing({ item_id: 'iron_sword', qty: 1 })] };
+      if (/FROM users/.test(sql) && /FOR UPDATE/.test(sql)) throw Object.assign(new Error('deadlock detected'), { code: '40P01' });
+    });
+    expect(await buyMarketListing(pool, 'g', '9', '30')).toMatchObject({ ok: false, status: 409 });
+  });
+  it('利用停止中の人の出品は買えず、一覧にも出ない', async () => {
+    const { pool, calls } = fakePool((sql, params) => {
+      if (/FROM rpg_market_bans/.test(sql)) return { rows: params[1] === '7' ? [{ ok: 1 }] : [] };
+      if (/FROM rpg_item_defs/.test(sql) && !/JOIN/.test(sql)) return { rows: defRows() };
+      if (/FROM rpg_market_listings/.test(sql) && /FOR UPDATE/.test(sql) && !/SKIP LOCKED/.test(sql)) return { rows: [listing()] };
+      if (/UPDATE users/.test(sql)) return { rows: [{ balance: 1 }], rowCount: 1 };
+    });
+    expect(await buyMarketListing(pool, 'g', '9', '30')).toMatchObject({ ok: false, status: 409 });
+    expect(has(calls, /UPDATE users|INSERT INTO rpg_inventory|UPDATE rpg_inventory|UPDATE rpg_market_listings/)).toBe(false);
+    await listMarket(pool, 'g', '9', settings, 'student');
+    const q = calls.find((c) => /FROM rpg_market_listings l/.test(c.sql))!;
+    expect(q.sql).toMatch(/rpg_market_bans/);
+  });
+  it('期限切れは 50 件ずつ、残りが無くなるまで戻す', async () => {
+    let n = 0;
+    const { pool, calls } = fakePool((sql) => {
+      if (/FROM rpg_item_defs/.test(sql) && !/JOIN/.test(sql)) return { rows: defRows() };
+      if (/SKIP LOCKED/.test(sql)) return { rows: n++ === 0 ? Array.from({ length: 50 }, (_, i) => listing({ id: String(100 + i) })) : [] };
+      if (/UPDATE rpg_market_listings/.test(sql)) return { rows: [{ id: 'x' }], rowCount: 1 };
+    });
+    await expireListings(pool, 'g');
+    expect(calls.filter((c) => /SKIP LOCKED/.test(c.sql)).length).toBe(2);
+  });
+  it('持ち主に戻す素材は持てる数を超えても消さない', async () => {
+    const { pool, calls } = world({ listing: listing() });
+    expect((await cancelListing(pool, 'g', '7', '30')).ok).toBe(true);
+    const add = calls.find((c) => /rpg_inventory SET qty/.test(c.sql))!;
+    expect(add.sql).not.toMatch(/LEAST/);
+  });
+});
