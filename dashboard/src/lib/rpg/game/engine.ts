@@ -9,7 +9,7 @@ import { buildCustomSprite, spriteDrawSize, type CustomChar } from './custom';
 import { buildBattleBg, buildNightCastle, BG_H } from './battleBg';
 import type { RpgProfileView } from '../server';
 import { RPG_STAT_KEYS, RPG_STAT_LABELS, allocTotal, type RpgAlloc } from '../stats';
-import { MAX_CHALLENGE, challengeEnemyRate, challengeRewardRate, nextChallenge, strengthScale } from '../difficulty';
+import { MAX_CHALLENGE, challengeEnemyRate, challengeRewardRate, nextChallenge, enemyScales } from '../difficulty';
 
 // ───────────────────────── 定数 ─────────────────────────
 
@@ -685,7 +685,7 @@ export class Game {
   }
 
   /** 敵の強さの倍率（難易度設定 × 強さに合わせる × 挑戦度） */
-  private enemyScale = 1;
+  private enemyScale = { hp: 1, atk: 1 };
 
   fullHeal() {
     const st = this.stats();
@@ -1486,20 +1486,24 @@ export class Game {
 
   /** 戦闘。'win' | 'lose' | 'escape' */
   async fight(group: string[], opts: { boss?: boolean; noEscape?: boolean; scale?: number; sparring?: boolean } = {}): Promise<'win' | 'lose' | 'escape'> {
-    this.enemyScale = strengthScale(this.baseStats(), this.bonus) * challengeEnemyRate(this.save.challenge);
-    const rate = DIFFICULTY_RATE[this.settings.difficulty] * (opts.scale ?? 1) * this.enemyScale;
+    // 強さに合わせる（伸ばした能力に向き合う敵の能力だけ）× 挑戦度
+    const sc = enemyScales(this.baseStats(), this.bonus);
+    const ch = challengeEnemyRate(this.save.challenge);
+    this.enemyScale = { hp: sc.hp * ch, atk: sc.atk * ch };
+    const rate = DIFFICULTY_RATE[this.settings.difficulty] * (opts.scale ?? 1);
+    const grow = (v: number) => v * (0.5 + rate * 0.5);
     const enemies: BEnemy[] = group.map((key) => {
       const d = ENEMIES[key];
-      const hp = Math.round(d.hp * rate);
+      const hp = Math.round(d.hp * rate * this.enemyScale.hp);
       return {
         key,
         def: d,
         name: d.name,
         hp,
         maxhp: hp,
-        atk: Math.round(d.atk * (0.5 + rate * 0.5)),
-        df: Math.round(d.def * (0.5 + rate * 0.5)),
-        mag: Math.round(d.mag * (0.5 + rate * 0.5)),
+        atk: Math.round(grow(d.atk) * this.enemyScale.atk),
+        df: Math.round(grow(d.def * ch)),
+        mag: Math.round(grow(d.mag) * this.enemyScale.atk),
         spd: d.spd,
         flash: 0,
         dying: 0,
@@ -1593,10 +1597,14 @@ export class Game {
     // 戦いぶりで挑戦度を変える（楽勝が続くと上がり、負けると下がる）
     const maxhp = Math.max(1, this.stats().maxhp);
     const before = this.save.challenge;
-    const next = nextChallenge(
-      { challenge: this.save.challenge, streak: this.save.streak },
-      { result, turns, hpLostRatio: Math.max(0, hpAtStart - this.save.hp) / maxhp }
-    );
+    // 練習（木人形・手合わせ）は数えない
+    const practice = !!opts.sparring || group.every((k) => k === 'dummy');
+    const next = practice
+      ? { challenge: this.save.challenge, streak: this.save.streak }
+      : nextChallenge(
+          { challenge: this.save.challenge, streak: this.save.streak },
+          { result, turns, hpLostRatio: Math.max(0, hpAtStart - this.save.hp) / maxhp }
+        );
     this.save.challenge = next.challenge;
     this.save.streak = next.streak;
     if (next.challenge > before) await this.bmsg(`（楽勝が続いたので、難しさが ★${next.challenge + 1} に上がった！）`, 1300);
@@ -1819,7 +1827,7 @@ export class Game {
       let sk = skills.find((s) => Math.random() < s.rate) ?? null;
       if (sk?.kind === 'heal' && e.hp > e.maxhp * 0.6) sk = null;
       if (sk?.kind === 'heal') {
-        const amt = Math.round(sk.power * DIFFICULTY_RATE[this.settings.difficulty] * this.enemyScale);
+        const amt = Math.round(sk.power * DIFFICULTY_RATE[this.settings.difficulty] * this.enemyScale.hp);
         e.hp = Math.min(e.maxhp, e.hp + amt);
         this.sfx('heal');
         await this.bmsg(`${e.name}の ${sk.name}！\n${e.name}の傷がふさがっていく……`, 1000);
@@ -1830,7 +1838,7 @@ export class Game {
         await this.bmsg(`${e.name}の ${sk.name}！`, 600);
         dmg = Math.max(
           1,
-          Math.round((sk.power * DIFFICULTY_RATE[this.settings.difficulty] * this.enemyScale + e.mag * 0.6 - st.def * 0.3) * (0.9 + Math.random() * 0.2))
+          Math.round((sk.power * DIFFICULTY_RATE[this.settings.difficulty] * this.enemyScale.atk + e.mag * 0.6 - st.def * 0.3) * (0.9 + Math.random() * 0.2))
         );
       } else {
         await this.bmsg(sk ? `${e.name}の ${sk.name}！` : `${e.name}の こうげき！`, 500);

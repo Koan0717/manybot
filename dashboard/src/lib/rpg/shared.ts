@@ -194,7 +194,7 @@ export function sanitizeRpgSave(raw: any): RpgSave | null {
     bonds,
     play_seconds: int(raw.play_seconds, 0, 0, 100_000_000),
     challenge: int(raw.challenge, 0, 0, MAX_CHALLENGE),
-    streak: int(raw.streak, 0, 0, 10),
+    streak: int(raw.streak, 0, -10, 10),
   };
 }
 

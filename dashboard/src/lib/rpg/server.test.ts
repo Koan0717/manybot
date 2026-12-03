@@ -71,4 +71,16 @@ describe('VCポイントの保存（サーバー）', () => {
     expect(r).toMatchObject({ ok: false, error: 'ポイントが足りません' });
     expect(wrote(calls).length).toBe(0);
   });
+
+  it('ゲームから（max_cost 0）で減らす変更になったら、通貨を取らずに断る', async () => {
+    const { pool, calls } = fakePool((sql) => {
+      if (/FROM users/.test(sql)) return { rows: [{ vc_level: 3, balance: 5000 }] };
+      if (/FROM rpg_profiles/.test(sql)) return { rows: [{ alloc: { hp: 0, atk: 2, mag: 0, def: 0 } }] };
+      if (/UPDATE users SET balance/.test(sql)) return { rows: [{ balance: 4000 }], rowCount: 1 };
+    });
+    const r = await saveRpgAlloc(pool, '1', '2', { hp: 3, atk: 0, mag: 0, def: 0 }, settings, { maxCost: 0 });
+    expect(r).toMatchObject({ ok: false, status: 409 });
+    expect(calls.some((c) => /UPDATE users SET balance/.test(c.sql))).toBe(false);
+    expect(wrote(calls).length).toBe(0);
+  });
 });

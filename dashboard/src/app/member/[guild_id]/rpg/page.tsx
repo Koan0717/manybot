@@ -160,7 +160,7 @@ export default function RpgPage() {
             const res = await memberFetch(`/api/member/guilds/${guildId}/rpg/stats`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ alloc }),
+              body: JSON.stringify({ alloc, max_cost: 0 }),
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) return data.error || '振り分けを保存できませんでした';

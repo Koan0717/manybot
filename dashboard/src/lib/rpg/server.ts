@@ -320,7 +320,14 @@ export async function loadRpgProfile(pool: Pool, guildId: string, userId: string
 export type SaveAllocResult = { ok: true; profile: RpgProfileView; cost: number; balance: number | null } | { ok: false; error: string; status: number };
 
 /** 振り分けを保存する。どれかを減らすときは振り直しの値段を払う（残高が足りなければ何も変えない） */
-export async function saveRpgAlloc(pool: Pool, guildId: string, userId: string, next: RpgAlloc, settings: RpgSettings): Promise<SaveAllocResult> {
+export async function saveRpgAlloc(
+  pool: Pool,
+  guildId: string,
+  userId: string,
+  next: RpgAlloc,
+  settings: RpgSettings,
+  opts: { maxCost?: number } = {}
+): Promise<SaveAllocResult> {
   await ensureRpgSchema(pool);
   return withTransaction(pool, async (client) => {
     const { vcLevel } = await readVcLevel(client, guildId, userId, true);
@@ -330,6 +337,10 @@ export async function saveRpgAlloc(pool: Pool, guildId: string, userId: string, 
     const base = allocTotal(current) > available ? { ...EMPTY_ALLOC } : current;
     const plan = planAllocChange(base, next, available, settings.realloc_cost);
     if (!plan.ok) return { ok: false, error: plan.error, status: 400 } as const;
+    // 払ってよい上限を超える（ゲームの画面が古く、足すつもりが減らす変更になった）ときは、通貨を取らずに断る
+    if (opts.maxCost !== undefined && plan.cost > opts.maxCost) {
+      return { ok: false, error: '振り分けが変わっています。画面を開き直してから、もう一度試してください', status: 409 } as const;
+    }
     let balance: number | null = null;
     if (plan.cost > 0) {
       const up = await client.query('UPDATE users SET balance = balance - $1 WHERE guild_id = $2 AND user_id = $3 AND balance >= $1 RETURNING balance', [
