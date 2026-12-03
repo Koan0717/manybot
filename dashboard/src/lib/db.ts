@@ -299,7 +299,11 @@ export async function setupDbSchema(client: any) {
             title TEXT,
             content TEXT,
             last_message_id BIGINT,
-            last_text_message_id BIGINT
+            last_text_message_id BIGINT,
+            guild_id BIGINT,
+            panel_description TEXT,
+            panel_color TEXT,
+            last_panel_message_id BIGINT
         );
         CREATE TABLE IF NOT EXISTS shop_settings (
             guild_id BIGINT PRIMARY KEY,

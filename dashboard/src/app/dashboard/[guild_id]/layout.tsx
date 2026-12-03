@@ -46,6 +46,7 @@ import {
   Hammer,
   ClipboardList,
   BadgeCheck,
+  FileText,
 } from 'lucide-react';
 
 
@@ -176,6 +177,7 @@ export default function DashboardLayout({
         { label: '荒らし対策設定', path: `/dashboard/${guildId}/antigrief`, roles: ['admin', 'subadmin'], icon: ShieldAlert, group: '雑談鯖' },
         { label: '招待リンク設定', path: `/dashboard/${guildId}/invite-link`, roles: ['admin', 'subadmin'], icon: Link2, group: 'その他' },
         { label: 'その他パネル設定', path: `/dashboard/${guildId}/other-panels`, roles: ['admin', 'subadmin'], icon: LayoutPanelTop, group: '雑談鯖' },
+        { label: 'テンプレ設定', path: `/dashboard/${guildId}/sticky-templates`, roles: ['admin', 'subadmin'], icon: FileText, group: '雑談鯖' },
       ],
     },
     {
