@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { TILE_INFO } from './game/art';
+import { templateRows } from './game/chars';
 import { ENEMIES, EQUIPS, ITEMS, SPELLS, ATTRS } from './game/data';
 import { MAPS, LOOKS, respawnPoint } from './game/maps';
 import {
   DEFAULT_RPG_SETTINGS,
+  RPG_IMAGE_MAX_CHARS,
+  RPG_NPC_CHARACTERS,
   hasReachedMilestone,
+  isRpgImage,
   normalizeRpgSettings,
+  sanitizeRpgCharacter,
   sanitizeRpgSave,
   type RpgSave,
 } from './shared';
@@ -154,5 +159,48 @@ describe('RPG の設定・セーブデータ', () => {
     expect(hasReachedMilestone(s, 'bonds_max')).toBe(false);
     s.bonds.seira = 3;
     expect(hasReachedMilestone(s, 'bonds_max')).toBe(true);
+  });
+});
+
+describe('RPG のキャラの見た目', () => {
+  const png = 'data:image/png;base64,iVBORw0KGgo=';
+
+  it('正しい上書きは残し、おかしな値は捨てる', () => {
+    const c = sanitizeRpgCharacter(
+      {
+        look: { hair: '#ff0000', robe: '#123', style: 'mohawk', eye: 'red', glasses: 'yes', hat: '#abcdef' },
+        sprite: png,
+        sprite_layout: 'weird',
+        portrait: 'javascript:alert(1)',
+        name: '  先生\n  ',
+      },
+      { allowName: true }
+    )!;
+    expect(c.look).toEqual({ hair: '#ff0000', robe: '#123', style: 'short', hat: '#abcdef' });
+    expect(c.sprite).toBe(png);
+    expect(c.sprite_layout).toBe('sheet');
+    expect(c.portrait).toBeUndefined();
+    expect(c.name).toBe('先生');
+  });
+
+  it('プレイヤーは名前を変えられず、空なら null', () => {
+    expect(sanitizeRpgCharacter({ name: 'なまえ' })).toBeNull();
+    expect(sanitizeRpgCharacter({ look: { hair: '#fff' } })).toBeNull();
+    expect(sanitizeRpgCharacter(null)).toBeNull();
+  });
+
+  it('大きすぎる画像・画像以外は受け付けない', () => {
+    expect(isRpgImage('data:image/png;base64,' + 'A'.repeat(RPG_IMAGE_MAX_CHARS))).toBe(false);
+    expect(isRpgImage('data:image/svg+xml;base64,AAAA')).toBe(false);
+    expect(isRpgImage('data:image/png;base64,AA"><script>')).toBe(false);
+    expect(isRpgImage(png)).toBe(true);
+  });
+
+  it('変えられる NPC はすべて見た目が定義されている', () => {
+    for (const c of RPG_NPC_CHARACTERS) expect(LOOKS[c.key], c.key).toBeDefined();
+  });
+
+  it('キャラの型紙はどの行も16文字', () => {
+    for (const g of templateRows()) for (const row of g) expect(row.length).toBe(16);
   });
 });

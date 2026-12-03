@@ -18,9 +18,7 @@ const hm = (g: Game) => g.settings.headmaster_name;
 export async function runOpening(g: Game) {
   await g.wait(400);
   await g.say(['（ここが……エリシア魔法学院。）', '（選ばれし者だけが集うという、秘密の学院——。）']);
-  await g.say(
-    '【操作方法】\n移動: 十字キー / WASD（画面のボタンでも可）\n話す・調べる: A（Z・Enter・Space）\nメニュー・もどる: B（X・Esc）'
-  );
+  await g.say('【操作方法】\n移動: 十字キー / WASD（画面のボタンでも可）\n話す・調べる: A（Z・Enter・Space）\nメニュー・もどる: B（X・Esc）');
   await g.say('（門の前に、試験官らしき人が立っている。話しかけてみよう。）');
 }
 
@@ -104,6 +102,7 @@ const FRIEND_TALK: Record<RpgFriend, { up: Record<number, string[]>; idle: Recor
 
 async function friendTalk(g: Game, f: RpgFriend) {
   const d = FRIENDS[f];
+  const fname = g.friendName(f);
   const cap = Math.min(3, g.save.chapter);
   const t = FRIEND_TALK[f];
   if (cap <= 0) {
@@ -113,32 +112,37 @@ async function friendTalk(g: Game, f: RpgFriend) {
   const cur = g.save.bonds[f];
   if (cur < cap) {
     const next = cur + 1;
-    await g.say(t.up[next], d.name);
+    await g.say(t.up[next], fname);
     g.raiseBond(f, next);
     g.sfx('level');
     await g.say(
       next === 1
-        ? `${d.name}と知り合った！（絆Lv1 ${BOND_NAMES[1]}）\n戦闘の「きずな」で ${d.name}の「${d.skill}」が使えるようになった！`
-        : `${d.name}との絆が深まった！（絆Lv${next} ${BOND_NAMES[next]}）\n「${d.skill}」の力が強くなった！`
+        ? `${fname}と知り合った！（絆Lv1 ${BOND_NAMES[1]}）\n戦闘の「きずな」で ${fname}の「${d.skill}」が使えるようになった！`
+        : `${fname}との絆が深まった！（絆Lv${next} ${BOND_NAMES[next]}）\n「${d.skill}」の力が強くなった！`
     );
     if (f === 'seira' && next === 1) g.setFlag('forest_briefed');
     if (RPG_FRIENDS.every((x) => g.save.bonds[x] >= 3)) {
-      await g.say('リオ、ミナ、セイラ——3人すべてと「無二の絆」で結ばれた！\nあなたは、この学院にかけがえのない居場所を見つけた。');
+      await g.say(
+        `${RPG_FRIENDS.map((x) => g.friendName(x)).join('、')}——3人すべてと「無二の絆」で結ばれた！\nあなたは、この学院にかけがえのない居場所を見つけた。`
+      );
       await g.saveGame();
       await g.milestone('bonds_max');
     }
     return;
   }
-  await g.say(t.idle[cap] ?? t.idle[1], d.name);
+  await g.say(t.idle[cap] ?? t.idle[1], fname);
 }
 
 // ───────────────────────── NPC ─────────────────────────
 
 const NPCS: Record<string, (g: Game) => Promise<void>> = {
   async examiner(g) {
-    const name = '試験官グラウス';
+    const name = g.npcName('examiner', '試験官グラウス');
     if (g.save.chapter >= 1) {
-      await g.say(['おお、君か。学院での活躍は聞いているよ。', '試験の迷宮は、今も修行の場として開いている。腕試しに使うといい。', '……少し休んでいきなさい。'], name);
+      await g.say(
+        ['おお、君か。学院での活躍は聞いているよ。', '試験の迷宮は、今も修行の場として開いている。腕試しに使うといい。', '……少し休んでいきなさい。'],
+        name
+      );
       g.fullHeal();
       g.sfx('heal');
       await g.say('（HPとMPが全回復した）');
@@ -146,11 +150,7 @@ const NPCS: Record<string, (g: Game) => Promise<void>> = {
     }
     if (g.hasFlag('exam_cleared')) {
       await g.say(
-        [
-          'その輝き……試練の核が、君の魔力に応えたのだな。',
-          '見事だ。入学試験は、これにて合格とする！',
-          `${g.name}、エリシア魔法学院への入学を許可する。`,
-        ],
+        ['その輝き……試練の核が、君の魔力に応えたのだな。', '見事だ。入学試験は、これにて合格とする！', `${g.name}、エリシア魔法学院への入学を許可する。`],
         name
       );
       g.save.chapter = 1;
@@ -184,7 +184,7 @@ const NPCS: Record<string, (g: Game) => Promise<void>> = {
   },
 
   async applicant(g) {
-    await g.say(['き、緊張するね……。', 'ここに入学できたら、たくさん友達を作りたいんだ。', 'お互い、合格しようね！'], '受験生');
+    await g.say(['き、緊張するね……。', 'ここに入学できたら、たくさん友達を作りたいんだ。', 'お互い、合格しようね！'], g.npcName('applicant', '受験生'));
   },
 
   async gate_guard(g) {
@@ -268,7 +268,7 @@ const NPCS: Record<string, (g: Game) => Promise<void>> = {
   },
 
   async librarian(g) {
-    const name = '司書ヘルミナ';
+    const name = g.npcName('librarian', '司書ヘルミナ');
     if (!g.save.extra_spells.includes('lumina')) {
       await g.say(
         [
@@ -283,13 +283,7 @@ const NPCS: Record<string, (g: Game) => Promise<void>> = {
       await g.say('新しい魔法「ルミナスアロー」を覚えた！');
       return;
     }
-    await g.say(
-      [
-        '知識は、誰かと分かち合ってこそ輝くもの。',
-        'わからないことがあれば、いつでも尋ねにいらっしゃい。',
-      ],
-      name
-    );
+    await g.say(['知識は、誰かと分かち合ってこそ輝くもの。', 'わからないことがあれば、いつでも尋ねにいらっしゃい。'], name);
   },
 
   async roommate(g) {
@@ -299,7 +293,7 @@ const NPCS: Record<string, (g: Game) => Promise<void>> = {
         '奥のベッドで休めば、HPもMPも元通り。冒険の記録もつけられるぞ。',
         'あと、そこの宝箱は入寮祝いだってさ。開けてみな！',
       ],
-      'ルームメイトのカイ'
+      g.npcName('roommate', 'ルームメイトのカイ')
     );
   },
 
@@ -308,7 +302,7 @@ const NPCS: Record<string, (g: Game) => Promise<void>> = {
   },
 
   async instructor(g) {
-    const name = '教官ドルガン';
+    const name = g.npcName('instructor', '教官ドルガン');
     const c = await g.choose('ここは魔法訓練場だ。どうする？', ['模擬戦をする', 'かかしで練習', '戦いの心得を聞く', 'やめる'], true);
     if (c === 0) {
       await g.say('いいだろう、かかってこい！ 召喚獣を呼び出す！', name);
@@ -348,7 +342,10 @@ const NPCS: Record<string, (g: Game) => Promise<void>> = {
     );
   },
   async student3(g) {
-    await g.say(['知識を求める人も、交流を求める人も、ここでは誰でも歓迎なんだ。', 'ELYSIAは、すべての可能性を受け入れる場所……って、入学案内に書いてあったよ。'], '生徒');
+    await g.say(
+      ['知識を求める人も、交流を求める人も、ここでは誰でも歓迎なんだ。', 'ELYSIAは、すべての可能性を受け入れる場所……って、入学案内に書いてあったよ。'],
+      '生徒'
+    );
   },
   async student4(g) {
     await g.say(['購買の装備、高いけど性能はバツグンなんだ。', '魔物を倒してゴールドを貯めよう！'], '生徒');
@@ -367,7 +364,7 @@ const NPCS: Record<string, (g: Game) => Promise<void>> = {
   },
 
   async vendor(g) {
-    const name = '屋台の先輩';
+    const name = g.npcName('vendor', '屋台の先輩');
     if (!g.hasFlag('festival_gift')) {
       await g.say(['いらっしゃい！ 学院祭の記念に、これをどうぞ！'], name);
       g.setFlag('festival_gift');
@@ -380,7 +377,7 @@ const NPCS: Record<string, (g: Game) => Promise<void>> = {
     await g.say(['楽しんでいってね！'], name);
   },
   async vendor2(g) {
-    await g.say(['星型クッキーはいかが？ ……お代はいらないよ、今日はお祭りだからね！'], '屋台の先輩');
+    await g.say(['星型クッキーはいかが？ ……お代はいらないよ、今日はお祭りだからね！'], g.npcName('vendor2', '屋台の先輩'));
     g.fullHeal();
     g.sfx('heal');
     await g.say('甘くて、ほんのり魔力の味がする。（HPとMPが全回復した）');
@@ -401,13 +398,7 @@ const NPCS: Record<string, (g: Game) => Promise<void>> = {
     if (r !== 'win') return;
     g.setFlag('forest_clear');
     g.save.chapter = 2;
-    await g.say(
-      [
-        'ヴェルダは穏やかな目に戻り、静かに森の奥へと帰っていった。',
-        '足元で、星の欠片がきらきらと輝いている。',
-        '星の欠片を手に入れた！',
-      ]
-    );
+    await g.say(['ヴェルダは穏やかな目に戻り、静かに森の奥へと帰っていった。', '足元で、星の欠片がきらきらと輝いている。', '星の欠片を手に入れた！']);
     await g.saveGame();
     await g.milestone('forest_clear');
     await g.say(['学院の方から、にぎやかな音楽が聞こえてくる……。', '学院祭が始まったようだ！ 学院に戻って、大講堂の学院長に会いに行こう。']);
@@ -426,13 +417,7 @@ const NPCS: Record<string, (g: Game) => Promise<void>> = {
     await g.say(['（リオ、ミナ、セイラ先輩の声が、心の中に響く——）', '「一人じゃないよ」']);
     const r = await g.fight(['nox'], { boss: true });
     if (r !== 'win') return;
-    await g.say(
-      [
-        '……なぜだ。なぜ、独りでない者は、これほどまでに強い……。',
-        '……そうか。私にも、かつては……。',
-      ],
-      name
-    );
+    await g.say(['……なぜだ。なぜ、独りでない者は、これほどまでに強い……。', '……そうか。私にも、かつては……。'], name);
     await g.say('ノクスの姿は光の粒となり、夜空へと溶けていった……。');
     g.setFlag('tower_clear');
     g.save.chapter = 3;
@@ -495,7 +480,10 @@ async function entranceCeremony(g: Game) {
   g.addItem('potion', 3);
   g.save.gold += 100;
   g.fullHeal();
-  await g.say(['学生証と入学祝い（ポーション×3・100 G）を受け取った！', '（中庭の噴水のまわりに、同じ新入生のリオがいるようだ。図書館やほかの施設も見て回ろう）']);
+  await g.say([
+    '学生証と入学祝い（ポーション×3・100 G）を受け取った！',
+    '（中庭の噴水のまわりに、同じ新入生のリオがいるようだ。図書館やほかの施設も見て回ろう）',
+  ]);
   await g.saveGame();
 }
 

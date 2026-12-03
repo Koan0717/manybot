@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { toast } from 'react-hot-toast';
-import { ExternalLink, Gift, Loader2, RotateCcw, Save, ScrollText, Settings2, Sparkles, Users } from 'lucide-react';
+import { ExternalLink, Gift, Loader2, RotateCcw, Save, ScrollText, Settings2, Sparkles, UserRound, Users } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import { DEFAULT_RPG_INTRO, DEFAULT_RPG_SETTINGS, RPG_MILESTONES, RpgSettings } from '@/lib/rpg/shared';
 
@@ -25,8 +25,7 @@ function Section({ icon: Icon, title, children }: { icon: typeof Gift; title: st
   );
 }
 
-const input =
-  'w-full bg-black/50 border border-zinc-700 focus:border-violet-500 outline-none rounded-lg px-3 py-2 text-sm text-white font-tech';
+const input = 'w-full bg-black/50 border border-zinc-700 focus:border-violet-500 outline-none rounded-lg px-3 py-2 text-sm text-white font-tech';
 
 /** RPG設定: ELYSIA RPG（Webのドット絵RPG）の公開・物語の文言・難易度・報酬 */
 export default function RpgSettingsPage() {
@@ -54,11 +53,7 @@ export default function RpgSettingsPage() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const res = await fetch(`/api/guilds/${guildId}/rpg`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(s),
-      });
+      const res = await fetch(`/api/guilds/${guildId}/rpg`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(s) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       setS(data.settings);
@@ -108,6 +103,20 @@ export default function RpgSettingsPage() {
           </div>
           <input type="checkbox" checked={s.allow_restart} onChange={(e) => set('allow_restart', e.target.checked)} className="w-5 h-5 accent-violet-500" />
         </label>
+        <label className="flex items-center justify-between gap-4 cursor-pointer mt-4 pt-4 border-t border-zinc-800">
+          <div>
+            <div className="text-sm font-bold text-white">メンバーが自分のキャラ（マイキャラ）を変えられる</div>
+            <div className="font-tech text-xs text-zinc-500 mt-0.5">
+              見た目の色・髪型の変更や、自分の画像のアップロード。不適切な画像はプレイヤー一覧から消せます。
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={s.allow_custom_avatar}
+            onChange={(e) => set('allow_custom_avatar', e.target.checked)}
+            className="w-5 h-5 accent-violet-500"
+          />
+        </label>
         <div className="mt-4 pt-4 border-t border-zinc-800 flex flex-wrap gap-2">
           <a
             href={`/member/${guildId}/rpg`}
@@ -122,6 +131,12 @@ export default function RpgSettingsPage() {
             className="font-tech text-xs inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 hover:text-white"
           >
             <Users className="w-3.5 h-3.5" /> プレイヤー一覧
+          </Link>
+          <Link
+            href={`/dashboard/${guildId}/rpg/characters`}
+            className="font-tech text-xs inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 hover:text-white"
+          >
+            <UserRound className="w-3.5 h-3.5" /> キャラクター設定
           </Link>
         </div>
       </Section>

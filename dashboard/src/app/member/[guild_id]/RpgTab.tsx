@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { Play, Sparkles } from 'lucide-react';
 import { CHAPTER_LABELS, RPG_MILESTONES } from '@/lib/rpg/shared';
 import type { RpgSave, RpgSettings } from '@/lib/rpg/shared';
+import RpgAvatar from './RpgAvatar';
 
 /** GET /api/member/guilds/[guild_id]/rpg の中身（enabled: true のとき） */
 export interface RpgInfo {
@@ -47,6 +48,8 @@ export default function RpgTab({ guildId, info }: { guildId: string; info: RpgIn
           <div className="text-zinc-400">{CHAPTER_LABELS[save.chapter]}　・　プレイ時間 {Math.floor(save.play_seconds / 3600)}時間{Math.floor((save.play_seconds % 3600) / 60)}分</div>
         </div>
       )}
+
+      <RpgAvatar guildId={guildId} attr={save?.attr} />
 
       {rewards.length > 0 && (
         <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-4">

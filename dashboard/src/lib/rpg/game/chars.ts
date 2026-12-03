@@ -162,22 +162,8 @@ const LONG_D_EXTRA: Grid = [
   '.oH..........Ho.',
   '..o..........o..',
 ];
-const LONG_U_EXTRA: Grid = [
-  '.ohhhhhhhhhhhho.',
-  '.ohhhhhhhhhhhho.',
-  '.ohhhhhhhhhhhho.',
-  '.oHhhhhhhhhhhHo.',
-  '..oHHhhhhhhHHo..',
-  '...oooooooooo...',
-];
-const LONG_S_EXTRA: Grid = [
-  '........ohhhhHo.',
-  '........ohhhhHo.',
-  '........oHhhhHo.',
-  '........oHhhHHo.',
-  '.........oHHHo..',
-  '..........ooo...',
-];
+const LONG_U_EXTRA: Grid = ['.ohhhhhhhhhhhho.', '.ohhhhhhhhhhhho.', '.ohhhhhhhhhhhho.', '.oHhhhhhhhhhhHo.', '..oHHhhhhhhHHo..', '...oooooooooo...'];
+const LONG_S_EXTRA: Grid = ['........ohhhhHo.', '........ohhhhHo.', '........oHhhhHo.', '........oHhhHHo.', '.........oHHHo..', '..........ooo...'];
 
 function hairSet(style: Look['style']): HairSet | null {
   if (style === 'bald') return null;
@@ -232,7 +218,11 @@ const GLASSES_S: Grid = fit(['.gggg...........', '.g..gg..........', '.gggg.....
 
 function hex(c: string): RGB {
   let h = c.slice(1);
-  if (h.length === 3) h = h.split('').map((x) => x + x).join('');
+  if (h.length === 3)
+    h = h
+      .split('')
+      .map((x) => x + x)
+      .join('');
   const n = parseInt(h, 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
@@ -294,7 +284,7 @@ function paint(px: Px[][], grid: Grid, ox: number, oy: number, pal: Record<strin
       const yy = y + oy;
       const xx = x + ox;
       if (yy < 0 || yy >= px.length || xx < 0 || xx >= px[0].length) continue;
-      px[yy][xx] = ch === 'o' ? 'o' : pal[ch] ?? px[yy][xx];
+      px[yy][xx] = ch === 'o' ? 'o' : (pal[ch] ?? px[yy][xx]);
     }
   });
 }
@@ -383,7 +373,14 @@ function compose(look: Look, dir: number, frame: number): HTMLCanvasElement {
     if (up) {
       paint(px, fit(['....oRrrrrRo....', '...orrrrrrrro...']), 0, bodyY, pal);
       if (hair) paint(px, hair.up, 0, by, pal);
-      else paint(px, fit(['...oooooooooo...', '..ossssssssssso.', '.osssssssssssso.', '.osssssssssssSo.', '.oSssssssssssSo.', '..oSSsssssssSSo.', '...ooSSSSSSSoo..']), 0, by + 4, pal);
+      else
+        paint(
+          px,
+          fit(['...oooooooooo...', '..ossssssssssso.', '.osssssssssssso.', '.osssssssssssSo.', '.oSssssssssssSo.', '..oSSsssssssSSo.', '...ooSSSSSSSoo..']),
+          0,
+          by + 4,
+          pal
+        );
     } else {
       paint(px, HEAD_D, 0, by, pal);
       if (look.beard) paint(px, BEARD_D, 0, by + 11, pal);
@@ -406,7 +403,7 @@ function compose(look: Look, dir: number, frame: number): HTMLCanvasElement {
   return dir === 2 ? flipCanvas(cv) : cv;
 }
 
-export type Sprite = HTMLCanvasElement[][] & { portrait?: HTMLCanvasElement }; // [向き][コマ 0立ち 1歩き 2歩き]
+export type Sprite = HTMLCanvasElement[][] & { portrait?: HTMLCanvasElement; custom?: boolean }; // [向き][コマ 0立ち 1歩き 2歩き]
 
 export function buildPerson(look: Look): Sprite {
   const out: Sprite = [];
@@ -627,5 +624,23 @@ export function templateRows(): Grid[] {
     const h = hairSet(s)!;
     return [h.down, h.up, h.side];
   });
-  return [HEAD_D, BODY_D, BODY_D_SWING, FEET_STAND, FEET_WALK, HEAD_S, BODY_S, BODY_S_SWING, FEET_S_STAND, FEET_S_WALK, HAT_D, HAT_S, BEARD_D, BEARD_S, GLASSES_D, GLASSES_S, ...hairs];
+  return [
+    HEAD_D,
+    BODY_D,
+    BODY_D_SWING,
+    FEET_STAND,
+    FEET_WALK,
+    HEAD_S,
+    BODY_S,
+    BODY_S_SWING,
+    FEET_S_STAND,
+    FEET_S_WALK,
+    HAT_D,
+    HAT_S,
+    BEARD_D,
+    BEARD_S,
+    GLASSES_D,
+    GLASSES_S,
+    ...hairs,
+  ];
 }

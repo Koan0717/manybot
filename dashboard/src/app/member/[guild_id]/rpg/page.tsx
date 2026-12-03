@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Loader2, Volume2, VolumeX } from 'lucide-react';
 import { keepMemberSessionAlive, loadMemberState, memberFetch } from '@/lib/memberClient';
-import type { RpgMilestone, RpgSave, RpgSettings } from '@/lib/rpg/shared';
+import type { RpgCharacter, RpgMilestone, RpgSave, RpgSettings } from '@/lib/rpg/shared';
+import { loadCustomChar, loadCustomChars } from '@/lib/rpg/game/custom';
 import { RPG_MILESTONES, hasReachedMilestone } from '@/lib/rpg/shared';
 import { Game, H, Key, W } from '@/lib/rpg/game/engine';
 
@@ -15,6 +16,8 @@ interface RpgInfo {
   display_name: string;
   save: RpgSave | null;
   claimed: string[];
+  npcs?: Record<string, RpgCharacter>;
+  avatar?: RpgCharacter | null;
 }
 
 const KEYMAP: Record<string, Key> = {
@@ -134,51 +137,63 @@ export default function RpgPage() {
         return false;
       }
     };
-    const game = new Game({
-      canvas: canvasRef.current,
-      settings: info.settings,
-      currencyName: info.currency_name,
-      displayName: info.display_name,
-      save: info.save,
-      onSave: save,
-      onMilestone: async (key, s) => {
-        if (!(await save(s))) return '（通信に失敗したため、報酬は次にセーブしたときに受け取ります）';
-        return claim(key);
-      },
-      onRestart: async () => {
-        try {
-          const res = await memberFetch(`/api/member/guilds/${guildId}/rpg`, { method: 'DELETE' });
-          if (res.ok) localStorage.removeItem(LOCAL_KEY(guildId));
-          return res.ok;
-        } catch {
-          return false;
-        }
-      },
-      requestName: (def) =>
-        new Promise<string>((resolve) => {
-          setNameAsk({ value: def, resolve });
-        }),
-    });
-    gameRef.current = game;
-    // 動作確認用（localStorage に elysia_debug=1 があるときだけ。ゲームはもともとブラウザ側で動くので、公開しても困るものは無い）
-    try {
-      if (localStorage.getItem('elysia_debug') === '1') (window as any).__TMP_GAME__ = game;
-    } catch {}
-    game.start();
-    // 前回受け取れなかった報酬があれば受け取る
-    if (info.save) {
-      const s = info.save;
-      (async () => {
-        for (const m of RPG_MILESTONES) {
-          if (hasReachedMilestone(s, m.key) && !claimedRef.current.has(m.key)) {
-            const msg = await claim(m.key).catch(() => null);
-            if (msg) game.toast(`${m.label}の報酬を受け取りました`);
+    const canvas = canvasRef.current;
+    let cancelled = false;
+    let game: Game | null = null;
+    (async () => {
+      // 自分のキャラ・NPC の画像を先に読み込む
+      const [avatar, npcs] = await Promise.all([loadCustomChar(info.avatar), loadCustomChars(info.npcs)]);
+      if (cancelled) return;
+      game = new Game({
+        canvas,
+        avatar,
+        npcs,
+        settings: info.settings,
+        currencyName: info.currency_name,
+        displayName: info.display_name,
+        save: info.save,
+        onSave: save,
+        onMilestone: async (key, s) => {
+          if (!(await save(s))) return '（通信に失敗したため、報酬は次にセーブしたときに受け取ります）';
+          return claim(key);
+        },
+        onRestart: async () => {
+          try {
+            const res = await memberFetch(`/api/member/guilds/${guildId}/rpg`, { method: 'DELETE' });
+            if (res.ok) localStorage.removeItem(LOCAL_KEY(guildId));
+            return res.ok;
+          } catch {
+            return false;
           }
-        }
-      })();
-    }
+        },
+        requestName: (def) =>
+          new Promise<string>((resolve) => {
+            setNameAsk({ value: def, resolve });
+          }),
+      });
+      const g = game;
+      gameRef.current = g;
+      // 動作確認用（localStorage に elysia_debug=1 があるときだけ。ゲームはもともとブラウザ側で動くので、公開しても困るものは無い）
+      try {
+        if (localStorage.getItem('elysia_debug') === '1') (window as any).__TMP_GAME__ = g;
+      } catch {}
+      g.start();
+      // 前回受け取れなかった報酬があれば受け取る
+      if (info.save) {
+        const s = info.save;
+        (async () => {
+          for (const m of RPG_MILESTONES) {
+            if (hasReachedMilestone(s, m.key) && !claimedRef.current.has(m.key)) {
+              const msg = await claim(m.key).catch(() => null);
+              if (msg) g.toast(`${m.label}の報酬を受け取りました`);
+            }
+          }
+        })();
+      }
+    })();
     return () => {
-      game.destroy();
+      cancelled = true;
+      game?.destroy();
       gameRef.current = null;
     };
   }, [info, guildId, claim]);
@@ -337,10 +352,7 @@ export default function RpgPage() {
 
 function PadButton({ label, ...rest }: { label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button
-      {...rest}
-      className="rounded-lg bg-zinc-800/90 border border-zinc-600 text-zinc-200 text-lg active:bg-amber-600 active:text-black"
-    >
+    <button {...rest} className="rounded-lg bg-zinc-800/90 border border-zinc-600 text-zinc-200 text-lg active:bg-amber-600 active:text-black">
       {label}
     </button>
   );

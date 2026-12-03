@@ -9,10 +9,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(_request: Request, { params }: { params: { guild_id: string } }) {
   try {
     const pool = await getPool(params.guild_id);
-    const [settings, casino] = await Promise.all([
-      loadRpgSettings(pool, params.guild_id),
-      loadCasinoSettings(pool, params.guild_id).catch(() => null),
-    ]);
+    const [settings, casino] = await Promise.all([loadRpgSettings(pool, params.guild_id), loadCasinoSettings(pool, params.guild_id).catch(() => null)]);
     return NextResponse.json({ settings, currency_name: casino?.currencyName ?? 'コイン' });
   } catch (error: any) {
     console.error('RPG settings GET error:', error);

@@ -253,7 +253,7 @@ export default function MemberGuildPage() {
             <Loader2 className="w-6 h-6 animate-spin" />
           </div>
         ) : tab === 'profile' ? (
-          <ProfileTab guildId={guildId} profile={profile} />
+          <ProfileTab guildId={guildId} profile={profile} rpg={rpg} />
         ) : tab === 'transfer' ? (
           <TransferPanel
             guildId={guildId}

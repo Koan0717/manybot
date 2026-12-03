@@ -1,35 +1,11 @@
-import type { RpgMilestone, RpgSave, RpgSettings } from '../shared';
+import type { RpgFriend, RpgMilestone, RpgSave, RpgSettings } from '../shared';
 import { RPG_FRIENDS, CHAPTER_LABELS } from '../shared';
-import {
-  TILE,
-  TILE_INFO,
-  TileAtlas,
-  Sprite,
-  buildMonsters,
-  buildObjects,
-  buildPerson,
-  buildTiles,
-  makeCanvas,
-  rng,
-} from './art';
-import {
-  ATTRS,
-  BOND_NAMES,
-  DIFFICULTY_RATE,
-  ENEMIES,
-  EQUIPS,
-  EnemyDef,
-  FRIENDS,
-  ITEMS,
-  MAX_LEVEL,
-  SPELLS,
-  expToNext,
-  knownSpells,
-  statsAt,
-} from './data';
+import { TILE, TILE_INFO, TileAtlas, Sprite, buildMonsters, buildObjects, buildPerson, buildTiles, makeCanvas, rng } from './art';
+import { ATTRS, BOND_NAMES, DIFFICULTY_RATE, ENEMIES, EQUIPS, EnemyDef, FRIENDS, ITEMS, MAX_LEVEL, SPELLS, expToNext, knownSpells, statsAt } from './data';
 import { Dir, LOOKS, MAPS, MapDef, NpcDef, respawnPoint } from './maps';
 import { runNpc, runSign, runOpening } from './story';
 import { renderMap, type RenderedMap } from './mapRender';
+import { buildCustomSprite, spriteDrawSize, type CustomChar } from './custom';
 import { buildBattleBg, buildNightCastle, BG_H } from './battleBg';
 
 // ───────────────────────── 定数 ─────────────────────────
@@ -61,6 +37,10 @@ export interface GameOptions {
   onRestart: () => Promise<boolean>;
   /** 名前の入力（ゲームの外の入力欄を出す） */
   requestName: (defaultName: string) => Promise<string>;
+  /** 自分のキャラ（プロフィールで設定） */
+  avatar?: CustomChar | null;
+  /** ダッシュボードで変えた NPC（キーは LOOKS のキー） */
+  npcs?: Record<string, CustomChar>;
 }
 
 // ───────────────────────── 描画の小物 ─────────────────────────
@@ -190,7 +170,11 @@ class DialogModal implements Modal {
   private page = 0;
   private shown = 0;
   private lines: string[][] = [];
-  constructor(private pages: string[], private speaker: string | undefined, private resolve: () => void) {}
+  constructor(
+    private pages: string[],
+    private speaker: string | undefined,
+    private resolve: () => void
+  ) {}
   update(g: Game, dt: number) {
     if (!this.lines.length) {
       g.ctx.font = font(21);
@@ -281,7 +265,10 @@ class ListModal implements Modal {
   done = false;
   idx: number;
   private top = 0;
-  constructor(public o: ListOpts, private resolve: (i: number) => void) {
+  constructor(
+    public o: ListOpts,
+    private resolve: (i: number) => void
+  ) {
     this.idx = Math.max(0, Math.min(o.items.length - 1, o.start ?? 0));
   }
   get rows() {
@@ -330,7 +317,7 @@ class ListModal implements Modal {
       const it = this.o.items[i];
       if (!it) continue;
       const iy = y + head + 12 + r * 32;
-      const col = it.disabled ? '#7a7090' : it.color ?? '#f4f0ff';
+      const col = it.disabled ? '#7a7090' : (it.color ?? '#f4f0ff');
       if (i === this.idx) {
         ctx.fillStyle = 'rgba(240, 208, 96, 0.16)';
         ctx.fillRect(x + 8, iy - 3, w - 16, 30);
@@ -357,7 +344,10 @@ class ListModal implements Modal {
 /** A/B を押すまで何かを表示する（ステータス画面など） */
 class ViewModal implements Modal {
   done = false;
-  constructor(private draw: (g: Game, ctx: CanvasRenderingContext2D) => void, private resolve: () => void) {}
+  constructor(
+    private draw: (g: Game, ctx: CanvasRenderingContext2D) => void,
+    private resolve: () => void
+  ) {}
   update(g: Game) {
     if (g.input.hit('a') || g.input.hit('b')) {
       g.sfx('cancel');
@@ -374,7 +364,11 @@ class ViewModal implements Modal {
 class BattleMsgModal implements Modal {
   done = false;
   private t = 0;
-  constructor(private msg: string, private ms: number, private resolve: () => void) {}
+  constructor(
+    private msg: string,
+    private ms: number,
+    private resolve: () => void
+  ) {}
   update(g: Game, dt: number) {
     this.t += dt;
     if (this.t > this.ms || (this.t > 120 && g.input.hit('a'))) {
@@ -621,11 +615,7 @@ export class Game {
   choose(prompt: string, options: string[], cancel = false) {
     const w = 220;
     return this.push<number>(
-      (r) =>
-        new ListModal(
-          { items: options.map((label) => ({ label })), x: W - w - 16, y: H - 160 - (options.length * 32 + 20), w, prompt, cancel },
-          r
-        )
+      (r) => new ListModal({ items: options.map((label) => ({ label })), x: W - w - 16, y: H - 160 - (options.length * 32 + 20), w, prompt, cancel }, r)
     );
   }
 
@@ -725,10 +715,32 @@ export class Game {
     const key = typeof look === 'string' ? look : JSON.stringify(look);
     let s = this.spriteCache.get(key);
     if (!s) {
-      s = buildPerson(typeof look === 'string' ? LOOKS[look] ?? LOOKS.student_a : look);
+      const custom = typeof look === 'string' ? this.o.npcs?.[look] : undefined;
+      const base = typeof look === 'string' ? (LOOKS[look] ?? LOOKS.student_a) : look;
+      s = custom ? buildCustomSprite(custom, base) : buildPerson(base);
       this.spriteCache.set(key, s);
     }
     return s;
+  }
+
+  /** 自分のキャラ（プロフィールで設定した見た目・画像があればそれ） */
+  private playerSprite(attr: RpgSave['attr']): Sprite {
+    const key = `player:${attr}`;
+    let s = this.spriteCache.get(key);
+    if (!s) {
+      s = this.o.avatar ? buildCustomSprite(this.o.avatar, ATTRS[attr].look) : buildPerson(ATTRS[attr].look);
+      this.spriteCache.set(key, s);
+    }
+    return s;
+  }
+
+  /** ダッシュボードで名前を変えた NPC の名前 */
+  npcName(key: string, fallback: string): string {
+    return this.o.npcs?.[key]?.name || fallback;
+  }
+
+  friendName(f: RpgFriend): string {
+    return this.npcName(f, FRIENDS[f].name);
   }
 
   private loadMap(id: string, x: number, y: number, dir: Dir) {
@@ -739,8 +751,7 @@ export class Game {
       this.renderedMaps.set(this.map.id, r);
     }
     this.rendered = r;
-    const look = { ...ATTRS[this.save.attr].look };
-    this.player = { x, y, dir, moving: 0, fromX: x, fromY: y, frame: 0, sprite: this.sprite(look) };
+    this.player = { x, y, dir, moving: 0, fromX: x, fromY: y, frame: 0, sprite: this.playerSprite(this.save.attr) };
     this.refreshNpcs();
     this.mapBanner = 2200;
     this.stepsSinceBattle = 0;
@@ -830,7 +841,10 @@ export class Game {
       }
       if (choice === 'はじめから') {
         if (hasSave) {
-          const c = await this.choose('今までの記録を消して、最初からはじめますか？\n（受け取った報酬は、もう一度は受け取れません）', ['やめる', '最初からはじめる']);
+          const c = await this.choose('今までの記録を消して、最初からはじめますか？\n（受け取った報酬は、もう一度は受け取れません）', [
+            'やめる',
+            '最初からはじめる',
+          ]);
           if (c !== 1) continue;
           const ok = await this.o.onRestart();
           if (!ok) {
@@ -863,7 +877,10 @@ export class Game {
     await this.fadeTo(1);
     // 導入文
     this.mode = 'ending';
-    const lines = this.settings.intro_text.split('\n').map((s) => s.trim()).filter(Boolean);
+    const lines = this.settings.intro_text
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
     this.ending = { lines: [], t: 0 };
     await this.fadeTo(0);
     for (const ln of lines) {
@@ -1101,7 +1118,7 @@ export class Game {
     }
     if (npc) {
       const n = npc;
-      if (!n.monster) n.dir = ((p.dir === 0 ? 3 : p.dir === 3 ? 0 : p.dir === 1 ? 2 : 1) as Dir);
+      if (!n.monster) n.dir = (p.dir === 0 ? 3 : p.dir === 3 ? 0 : p.dir === 1 ? 2 : 1) as Dir;
       this.runScript(async () => {
         this.talkSprite = n.monster ? null : n.sprite;
         try {
@@ -1329,8 +1346,7 @@ export class Game {
             desc: (i) => {
               const e = EQUIPS[ids[i]];
               const cur = EQUIPS[e.slot === 'weapon' ? this.save.weapon : this.save.armor];
-              const fmt = (k: 'atk' | 'mag' | 'def', label: string) =>
-                (e[k] ?? 0) || (cur?.[k] ?? 0) ? `${label} ${cur?.[k] ?? 0}→${e[k] ?? 0}` : '';
+              const fmt = (k: 'atk' | 'mag' | 'def', label: string) => ((e[k] ?? 0) || (cur?.[k] ?? 0) ? `${label} ${cur?.[k] ?? 0}→${e[k] ?? 0}` : '');
               return [e.slot === 'weapon' ? '杖' : 'ローブ', fmt('atk', '攻撃'), fmt('mag', '魔力'), fmt('def', '防御')].filter(Boolean).join('　');
             },
           });
@@ -1405,16 +1421,7 @@ export class Game {
     this.sfx('buzz');
     // 画面を白く光らせてから戦闘へ
     await this.fadeTo(1);
-    this.battle = {
-      enemies,
-      bg: this.map.bg,
-      popups: [],
-      shake: 0,
-      burst: null,
-      usedFriends: new Set(),
-      target: null,
-      boss: !!opts.boss,
-    };
+    this.battle = { enemies, bg: this.map.bg, popups: [], shake: 0, burst: null, usedFriends: new Set(), target: null, boss: !!opts.boss };
     this.mode = 'battle';
     await this.fadeTo(0);
     const b = this.battle;
@@ -1565,7 +1572,7 @@ export class Game {
       const avail = friends;
       const i = await this.list({
         title: 'きずな　仲間の力を借りる',
-        items: avail.map((f) => ({ label: `${FRIENDS[f].name}「${FRIENDS[f].skill}」`, disabled: b.usedFriends.has(f) })),
+        items: avail.map((f) => ({ label: `${this.friendName(f)}「${FRIENDS[f].skill}」`, disabled: b.usedFriends.has(f) })),
         x: 16,
         y: 96,
         w: 470,
@@ -1656,8 +1663,8 @@ export class Game {
       const mult = 0.6 + 0.4 * bond;
       const lv = this.save.lv;
       b.usedFriends.add(f);
-      await this.bmsg(`${FRIENDS[f].name}「${this.name}、まかせて！」`, 900);
-      await this.bmsg(`${FRIENDS[f].name}の ${FRIENDS[f].skill}！`, 600);
+      await this.bmsg(`${this.friendName(f)}「${this.name}、まかせて！」`, 900);
+      await this.bmsg(`${this.friendName(f)}の ${FRIENDS[f].skill}！`, 600);
       if (f === 'rio') {
         this.sfx('magic');
         b.burst = { color: '#ff6a3d', t: 500, x: W / 2, y: FLOOR - 80, all: true };
@@ -1871,7 +1878,7 @@ export class Game {
     const attrs = ['fire', 'water', 'wind', 'light'] as const;
     const a = attrs[this.createSel] ?? 'fire';
     const def = ATTRS[a];
-    const spr = this.sprite({ ...def.look });
+    const spr = this.playerSprite(a);
     const frame = [1, 0, 2, 0][Math.floor(this.time / 200) % 4];
     const dir = (Math.floor(this.time / 1500) % 4) as Dir;
     // 魔法陣
@@ -2088,13 +2095,13 @@ export class Game {
       if (kind === 'petal') {
         const sp = 0.03 + r3 * 0.03;
         y = ((r2 * H + t * sp) % (H + 40)) - 20;
-        x = ((r1 * W + t * sp * 0.8 + Math.sin(t / 700 + i) * 30 + ox) % W + W) % W;
+        x = (((r1 * W + t * sp * 0.8 + Math.sin(t / 700 + i) * 30 + ox) % W) + W) % W;
         const flip = Math.sin(t / 240 + i * 2);
         ctx.fillStyle = i % 3 === 0 ? '#ffffff' : i % 2 ? '#ffc6dc' : '#ff9ec4';
         ctx.fillRect(Math.round(x), Math.round(y), 4, Math.max(1, Math.round(3 * Math.abs(flip))) + 1);
       } else if (kind === 'firefly') {
-        x = ((r1 * W + Math.sin(t / (1500 + r3 * 900) + i) * 60 + ox) % W + W) % W;
-        y = ((r2 * H + Math.cos(t / (1700 + r1 * 900) + i * 1.3) * 40 + oy) % H + H) % H;
+        x = (((r1 * W + Math.sin(t / (1500 + r3 * 900) + i) * 60 + ox) % W) + W) % W;
+        y = (((r2 * H + Math.cos(t / (1700 + r1 * 900) + i * 1.3) * 40 + oy) % H) + H) % H;
         const a = Math.max(0, Math.sin(t / (500 + r3 * 400) + i * 7));
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
@@ -2109,10 +2116,16 @@ export class Game {
       } else {
         const sp = kind === 'dust' ? 0.006 : 0.015;
         y = H - (((r2 * H + t * sp * (0.6 + r3)) % (H + 20)) - 10);
-        x = ((r1 * W + Math.sin(t / 1300 + i) * 18 + ox) % W + W) % W;
+        x = (((r1 * W + Math.sin(t / 1300 + i) * 18 + ox) % W) + W) % W;
         const a = 0.35 + 0.35 * Math.sin(t / 400 + i * 3);
         ctx.fillStyle =
-          kind === 'dust' ? `rgba(200,190,230,${a * 0.6})` : kind === 'mote_in' ? `rgba(255,230,160,${a * 0.6})` : i % 2 ? `rgba(255,240,150,${a})` : `rgba(190,230,255,${a})`;
+          kind === 'dust'
+            ? `rgba(200,190,230,${a * 0.6})`
+            : kind === 'mote_in'
+              ? `rgba(255,230,160,${a * 0.6})`
+              : i % 2
+                ? `rgba(255,240,150,${a})`
+                : `rgba(190,230,255,${a})`;
         const sz = kind === 'dust' ? 2 : 2 + (i % 2);
         ctx.fillRect(Math.round(x), Math.round(y), sz, sz);
       }
@@ -2168,14 +2181,19 @@ export class Game {
     ctx.beginPath();
     ctx.ellipse(sx + T / 2, sy + T - 3, 11, 4, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.drawImage(img, sx, sy + T - 48 + 2, T, 48);
+    const size = spriteDrawSize(img, a.sprite.custom);
+    // 画像のキャラは歩くときに少し弾ませる
+    const hop = a.sprite.custom && walking ? -Math.round(Math.abs(Math.sin(a.moving * Math.PI)) * 3) : 0;
+    ctx.imageSmoothingEnabled = size.smooth;
+    ctx.drawImage(img, Math.round(sx + T / 2 - size.w / 2), sy + T - size.h + 2 + hop, size.w, size.h);
+    ctx.imageSmoothingEnabled = false;
   }
 
   drawStatus(ctx: CanvasRenderingContext2D) {
     const s = this.save;
     const st = this.stats();
     drawWindow(ctx, 40, 30, W - 80, H - 60);
-    const spr = this.player?.sprite ?? this.sprite(ATTRS[s.attr].look);
+    const spr = this.player?.sprite ?? this.playerSprite(s.attr);
     if (spr.portrait) ctx.drawImage(spr.portrait, 60, 44, 80, 80);
     text(ctx, s.name, 150, 56, '#ffffff', 26);
     text(ctx, `${ATTRS[s.attr].name}の属性　Lv ${s.lv}`, 150, 92, ATTRS[s.attr].color, 20);
@@ -2203,7 +2221,18 @@ export class Game {
       text(ctx, k, 332, 146 + i * 30, '#c9b8ff', 20);
       text(ctx, v, W - 64, 146 + i * 30, '#ffffff', 20, 'right');
     });
-    text(ctx, `覚えている魔法: ${this.spells().map((id) => SPELLS[id].name).join('・') || 'なし'}`, 72, 340, '#dcd6f0', 16);
+    text(
+      ctx,
+      `覚えている魔法: ${
+        this.spells()
+          .map((id) => SPELLS[id].name)
+          .join('・') || 'なし'
+      }`,
+      72,
+      340,
+      '#dcd6f0',
+      16
+    );
     text(ctx, 'A/B: もどる', W - 64, H - 64, '#8a80b0', 14, 'right');
   }
 
@@ -2214,9 +2243,9 @@ export class Game {
       const d = FRIENDS[f];
       const lv = this.save.bonds[f];
       const y = 96 + i * 108;
-      const spr = this.sprite(d.look);
+      const spr = this.sprite(LOOKS[f] ? f : d.look);
       if (spr.portrait) ctx.drawImage(spr.portrait, 60, y - 6, 64, 64);
-      text(ctx, `${lv > 0 ? d.name : '？？？'}　${lv > 0 ? d.title : ''}`, 140, y, '#ffffff', 20);
+      text(ctx, `${lv > 0 ? this.friendName(f) : '？？？'}　${lv > 0 ? d.title : ''}`, 140, y, '#ffffff', 20);
       text(ctx, `絆Lv ${lv}　${lv > 0 ? BOND_NAMES[lv] : 'まだ出会っていない'}`, 140, y + 28, '#c9b8ff', 18);
       for (let k = 0; k < 3; k++) text(ctx, k < lv ? '♥' : '♡', 420 + k * 26, y + 26, k < lv ? '#ff7aa8' : '#6a6090', 22);
       if (lv > 0) text(ctx, `戦闘「きずな」: ${d.skill}（${d.skillDesc}）`, 140, y + 56, '#a8a0c8', 15);

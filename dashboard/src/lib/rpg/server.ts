@@ -4,7 +4,10 @@ import {
   RpgMilestone,
   RpgSave,
   RpgSettings,
+  RpgCharacter,
+  RPG_NPC_CHARACTERS,
   hasReachedMilestone,
+  sanitizeRpgCharacter,
   normalizeRpgSettings,
   sanitizeRpgSave,
 } from './shared';
@@ -15,6 +18,7 @@ import {
  * - rpg_settings: ダッシュボード「RPG設定」の内容（JSONB 1行）
  * - rpg_saves   : プレイヤーごとのセーブデータ（1人1つ）
  * - rpg_rewards : 節目の報酬（鯖内通貨）を受け取った記録。同じ節目は1人1回だけ
+ * - rpg_characters: キャラの見た目の上書き。owner = 'npc:<LOOKSのキー>' か 'user:<ユーザーID>'
  */
 
 const ensured = new WeakSet<Pool>();
@@ -50,6 +54,15 @@ export async function ensureRpgSchema(pool: Pool): Promise<void> {
       amount BIGINT NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       PRIMARY KEY (guild_id, user_id, milestone)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_characters (
+      guild_id BIGINT NOT NULL,
+      owner TEXT NOT NULL,
+      data JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (guild_id, owner)
     )
   `);
   ensured.add(pool);
@@ -109,13 +122,7 @@ export type ClaimResult =
  * 節目の報酬を受け取る。サーバーに保存されているセーブデータでその節目に到達していることを確かめ、
  * rpg_rewards に記録できたとき（＝初めて）だけ users.balance に足す。
  */
-export async function claimRpgMilestone(
-  pool: Pool,
-  guildId: string,
-  userId: string,
-  milestone: RpgMilestone,
-  settings: RpgSettings
-): Promise<ClaimResult> {
+export async function claimRpgMilestone(pool: Pool, guildId: string, userId: string, milestone: RpgMilestone, settings: RpgSettings): Promise<ClaimResult> {
   const save = await loadRpgSave(pool, guildId, userId);
   if (!save || !hasReachedMilestone(save, milestone)) {
     return { ok: false, error: 'まだこの節目に到達していません', status: 400 };
@@ -130,10 +137,7 @@ export async function claimRpgMilestone(
     if (ins.rowCount === 0) return { ok: true, amount: 0, balance: null, already: true } as const;
     if (amount <= 0) return { ok: true, amount: 0, balance: null, already: false } as const;
     await client.query('INSERT INTO users (guild_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [guildId, userId]);
-    const up = await client.query(
-      'UPDATE users SET balance = balance + $1 WHERE guild_id = $2 AND user_id = $3 RETURNING balance',
-      [amount, guildId, userId]
-    );
+    const up = await client.query('UPDATE users SET balance = balance + $1 WHERE guild_id = $2 AND user_id = $3 RETURNING balance', [amount, guildId, userId]);
     return { ok: true, amount, balance: up.rows[0] ? Number(up.rows[0].balance) : null, already: false } as const;
   });
 }
@@ -159,10 +163,7 @@ export async function listRpgPlayers(pool: Pool, guildId: string): Promise<RpgPl
        FROM rpg_saves WHERE guild_id = $1 ORDER BY chapter DESC, level DESC, updated_at DESC LIMIT 500`,
       [guildId]
     ),
-    pool.query(
-      `SELECT user_id::text AS user_id, milestone, amount, created_at FROM rpg_rewards WHERE guild_id = $1 ORDER BY created_at`,
-      [guildId]
-    ),
+    pool.query(`SELECT user_id::text AS user_id, milestone, amount, created_at FROM rpg_rewards WHERE guild_id = $1 ORDER BY created_at`, [guildId]),
   ]);
   const byUser = new Map<string, RpgPlayerRow['rewards']>();
   for (const r of rewards.rows) {
@@ -185,4 +186,65 @@ export async function listRpgPlayers(pool: Pool, guildId: string): Promise<RpgPl
       updated_at: r.updated_at ? new Date(r.updated_at).toISOString() : null,
     };
   });
+}
+
+// ───────────────────────── キャラの見た目 ─────────────────────────
+
+const NPC_KEYS = new Set(RPG_NPC_CHARACTERS.map((c) => c.key));
+export const isRpgNpcKey = (key: string) => NPC_KEYS.has(key);
+
+async function putCharacter(pool: Pool, guildId: string, owner: string, c: RpgCharacter | null) {
+  await ensureRpgSchema(pool);
+  if (!c) {
+    await pool.query('DELETE FROM rpg_characters WHERE guild_id = $1 AND owner = $2', [guildId, owner]);
+    return;
+  }
+  await pool.query(
+    `INSERT INTO rpg_characters (guild_id, owner, data, updated_at) VALUES ($1, $2, $3::jsonb, NOW())
+     ON CONFLICT (guild_id, owner) DO UPDATE SET data = $3::jsonb, updated_at = NOW()`,
+    [guildId, owner, JSON.stringify(c)]
+  );
+}
+
+/** ダッシュボードで変えた NPC（キー → 上書き） */
+export async function loadNpcCharacters(pool: Pool, guildId: string): Promise<Record<string, RpgCharacter>> {
+  await ensureRpgSchema(pool);
+  const r = await pool.query(`SELECT owner, data FROM rpg_characters WHERE guild_id = $1 AND owner LIKE 'npc:%'`, [guildId]);
+  const out: Record<string, RpgCharacter> = {};
+  for (const row of r.rows) {
+    const key = String(row.owner).slice(4);
+    const c = sanitizeRpgCharacter(row.data, { allowName: true });
+    if (isRpgNpcKey(key) && c) out[key] = c;
+  }
+  return out;
+}
+
+export async function saveNpcCharacter(pool: Pool, guildId: string, key: string, raw: unknown): Promise<RpgCharacter | null> {
+  const c = sanitizeRpgCharacter(raw, { allowName: true });
+  await putCharacter(pool, guildId, `npc:${key}`, c);
+  return c;
+}
+
+export async function loadPlayerCharacter(pool: Pool, guildId: string, userId: string): Promise<RpgCharacter | null> {
+  await ensureRpgSchema(pool);
+  const r = await pool.query('SELECT data FROM rpg_characters WHERE guild_id = $1 AND owner = $2', [guildId, `user:${userId}`]);
+  return r.rows[0] ? sanitizeRpgCharacter(r.rows[0].data) : null;
+}
+
+export async function savePlayerCharacter(pool: Pool, guildId: string, userId: string, raw: unknown): Promise<RpgCharacter | null> {
+  const c = sanitizeRpgCharacter(raw);
+  await putCharacter(pool, guildId, `user:${userId}`, c);
+  return c;
+}
+
+/** マイキャラを設定しているユーザー（プレイヤー一覧で表示・削除できるように） */
+export async function listPlayerCharacters(pool: Pool, guildId: string): Promise<Record<string, RpgCharacter>> {
+  await ensureRpgSchema(pool);
+  const r = await pool.query(`SELECT owner, data FROM rpg_characters WHERE guild_id = $1 AND owner LIKE 'user:%'`, [guildId]);
+  const out: Record<string, RpgCharacter> = {};
+  for (const row of r.rows) {
+    const c = sanitizeRpgCharacter(row.data);
+    if (c) out[String(row.owner).slice(5)] = c;
+  }
+  return out;
 }

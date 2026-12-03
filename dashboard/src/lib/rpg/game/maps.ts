@@ -82,7 +82,10 @@ export const LOOKS: Record<string, Look> = {
   seira: { hair: '#9a7ad8', style: 'long', robe: '#3a2a6a', trim: '#e8c050', glasses: true },
 };
 
-const ch = (min: number, max = 99) => (s: RpgSave) => s.chapter >= min && s.chapter <= max;
+const ch =
+  (min: number, max = 99) =>
+  (s: RpgSave) =>
+    s.chapter >= min && s.chapter <= max;
 const not = (flag: string) => (s: RpgSave) => !s.flags.includes(flag);
 
 export const MAPS: Record<string, MapDef> = {
@@ -173,10 +176,7 @@ export const MAPS: Record<string, MapDef> = {
       'kSkkkkkkkkkkkkkkkkkk',
       'kkkkkkkkkkkkkkkkkkkk',
     ],
-    encounter: {
-      rate: 0.075,
-      groups: [['slime'], ['slime', 'slime'], ['bat'], ['slime', 'bat'], ['pixie'], ['pixie', 'slime'], ['bat', 'bat']],
-    },
+    encounter: { rate: 0.075, groups: [['slime'], ['slime', 'slime'], ['bat'], ['slime', 'bat'], ['pixie'], ['pixie', 'slime'], ['bat', 'bat']] },
     npcs: [{ id: 'golem', x: 9, y: 2, look: 'examiner', monster: 'golem', cond: not('exam_cleared') }],
     warps: [{ x: 1, y: 13, to: 'gate', tx: 1, ty: 14, dir: 0 }],
     chests: [
@@ -240,8 +240,7 @@ export const MAPS: Record<string, MapDef> = {
         tx: 9,
         ty: 24,
         dir: 3,
-        block: (s) =>
-          s.flags.includes('tower_open') ? null : '時計塔だ。扉には古い封印の紋章が刻まれていて、びくともしない。',
+        block: (s) => (s.flags.includes('tower_open') ? null : '時計塔だ。扉には古い封印の紋章が刻まれていて、びくともしない。'),
       },
       {
         x: 0,
@@ -464,7 +463,15 @@ export const MAPS: Record<string, MapDef> = {
     ],
     encounter: {
       rate: 0.08,
-      groups: [['shadow'], ['gargoyle'], ['grimoire'], ['shadow', 'grimoire'], ['gargoyle', 'shadow'], ['grimoire', 'grimoire'], ['shadow', 'gargoyle', 'grimoire']],
+      groups: [
+        ['shadow'],
+        ['gargoyle'],
+        ['grimoire'],
+        ['shadow', 'grimoire'],
+        ['gargoyle', 'shadow'],
+        ['grimoire', 'grimoire'],
+        ['shadow', 'gargoyle', 'grimoire'],
+      ],
     },
     npcs: [{ id: 'nox', x: 9, y: 2, look: 'examiner', monster: 'nox', cond: not('tower_clear') }],
     warps: [

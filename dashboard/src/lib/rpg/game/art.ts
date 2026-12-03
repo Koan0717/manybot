@@ -873,10 +873,12 @@ function shadeSprite(cv: HTMLCanvasElement) {
   const out = new Uint8ClampedArray(d);
   let minY = h;
   let maxY = 0;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a(x, y)) {
-    minY = Math.min(minY, y);
-    maxY = Math.max(maxY, y);
-  }
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (a(x, y)) {
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+      }
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;

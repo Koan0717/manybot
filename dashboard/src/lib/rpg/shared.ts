@@ -44,6 +44,8 @@ export interface RpgSettings {
   rewards: Record<RpgMilestone, number>;
   /** プレイヤーが自分でデータを消して最初からやり直せるか */
   allow_restart: boolean;
+  /** メンバーが自分のキャラ（見た目・画像）を変えられる */
+  allow_custom_avatar: boolean;
 }
 
 export const DEFAULT_RPG_SETTINGS: RpgSettings = {
@@ -57,6 +59,7 @@ export const DEFAULT_RPG_SETTINGS: RpgSettings = {
   gold_rate: 100,
   rewards: { exam_pass: 500, forest_clear: 1000, tower_clear: 3000, bonds_max: 1000 },
   allow_restart: true,
+  allow_custom_avatar: true,
 };
 
 export const MAX_RPG_REWARD = 1_000_000;
@@ -88,6 +91,7 @@ export function normalizeRpgSettings(raw: any): RpgSettings {
     gold_rate: int(r.gold_rate, d.gold_rate, 10, 1000),
     rewards,
     allow_restart: typeof r.allow_restart === 'boolean' ? r.allow_restart : d.allow_restart,
+    allow_custom_avatar: typeof r.allow_custom_avatar === 'boolean' ? r.allow_custom_avatar : d.allow_custom_avatar,
   };
 }
 
@@ -176,3 +180,104 @@ export function hasReachedMilestone(save: RpgSave, m: RpgMilestone): boolean {
 }
 
 export const CHAPTER_LABELS = ['入学試験', '第1章 学院生活', '第2章 学院祭', 'エピローグ'];
+
+// ───────────────────────── キャラクターの見た目 ─────────────────────────
+
+export const RPG_HAIR_STYLES = ['short', 'long', 'spiky', 'bun', 'bald'] as const;
+export type RpgHairStyle = (typeof RPG_HAIR_STYLES)[number];
+
+/** ドット絵を自動で作るときの見た目 */
+export interface RpgLook {
+  hair: string;
+  style: RpgHairStyle;
+  robe: string;
+  trim?: string;
+  skin?: string;
+  eye?: string;
+  hat?: string;
+  beard?: string;
+  glasses?: boolean;
+}
+
+/**
+ * プレイヤー・NPC の見た目の上書き。
+ * - look: 自動のドット絵の見た目
+ * - sprite: 歩くキャラの画像（data URL）。sheet = 横3×縦4のキャラチップ（下・左・右・上）/ single = 1枚絵
+ * - portrait: 会話の顔画像（data URL）
+ * - name: 名前（NPC のみ）
+ */
+export interface RpgCharacter {
+  look?: RpgLook | null;
+  sprite?: string | null;
+  sprite_layout?: 'sheet' | 'single';
+  portrait?: string | null;
+  name?: string | null;
+}
+
+/** 画像1枚の上限（data URL の文字数。だいたい 300KB） */
+export const RPG_IMAGE_MAX_CHARS = 400_000;
+
+/** ダッシュボードで変えられる NPC（キーは maps.ts の LOOKS） */
+export const RPG_NPC_CHARACTERS: { key: string; label: string; name?: string }[] = [
+  { key: 'examiner', label: '試験官', name: '試験官グラウス' },
+  { key: 'headmaster', label: '学院長' },
+  { key: 'librarian', label: '司書', name: '司書ヘルミナ' },
+  { key: 'instructor', label: '教官', name: '教官ドルガン' },
+  { key: 'shopkeeper', label: '購買の店員' },
+  { key: 'roommate', label: 'ルームメイト', name: 'ルームメイトのカイ' },
+  { key: 'rio', label: '仲間: リオ', name: 'リオ' },
+  { key: 'mina', label: '仲間: ミナ', name: 'ミナ' },
+  { key: 'seira', label: '仲間: セイラ', name: 'セイラ' },
+  { key: 'student_a', label: '生徒A' },
+  { key: 'student_b', label: '生徒B' },
+  { key: 'student_c', label: '生徒C' },
+  { key: 'student_d', label: '生徒D（門番）' },
+  { key: 'applicant', label: '受験生', name: '受験生' },
+  { key: 'vendor', label: '屋台の先輩', name: '屋台の先輩' },
+  { key: 'vendor2', label: '屋台の先輩2', name: '屋台の先輩' },
+  { key: 'musician', label: '楽士' },
+];
+
+const COLOR_RE = /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/;
+const IMAGE_RE = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+=*$/;
+
+const color = (v: unknown) => (typeof v === 'string' && COLOR_RE.test(v) ? v : undefined);
+
+export function isRpgImage(v: unknown): v is string {
+  return typeof v === 'string' && v.length <= RPG_IMAGE_MAX_CHARS && IMAGE_RE.test(v);
+}
+
+export function sanitizeRpgLook(raw: any): RpgLook | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const hair = color(raw.hair);
+  const robe = color(raw.robe);
+  if (!hair || !robe) return null;
+  const look: RpgLook = { hair, robe, style: (RPG_HAIR_STYLES as readonly string[]).includes(raw.style) ? raw.style : 'short' };
+  for (const k of ['trim', 'skin', 'eye', 'hat', 'beard'] as const) {
+    const c = color(raw[k]);
+    if (c) look[k] = c;
+  }
+  if (raw.glasses === true) look.glasses = true;
+  return look;
+}
+
+/** 送られてきたキャラの上書きを検証する。中身が空なら null */
+export function sanitizeRpgCharacter(raw: any, opts: { allowName?: boolean } = {}): RpgCharacter | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const out: RpgCharacter = {};
+  const look = sanitizeRpgLook(raw.look);
+  if (look) out.look = look;
+  if (isRpgImage(raw.sprite)) {
+    out.sprite = raw.sprite;
+    out.sprite_layout = raw.sprite_layout === 'single' ? 'single' : 'sheet';
+  }
+  if (isRpgImage(raw.portrait)) out.portrait = raw.portrait;
+  if (opts.allowName && typeof raw.name === 'string') {
+    const name = raw.name
+      .replace(/[\u0000-\u001f]/g, '')
+      .trim()
+      .slice(0, 20);
+    if (name) out.name = name;
+  }
+  return Object.keys(out).length ? out : null;
+}

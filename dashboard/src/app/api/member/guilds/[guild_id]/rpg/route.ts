@@ -2,17 +2,16 @@ import { NextResponse } from 'next/server';
 import { getPool } from '@/lib/db';
 import { jsonError, requireGuildMember } from '@/lib/memberAuth';
 import { loadCasinoSettings } from '@/lib/casino/settings';
-import { claimedMilestones, deleteRpgSave, loadRpgSave, loadRpgSettings, writeRpgSave } from '@/lib/rpg/server';
+import { claimedMilestones, deleteRpgSave, loadNpcCharacters, loadPlayerCharacter, loadRpgSave, loadRpgSettings, writeRpgSave } from '@/lib/rpg/server';
 import { sanitizeRpgSave } from '@/lib/rpg/shared';
 
 export const dynamic = 'force-dynamic';
 
-const displayNameOf = (m: { nick?: string | null; user: { username: string; global_name?: string | null } }) =>
-  m.nick || m.user.global_name || m.user.username;
+const displayNameOf = (m: { nick?: string | null; user: { username: string; global_name?: string | null } }) => m.nick || m.user.global_name || m.user.username;
 
 /**
  * GET /api/member/guilds/[guild_id]/rpg
- * RPG が有効か・ゲームの設定（報酬額など）・自分のセーブデータ・受け取り済みの報酬。
+ * RPG が有効か・ゲームの設定（報酬額など）・自分のセーブデータ・受け取り済みの報酬・キャラの見た目。
  */
 export async function GET(request: Request, { params }: { params: { guild_id: string } }) {
   const access = await requireGuildMember(request, params.guild_id);
@@ -22,10 +21,12 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
     const pool = await getPool(guildId);
     const settings = await loadRpgSettings(pool, guildId);
     if (!settings.is_enabled) return NextResponse.json({ enabled: false });
-    const [save, claimed, casino] = await Promise.all([
+    const [save, claimed, casino, npcs, avatar] = await Promise.all([
       loadRpgSave(pool, guildId, session.discord_id),
       claimedMilestones(pool, guildId, session.discord_id),
       loadCasinoSettings(pool, guildId).catch(() => null),
+      loadNpcCharacters(pool, guildId),
+      settings.allow_custom_avatar ? loadPlayerCharacter(pool, guildId, session.discord_id) : null,
     ]);
     return NextResponse.json({
       enabled: true,
@@ -34,6 +35,8 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
       display_name: displayNameOf(member),
       save,
       claimed,
+      npcs,
+      avatar,
     });
   } catch (e) {
     console.error('member rpg GET failed:', e);

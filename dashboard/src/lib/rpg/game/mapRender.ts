@@ -142,7 +142,13 @@ export function renderMap(map: MapDef, atlas: TileAtlas): RenderedMap {
             for (let i = 0; i < TILE; i++) {
               const d = 1 + Math.floor(r() * 2.2);
               const [gx, gy, sx, sy] =
-                side === 0 ? [X + i, Y, X + i, Y + d] : side === 2 ? [X + i, Y + TILE - d, X + i, Y + TILE - d - 1] : side === 1 ? [X + TILE - d, Y + i, X + TILE - d - 1, Y + i] : [X, Y + i, X + d, Y + i];
+                side === 0
+                  ? [X + i, Y, X + i, Y + d]
+                  : side === 2
+                    ? [X + i, Y + TILE - d, X + i, Y + TILE - d - 1]
+                    : side === 1
+                      ? [X + TILE - d, Y + i, X + TILE - d - 1, Y + i]
+                      : [X, Y + i, X + d, Y + i];
               const [gw, gh] = side === 0 || side === 2 ? [1, d] : [d, 1];
               rect(c, gx, gy, gw, gh, i % 5 === 0 ? g.light : g.base);
               rect(c, sx, sy, 1, 1, 'rgba(60,40,20,0.28)');

@@ -49,6 +49,7 @@ import {
   FileText,
   Handshake,
   Sparkles,
+  UserRound,
 } from 'lucide-react';
 
 
@@ -172,6 +173,7 @@ export default function DashboardLayout({
       section: 'ELYSIA RPG',
       items: [
         { label: 'RPG設定', path: `/dashboard/${guildId}/rpg`, roles: ['admin', 'subadmin'], icon: Sparkles, group: 'RPG' },
+        { label: 'RPGキャラクター設定', path: `/dashboard/${guildId}/rpg/characters`, roles: ['admin', 'subadmin'], icon: UserRound, group: 'RPG' },
         { label: 'RPGプレイヤー一覧', path: `/dashboard/${guildId}/rpg/players`, roles: ['admin', 'subadmin'], icon: Users, group: 'RPG' },
       ],
     },
