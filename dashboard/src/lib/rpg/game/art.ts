@@ -114,6 +114,14 @@ export const TILE_INFO: Record<string, TileInfo> = {
   '@': { solid: true },
   P: { solid: true },
   N: { solid: true },
+  // お城
+  V: { solid: true },
+  K: { solid: true },
+  A: { solid: true },
+  Z: { solid: true },
+  Q: { solid: true },
+  U: { solid: true },
+  E: { solid: false },
   ' ': { solid: true },
 };
 
@@ -150,6 +158,20 @@ function bricks(c: C2D, base: string, line: string, hi: string) {
     px(c, o + 3, y, 1, 3, line);
     px(c, o + 11, y, 1, 3, line);
   }
+}
+
+/** お城の白い石壁 */
+function castleStone(c: C2D, r: () => number) {
+  px(c, 0, 0, 16, 16, '#e4dccb');
+  for (let row = 0; row < 4; row++) {
+    const y = row * 4;
+    px(c, 0, y, 16, 1, '#f2ecdf');
+    px(c, 0, y + 3, 16, 1, '#bdb3a0');
+    const o = row % 2 === 0 ? 0 : 4;
+    px(c, o + 7, y, 1, 3, '#c8bfac');
+    px(c, (o + 15) % 16, y, 1, 3, '#c8bfac');
+  }
+  for (let i = 0; i < 3; i++) px(c, Math.floor(r() * 16), Math.floor(r() * 16), 1, 1, '#d2c8b4');
 }
 
 function drawTile(ch: string, c: C2D, seed: number, frame: number) {
@@ -457,6 +479,71 @@ function drawTile(ch: string, c: C2D, seed: number, frame: number) {
       px(c, 11, 3, 2, 2, '#c0392b');
       break;
     }
+    case 'V':
+      px(c, 0, 0, 16, 16, '#9ccbf2');
+      break;
+    case 'K':
+    case 'Q':
+      castleStone(c, r);
+      break;
+    case 'A': {
+      castleStone(c, r);
+      // アーチ窓（ステンドグラス）
+      px(c, 4, 3, 8, 12, '#8a7e6a');
+      px(c, 5, 2, 6, 1, '#8a7e6a');
+      px(c, 5, 4, 6, 10, '#2c3f86');
+      px(c, 6, 3, 4, 1, '#2c3f86');
+      px(c, 5, 4, 6, 3, '#4f74c8');
+      px(c, 6, 4, 2, 6, '#7fa8ee');
+      px(c, 7, 3, 2, 11, '#c9a227');
+      px(c, 5, 9, 6, 1, '#c9a227');
+      px(c, 9, 10, 1, 3, '#e05a7a');
+      px(c, 6, 11, 1, 2, '#5fd38a');
+      px(c, 3, 14, 10, 2, '#cfc6b4');
+      px(c, 3, 14, 10, 1, '#f4eee2');
+      break;
+    }
+    case 'Z': {
+      // 城壁の凸凹（すき間は透明。後ろのタイルが見える）
+      for (let x = 0; x < 16; x += 8) {
+        px(c, x, 0, 5, 6, '#e4dccb');
+        px(c, x, 0, 5, 1, '#f4eee2');
+        px(c, x + 4, 1, 1, 5, '#bdb3a0');
+      }
+      px(c, 0, 6, 16, 10, '#d8cfbc');
+      px(c, 0, 6, 16, 1, '#f4eee2');
+      px(c, 0, 12, 16, 2, '#c9a227');
+      px(c, 0, 12, 16, 1, '#f0d060');
+      px(c, 0, 14, 16, 2, '#a89e8a');
+      break;
+    }
+    case 'U': {
+      castleStone(c, r);
+      // 大扉のアーチ（上半分）
+      ellipse(c, 8, 16, 8, 13, '#a89e8a');
+      ellipse(c, 8, 16, 6.5, 11.5, '#cfc6b4');
+      ellipse(c, 8, 16, 5.5, 10.5, '#4a2a14');
+      ellipse(c, 8, 16, 4.5, 9.5, '#6e3e1c');
+      px(c, 7, 5, 2, 11, '#4a2a14');
+      px(c, 7, 2, 2, 2, '#f0d060');
+      px(c, 4, 12, 1, 1, '#f0d060');
+      px(c, 11, 12, 1, 1, '#f0d060');
+      break;
+    }
+    case 'E': {
+      // 大扉（下半分・通れる）
+      castleStone(c, r);
+      px(c, 0, 0, 16, 16, '#a89e8a');
+      px(c, 1, 0, 14, 16, '#cfc6b4');
+      px(c, 2, 0, 12, 16, '#4a2a14');
+      px(c, 3, 0, 10, 16, '#6e3e1c');
+      for (let y = 2; y < 16; y += 4) px(c, 3, y, 10, 1, '#5a3218');
+      px(c, 7, 0, 2, 16, '#4a2a14');
+      px(c, 5, 7, 1, 2, '#f0d060');
+      px(c, 10, 7, 1, 2, '#f0d060');
+      px(c, 0, 15, 16, 1, '#8a7e6a');
+      break;
+    }
     case ' ':
     default:
       px(c, 0, 0, 16, 16, '#0b0a10');
@@ -496,138 +583,10 @@ export interface Look {
   hat?: string;
   beard?: string;
   glasses?: boolean;
+  eye?: string;
 }
 
-/** 向き: 0 下 / 1 左 / 2 右 / 3 上 */
-function drawPerson(c: C2D, look: Look, dir: number, frame: number) {
-  const skin = look.skin ?? '#f6d2b0';
-  const robeD = shade(look.robe, -0.12);
-  const hairD = shade(look.hair, -0.12);
-  const trim = look.trim ?? '#e8c050';
-  const step = frame === 1;
-  // 足
-  if (dir === 0 || dir === 3) {
-    px(c, 5, 13, 2, step ? 1 : 2, '#3a2a20');
-    px(c, 9, 13, 2, step ? 2 : 1, '#3a2a20');
-  } else {
-    px(c, step ? 5 : 6, 13, 2, 2, '#3a2a20');
-    px(c, step ? 9 : 8, 13, 2, 2, '#2a1e18');
-  }
-  // ローブ
-  px(c, 4, 8, 8, 5, look.robe);
-  px(c, 3, 11, 10, 2, look.robe);
-  px(c, 4, 12, 8, 1, trim);
-  if (dir === 1) px(c, 10, 8, 2, 5, robeD);
-  else if (dir === 2) px(c, 4, 8, 2, 5, robeD);
-  else px(c, 4, 8, 1, 5, robeD);
-  if (dir === 0) {
-    px(c, 7, 8, 2, 2, '#ffffff');
-    px(c, 7, 10, 2, 1, trim);
-  }
-  // 腕
-  const swing = step ? 1 : 0;
-  if (dir === 0 || dir === 3) {
-    px(c, 3, 8 + swing, 1, 3, robeD);
-    px(c, 12, 9 - swing, 1, 3, robeD);
-    px(c, 3, 11 + swing, 1, 1, skin);
-    px(c, 12, 12 - swing, 1, 1, skin);
-  } else {
-    const ax = dir === 1 ? 7 : 8;
-    px(c, ax + (step ? -1 : 1), 9, 1, 3, robeD);
-    px(c, ax + (step ? -1 : 1), 12, 1, 1, skin);
-  }
-  // 頭
-  px(c, 5, 3, 6, 5, skin);
-  if (look.style !== 'bald') {
-    px(c, 4, 1, 8, 3, look.hair);
-    px(c, 5, 0, 6, 1, look.hair);
-  } else {
-    px(c, 5, 2, 6, 1, skin);
-  }
-  if (dir === 0) {
-    if (look.style !== 'bald') {
-      px(c, 4, 3, 1, 3, look.hair);
-      px(c, 11, 3, 1, 3, look.hair);
-      px(c, 5, 3, 6, 1, look.hair);
-      px(c, 6, 4, 1, 1, hairD);
-    }
-    px(c, 6, 5, 1, 2, '#2a1e30');
-    px(c, 9, 5, 1, 2, '#2a1e30');
-    px(c, 5, 6, 1, 1, '#f4a8a0');
-    px(c, 10, 6, 1, 1, '#f4a8a0');
-    if (look.glasses) {
-      px(c, 5, 5, 3, 1, '#8a8a9a');
-      px(c, 8, 5, 3, 1, '#8a8a9a');
-    }
-  } else if (dir === 3) {
-    if (look.style !== 'bald') px(c, 4, 2, 8, 5, look.hair);
-    px(c, 5, 6, 6, 1, hairD);
-  } else {
-    const back = dir === 1 ? 9 : 4;
-    const eye = dir === 1 ? 6 : 9;
-    if (look.style !== 'bald') {
-      px(c, back, 2, 3, 5, look.hair);
-      px(c, 5, 3, 6, 1, look.hair);
-    }
-    px(c, eye, 5, 1, 2, '#2a1e30');
-    if (look.glasses) px(c, dir === 1 ? 5 : 8, 5, 3, 1, '#8a8a9a');
-  }
-  // 髪型
-  if (look.style === 'long') {
-    if (dir === 0) {
-      px(c, 4, 6, 1, 4, look.hair);
-      px(c, 11, 6, 1, 4, look.hair);
-    } else if (dir === 3) px(c, 4, 7, 8, 3, look.hair);
-    else px(c, dir === 1 ? 10 : 4, 6, 2, 4, look.hair);
-  } else if (look.style === 'spiky') {
-    px(c, 3, 1, 1, 2, look.hair);
-    px(c, 12, 1, 1, 2, look.hair);
-    px(c, 6, 0, 1, 1, hairD);
-    px(c, 9, 0, 1, 1, hairD);
-    px(c, 7, -1 + 1, 2, 1, look.hair);
-  } else if (look.style === 'bun') {
-    ellipse(c, 8, 0.8, 2, 1.4, look.hair);
-  }
-  if (look.beard) {
-    if (dir === 0) {
-      px(c, 5, 7, 6, 2, look.beard);
-      px(c, 6, 9, 4, 1, look.beard);
-    } else if (dir !== 3) px(c, dir === 1 ? 5 : 8, 7, 3, 2, look.beard);
-  }
-  // 帽子（とんがり帽子）
-  if (look.hat) {
-    const hd = shade(look.hat, -0.15);
-    px(c, 2, 2, 12, 2, look.hat);
-    px(c, 2, 3, 12, 1, hd);
-    px(c, 4, 0, 8, 2, look.hat);
-    px(c, 5, 0, 6, 1, look.hat);
-    px(c, 4, 1, 8, 1, trim);
-  }
-}
-
-export type Sprite = HTMLCanvasElement[][]; // [向き][コマ]
-
-export function buildPerson(look: Look): Sprite {
-  const out: Sprite = [];
-  for (let dir = 0; dir < 4; dir++) {
-    const frames: HTMLCanvasElement[] = [];
-    for (let f = 0; f < 2; f++) {
-      const cv = makeCanvas(16, 18);
-      const c = cv.getContext('2d')!;
-      c.translate(0, 1);
-      drawPerson(c, look, dir, f);
-      c.setTransform(1, 0, 0, 1, 0, 0);
-      outline(cv);
-      // 影は縁取りの後に描く
-      c.globalCompositeOperation = 'destination-over';
-      ellipse(c, 8, 16.5, 5, 1.3, 'rgba(0,0,0,0.3)');
-      c.globalCompositeOperation = 'source-over';
-      frames.push(cv);
-    }
-    out.push(frames);
-  }
-  return out;
-}
+export { buildPerson, type Sprite } from './chars';
 
 /** 宝箱（0: 閉 / 1: 開）・きらめき */
 export function buildObjects(): Record<string, HTMLCanvasElement> {
@@ -903,11 +862,49 @@ const MONSTERS: Record<string, { size: number; draw: MonsterDraw }> = {
   },
 };
 
+/** 左上から光が当たったように、ふちを明るく・右下を暗くする */
+function shadeSprite(cv: HTMLCanvasElement) {
+  const c = cv.getContext('2d')!;
+  const img = c.getImageData(0, 0, cv.width, cv.height);
+  const d = img.data;
+  const w = cv.width;
+  const h = cv.height;
+  const a = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : d[(y * w + x) * 4 + 3]);
+  const out = new Uint8ClampedArray(d);
+  let minY = h;
+  let maxY = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a(x, y)) {
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (!d[i + 3]) continue;
+      let f = 1;
+      if (!a(x - 1, y) || !a(x, y - 1)) f = 1.22;
+      else if (!a(x + 1, y) || !a(x, y + 1)) f = 0.72;
+      else if (!a(x + 2, y) || !a(x, y + 2)) f = 0.86;
+      // 下のほうは少し暗く（市松で混ぜる）
+      const t = (y - minY) / Math.max(1, maxY - minY);
+      if (t > 0.62 && (x + y) % 2 === 0) f *= 0.9;
+      if (t > 0.8) f *= 0.92;
+      for (let k = 0; k < 3; k++) {
+        const v = d[i + k];
+        out[i + k] = f >= 1 ? v + (255 - v) * (f - 1) : v * f;
+      }
+    }
+  }
+  img.data.set(out);
+  c.putImageData(img, 0, 0);
+}
+
 export function buildMonsters(): Record<string, HTMLCanvasElement> {
   const out: Record<string, HTMLCanvasElement> = {};
   for (const [key, m] of Object.entries(MONSTERS)) {
     const cv = makeCanvas(m.size, m.size);
     m.draw(cv.getContext('2d')!, m.size);
+    shadeSprite(cv);
     outline(cv);
     out[key] = cv;
   }

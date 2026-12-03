@@ -68,7 +68,7 @@ describe('RPG のマップ', () => {
 
       it('NPC・宝箱が床の上にあり、入口から話しかけ・開けられる', () => {
         const entries = Object.values(MAPS).flatMap((o) => o.warps.filter((w) => w.to === m.id).map((w) => [w.tx, w.ty] as const));
-        if (m.id === 'gate') entries.push([10, 11]);
+        if (m.id === 'gate') entries.push([10, 17]);
         expect(entries.length).toBeGreaterThan(0);
         const area = new Set<string>();
         for (const [x, y] of entries) reachable(m, x, y).forEach((k) => area.add(k));

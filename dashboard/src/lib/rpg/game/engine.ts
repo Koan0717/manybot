@@ -29,6 +29,8 @@ import {
 } from './data';
 import { Dir, LOOKS, MAPS, MapDef, NpcDef, respawnPoint } from './maps';
 import { runNpc, runSign, runOpening } from './story';
+import { renderMap, type RenderedMap } from './mapRender';
+import { buildBattleBg, buildNightCastle, BG_H } from './battleBg';
 
 // ───────────────────────── 定数 ─────────────────────────
 
@@ -39,7 +41,7 @@ const T = TILE * S; // 画面上の1タイル（32px）
 const FONT = '"DotGothic16", "Hiragino Kaku Gothic ProN", "Noto Sans JP", monospace';
 const WALK_MS = 210;
 /** 戦闘画面の床の高さ（敵の足元） */
-const FLOOR = 258;
+const FLOOR = 246;
 
 const DIRS: Record<Dir, [number, number]> = { 0: [0, 1], 1: [-1, 0], 2: [1, 0], 3: [0, -1] };
 
@@ -211,11 +213,28 @@ class DialogModal implements Modal {
     if (!this.lines.length) return;
     const y = H - 150;
     drawWindow(ctx, 16, y, W - 32, 136);
+    const face = this.speaker ? g.talkSprite : null;
+    if (face) {
+      // 顔（下向きの頭を拡大）
+      drawWindow(ctx, 16, y - 118, 112, 112);
+      const grad = ctx.createLinearGradient(0, y - 112, 0, y - 12);
+      grad.addColorStop(0, '#3a2a6a');
+      grad.addColorStop(1, '#1a1238');
+      ctx.fillStyle = grad;
+      ctx.fillRect(22, y - 112, 100, 100);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(22, y - 112, 100, 100);
+      ctx.clip();
+      if (face.portrait) ctx.drawImage(face.portrait, 24, y - 110, 96, 96);
+      ctx.restore();
+    }
     if (this.speaker) {
       ctx.font = font(18);
       const w = ctx.measureText(this.speaker).width + 28;
-      drawWindow(ctx, 28, y - 30, w, 34);
-      text(ctx, this.speaker, 42, y - 23, '#f0d060', 18);
+      const nx = face ? 136 : 28;
+      drawWindow(ctx, nx, y - 30, w, 34);
+      text(ctx, this.speaker, nx + 14, y - 23, '#f0d060', 18);
     }
     let left = Math.floor(this.shown);
     const lines = this.lines[this.page];
@@ -444,6 +463,13 @@ export class Game {
   private monsters!: Record<string, HTMLCanvasElement>;
   private objects!: Record<string, HTMLCanvasElement>;
   private spriteCache = new Map<string, Sprite>();
+  /** 会話中の相手（会話ウィンドウに顔を出す） */
+  talkSprite: Sprite | null = null;
+  private renderedMaps = new Map<string, RenderedMap>();
+  private battleBgs = new Map<string, HTMLCanvasElement>();
+  private nightCastle: HTMLCanvasElement | null = null;
+  private rendered: RenderedMap | null = null;
+  private darkCanvas: HTMLCanvasElement | null = null;
   private modals: Modal[] = [];
   private timers: { at: number; resolve: () => void }[] = [];
   private busy = false;
@@ -707,6 +733,12 @@ export class Game {
 
   private loadMap(id: string, x: number, y: number, dir: Dir) {
     this.map = MAPS[id] ?? MAPS.gate;
+    let r = this.renderedMaps.get(this.map.id);
+    if (!r) {
+      r = renderMap(this.map, this.tiles);
+      this.renderedMaps.set(this.map.id, r);
+    }
+    this.rendered = r;
     const look = { ...ATTRS[this.save.attr].look };
     this.player = { x, y, dir, moving: 0, fromX: x, fromY: y, frame: 0, sprite: this.sprite(look) };
     this.refreshNpcs();
@@ -883,7 +915,7 @@ export class Game {
       extra_spells: [],
       map: 'gate',
       x: 10,
-      y: 11,
+      y: 17,
       dir: 3,
       chapter: 0,
       flags: [],
@@ -893,7 +925,7 @@ export class Game {
     this.fullHeal();
     await this.fadeTo(1);
     this.mode = 'field';
-    this.loadMap('gate', 10, 11, 3);
+    this.loadMap('gate', 10, 17, 3);
     await this.fadeTo(0);
     this.busy = true;
     try {
@@ -1071,7 +1103,12 @@ export class Game {
       const n = npc;
       if (!n.monster) n.dir = ((p.dir === 0 ? 3 : p.dir === 3 ? 0 : p.dir === 1 ? 2 : 1) as Dir);
       this.runScript(async () => {
-        await runNpc(this, n.npc!.id);
+        this.talkSprite = n.monster ? null : n.sprite;
+        try {
+          await runNpc(this, n.npc!.id);
+        } finally {
+          this.talkSprite = null;
+        }
         this.refreshNpcs();
       });
       return;
@@ -1797,47 +1834,13 @@ export class Game {
     ctx.beginPath();
     ctx.arc(506, 80, 30, 0, Math.PI * 2);
     ctx.fill();
-    // 学院のシルエット
-    const col = '#0b0820';
-    ctx.fillStyle = col;
-    const base = 380;
-    ctx.fillRect(0, base, W, H - base);
-    const towers: [number, number, number][] = [
-      [60, 70, 30],
-      [130, 120, 40],
-      [210, 90, 34],
-      [290, 190, 56],
-      [380, 110, 40],
-      [450, 150, 44],
-      [540, 80, 32],
-    ];
-    for (const [x, h, w] of towers) {
-      ctx.fillRect(x, base - h, w, h);
-      ctx.beginPath();
-      ctx.moveTo(x - 6, base - h);
-      ctx.lineTo(x + w / 2, base - h - w * 1.1);
-      ctx.lineTo(x + w + 6, base - h);
-      ctx.fill();
-    }
-    ctx.fillRect(40, base - 40, 560, 40);
-    // 窓の明かり
-    const r = rng(7);
-    for (let i = 0; i < 26; i++) {
-      const [x, h, w] = towers[Math.floor(r() * towers.length)];
-      const wx = x + 6 + Math.floor(r() * (w - 14));
-      const wy = base - 20 - Math.floor(r() * (h - 10));
-      const on = Math.sin(this.time / 900 + i) > -0.6;
-      ctx.fillStyle = on ? '#f0c060' : '#5a4a30';
-      ctx.fillRect(wx, wy, 6, 8);
-    }
-    // 時計塔の文字盤
-    ctx.fillStyle = '#c9a227';
-    ctx.beginPath();
-    ctx.arc(318, base - 150, 14, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = col;
-    ctx.fillRect(317, base - 160, 2, 10);
-    ctx.fillRect(318, base - 151, 8, 2);
+    // 学院（夜のお城）
+    if (!this.nightCastle) this.nightCastle = buildNightCastle();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.nightCastle, 0, 0, W, H);
+    // 窓の灯りがゆらぐ
+    ctx.fillStyle = `rgba(255,200,120,${0.04 + 0.03 * Math.sin(this.time / 700)})`;
+    ctx.fillRect(0, 180, W, 220);
   }
 
   private drawTitle(ctx: CanvasRenderingContext2D) {
@@ -1869,7 +1872,7 @@ export class Game {
     const a = attrs[this.createSel] ?? 'fire';
     const def = ATTRS[a];
     const spr = this.sprite({ ...def.look });
-    const frame = Math.floor(this.time / 300) % 2;
+    const frame = [1, 0, 2, 0][Math.floor(this.time / 200) % 4];
     const dir = (Math.floor(this.time / 1500) % 4) as Dir;
     // 魔法陣
     ctx.strokeStyle = def.color;
@@ -1879,7 +1882,11 @@ export class Game {
     ctx.ellipse(440, 250, 120, 40, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.globalAlpha = 1;
-    ctx.drawImage(spr[[0, 1, 3, 2][dir]][frame], 440 - 48, 110, 96, 108);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(440, 244, 26, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.drawImage(spr[[0, 1, 3, 2][dir]][frame], 440 - 32, 244 - 96 + 4, 64, 96);
     // 確認の質問が出ている間は能力の枠を隠す（重なるので）
     if (this.modals.length > 1) return;
     const st = statsAt(a, 1);
@@ -1915,7 +1922,9 @@ export class Game {
     const mw = this.map.tiles[0].length * T;
     const mh = this.map.tiles.length * T;
     const cx = mw <= W ? (mw - W) / 2 : Math.max(0, Math.min(mw - W, px - W / 2));
-    const cy = mh <= H ? (mh - H) / 2 : Math.max(0, Math.min(mh - H, py - H / 2));
+    // 空があるマップ（お城の前など）は少し上を広く見せる
+    const bias = this.map.tiles[0].includes('V') ? 80 : 0;
+    const cy = mh <= H ? (mh - H) / 2 : Math.max(0, Math.min(mh - H, py - H / 2 - bias));
     return { cx: Math.round(cx), cy: Math.round(cy) };
   }
 
@@ -1925,20 +1934,11 @@ export class Game {
     if (!this.map || !this.player) return;
     const { cx, cy } = this.camera();
     const frame = Math.floor(this.time / 500) % 2;
-    const x0 = Math.floor(cx / T);
-    const y0 = Math.floor(cy / T);
-    for (let ty = y0; ty <= y0 + Math.ceil(H / T) + 1; ty++) {
-      const row = this.map.tiles[ty];
-      if (!row) continue;
-      for (let tx = x0; tx <= x0 + Math.ceil(W / T) + 1; tx++) {
-        const ch = row[tx];
-        if (ch === undefined) continue;
-        const frames = this.tiles.get(ch) ?? this.tiles.get(' ')!;
-        const f = frames[frame % frames.length];
-        const v = f[(tx * 7 + ty * 13) % f.length];
-        ctx.drawImage(v, tx * T - cx, ty * T - cy, T, T);
-      }
-    }
+    const rm = this.rendered!;
+    const mw = this.map.tiles[0].length * T;
+    const mh = this.map.tiles.length * T;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(rm.base[frame], -cx, -cy, mw, mh);
     // 宝箱
     for (const c of this.map.chests) {
       const img = this.hasFlag(`chest_${c.id}`) ? this.objects.chest_open : this.objects.chest;
@@ -1947,17 +1947,8 @@ export class Game {
     // キャラ（下にいるものを手前に）
     const actors = [...this.npcs, this.player].sort((a, b) => this.actorY(a) - this.actorY(b));
     for (const a of actors) this.drawActor(ctx, a, cx, cy);
-    if (this.map.dark) {
-      // 主人公のまわりだけ明るく
-      const p = this.player;
-      const px = (p.moving > 0 ? p.fromX + (p.x - p.fromX) * p.moving : p.x) * T + T / 2 - cx;
-      const py = (p.moving > 0 ? p.fromY + (p.y - p.fromY) * p.moving : p.y) * T + T / 2 - cy;
-      const g = ctx.createRadialGradient(px, py, 60, px, py, 320);
-      g.addColorStop(0, 'rgba(6,4,20,0)');
-      g.addColorStop(1, 'rgba(6,4,20,0.72)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-    }
+    ctx.drawImage(rm.over, -cx, -cy, mw, mh);
+    this.drawAtmosphere(ctx, cx, cy);
     // 学院祭の飾り
     if (this.map.id === 'campus' && this.save.chapter === 2) this.drawFestival(ctx, cx, cy);
     // マップ名
@@ -1970,6 +1961,162 @@ export class Game {
       ctx.globalAlpha = 1;
     }
     if (!this.modals.length && !this.busy) text(ctx, 'B/X: メニュー', W - 14, H - 26, 'rgba(255,255,255,0.45)', 14, 'right');
+  }
+
+  /** 光・粒・影などの空気感 */
+  private drawAtmosphere(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
+    const m = this.map;
+    const t = this.time;
+    const outdoor = m.bg === 'field' || m.bg === 'forest';
+    // 雲の影（外）
+    if (outdoor) {
+      ctx.fillStyle = m.bg === 'forest' ? 'rgba(0,10,20,0.10)' : 'rgba(20,30,60,0.08)';
+      for (let i = 0; i < 4; i++) {
+        const span = this.map.tiles[0].length * T + 600;
+        const x = ((t / 60 + i * 397) % span) - 300 - cx;
+        const y = ((i * 263) % (this.map.tiles.length * T)) - cy;
+        ctx.beginPath();
+        ctx.ellipse(x, y, 170 + i * 30, 70 + (i % 2) * 30, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // 森: 木もれ日
+    if (m.bg === 'forest') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 5; i++) {
+        const a = 0.05 + 0.035 * Math.sin(t / 1400 + i * 1.7);
+        const x = ((i * 173 + 40) % W) - ((cx * 0.3) % 200);
+        const g = ctx.createLinearGradient(x, 0, x + 120, H);
+        g.addColorStop(0, `rgba(255,250,200,${a})`);
+        g.addColorStop(1, 'rgba(255,250,200,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + 46, 0);
+        ctx.lineTo(x + 210, H);
+        ctx.lineTo(x + 120, H);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    // 暗いマップ: 明かり以外を暗くする
+    if (m.dark) {
+      if (!this.darkCanvas) {
+        this.darkCanvas = document.createElement('canvas');
+        this.darkCanvas.width = W;
+        this.darkCanvas.height = H;
+      }
+      const d = this.darkCanvas.getContext('2d')!;
+      d.globalCompositeOperation = 'source-over';
+      d.clearRect(0, 0, W, H);
+      d.fillStyle = m.bg === 'tower' ? 'rgba(10,6,30,0.80)' : 'rgba(6,4,16,0.84)';
+      d.fillRect(0, 0, W, H);
+      d.globalCompositeOperation = 'destination-out';
+      const hole = (x: number, y: number, r: number, a = 1) => {
+        const g = d.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, `rgba(0,0,0,${a})`);
+        g.addColorStop(0.55, `rgba(0,0,0,${a * 0.75})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        d.fillStyle = g;
+        d.fillRect(x - r, y - r, r * 2, r * 2);
+      };
+      const p = this.player;
+      const ppx = (p.moving > 0 ? p.fromX + (p.x - p.fromX) * p.moving : p.x) * T + T / 2 - cx;
+      const ppy = (p.moving > 0 ? p.fromY + (p.y - p.fromY) * p.moving : p.y) * T + T / 2 - cy;
+      hole(ppx, ppy - 10, 150 + Math.sin(t / 300) * 4);
+      for (const l of this.rendered!.lights) {
+        const fl = l.flicker ? 1 + Math.sin(t / 90 + l.x * 3) * 0.05 + Math.sin(t / 37 + l.y) * 0.03 : 1 + Math.sin(t / 700 + l.x) * 0.06;
+        hole(l.x * T - cx, l.y * T - cy, l.r * T * fl, 0.95);
+      }
+      ctx.drawImage(this.darkCanvas, 0, 0);
+      // 色つきの光
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const l of this.rendered!.lights) {
+        const x = l.x * T - cx;
+        const y = l.y * T - cy;
+        const r = l.r * T * 0.8 * (l.flicker ? 1 + Math.sin(t / 80 + l.x) * 0.06 : 1);
+        if (x < -r || x > W + r || y < -r || y > H + r) continue;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, `rgba(${l.color},0.32)`);
+        g.addColorStop(1, `rgba(${l.color},0)`);
+        ctx.fillStyle = g;
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      ctx.restore();
+    } else if (m.bg === 'hall') {
+      // 室内: 窓からのあたたかい光
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, 'rgba(255,220,150,0.10)');
+      g.addColorStop(1, 'rgba(40,20,60,0.12)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    } else if (outdoor) {
+      // 外: 日ざし（学院祭は夕暮れ）
+      const evening = this.save.chapter === 2 && m.id === 'campus';
+      const g = ctx.createLinearGradient(0, 0, W, H);
+      g.addColorStop(0, evening ? 'rgba(255,140,80,0.20)' : 'rgba(255,240,190,0.10)');
+      g.addColorStop(1, evening ? 'rgba(80,30,120,0.22)' : 'rgba(30,40,90,0.08)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
+    // 舞う粒
+    this.drawParticles(ctx, cx, cy);
+    // 周辺を少し暗く
+    const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.92);
+    v.addColorStop(0, 'rgba(0,0,0,0)');
+    v.addColorStop(1, m.dark ? 'rgba(0,0,10,0.55)' : 'rgba(10,5,30,0.38)');
+    ctx.fillStyle = v;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  private drawParticles(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
+    const m = this.map;
+    const t = this.time;
+    const kind = m.id === 'gate' ? 'petal' : m.bg === 'forest' ? 'firefly' : m.bg === 'field' ? 'mote' : m.dark ? 'dust' : 'mote_in';
+    const n = kind === 'petal' ? 26 : kind === 'firefly' ? 22 : kind === 'dust' ? 30 : 16;
+    const ox = -((cx * 0.6) % W);
+    const oy = -((cy * 0.6) % H);
+    for (let i = 0; i < n; i++) {
+      const seed = i * 9301 + 49297;
+      const r1 = ((seed * 233) % 1000) / 1000;
+      const r2 = ((seed * 571) % 1000) / 1000;
+      const r3 = ((seed * 877) % 1000) / 1000;
+      let x: number;
+      let y: number;
+      if (kind === 'petal') {
+        const sp = 0.03 + r3 * 0.03;
+        y = ((r2 * H + t * sp) % (H + 40)) - 20;
+        x = ((r1 * W + t * sp * 0.8 + Math.sin(t / 700 + i) * 30 + ox) % W + W) % W;
+        const flip = Math.sin(t / 240 + i * 2);
+        ctx.fillStyle = i % 3 === 0 ? '#ffffff' : i % 2 ? '#ffc6dc' : '#ff9ec4';
+        ctx.fillRect(Math.round(x), Math.round(y), 4, Math.max(1, Math.round(3 * Math.abs(flip))) + 1);
+      } else if (kind === 'firefly') {
+        x = ((r1 * W + Math.sin(t / (1500 + r3 * 900) + i) * 60 + ox) % W + W) % W;
+        y = ((r2 * H + Math.cos(t / (1700 + r1 * 900) + i * 1.3) * 40 + oy) % H + H) % H;
+        const a = Math.max(0, Math.sin(t / (500 + r3 * 400) + i * 7));
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(x, y, 0, x, y, 12);
+        g.addColorStop(0, `rgba(220,255,120,${0.55 * a})`);
+        g.addColorStop(1, 'rgba(220,255,120,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x - 12, y - 12, 24, 24);
+        ctx.fillStyle = `rgba(255,255,200,${a})`;
+        ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3);
+        ctx.restore();
+      } else {
+        const sp = kind === 'dust' ? 0.006 : 0.015;
+        y = H - (((r2 * H + t * sp * (0.6 + r3)) % (H + 20)) - 10);
+        x = ((r1 * W + Math.sin(t / 1300 + i) * 18 + ox) % W + W) % W;
+        const a = 0.35 + 0.35 * Math.sin(t / 400 + i * 3);
+        ctx.fillStyle =
+          kind === 'dust' ? `rgba(200,190,230,${a * 0.6})` : kind === 'mote_in' ? `rgba(255,230,160,${a * 0.6})` : i % 2 ? `rgba(255,240,150,${a})` : `rgba(190,230,255,${a})`;
+        const sz = kind === 'dust' ? 2 : 2 + (i % 2);
+        ctx.fillRect(Math.round(x), Math.round(y), sz, sz);
+      }
+    }
   }
 
   private drawFestival(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
@@ -2015,9 +2162,13 @@ export class Game {
     if (!a.sprite) return;
     const dirIdx = a.dir;
     const walking = a.moving > 0;
-    const frame = walking ? (a.moving < 0.5 ? a.frame : a.frame ^ 1) : 0;
+    const frame = walking && a.moving < 0.5 ? 1 + a.frame : 0;
     const img = a.sprite[dirIdx][frame];
-    ctx.drawImage(img, sx, sy - 6, T, 36);
+    ctx.fillStyle = 'rgba(10,6,20,0.32)';
+    ctx.beginPath();
+    ctx.ellipse(sx + T / 2, sy + T - 3, 11, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.drawImage(img, sx, sy + T - 48 + 2, T, 48);
   }
 
   drawStatus(ctx: CanvasRenderingContext2D) {
@@ -2025,7 +2176,7 @@ export class Game {
     const st = this.stats();
     drawWindow(ctx, 40, 30, W - 80, H - 60);
     const spr = this.player?.sprite ?? this.sprite(ATTRS[s.attr].look);
-    ctx.drawImage(spr[0][Math.floor(this.time / 400) % 2], 64, 56, 64, 72);
+    if (spr.portrait) ctx.drawImage(spr.portrait, 60, 44, 80, 80);
     text(ctx, s.name, 150, 56, '#ffffff', 26);
     text(ctx, `${ATTRS[s.attr].name}の属性　Lv ${s.lv}`, 150, 92, ATTRS[s.attr].color, 20);
     const rows: [string, string][] = [
@@ -2064,7 +2215,7 @@ export class Game {
       const lv = this.save.bonds[f];
       const y = 96 + i * 108;
       const spr = this.sprite(d.look);
-      ctx.drawImage(spr[0][Math.floor(this.time / 400) % 2], 64, y, 56, 63);
+      if (spr.portrait) ctx.drawImage(spr.portrait, 60, y - 6, 64, 64);
       text(ctx, `${lv > 0 ? d.name : '？？？'}　${lv > 0 ? d.title : ''}`, 140, y, '#ffffff', 20);
       text(ctx, `絆Lv ${lv}　${lv > 0 ? BOND_NAMES[lv] : 'まだ出会っていない'}`, 140, y + 28, '#c9b8ff', 18);
       for (let k = 0; k < 3; k++) text(ctx, k < lv ? '♥' : '♡', 420 + k * 26, y + 26, k < lv ? '#ff7aa8' : '#6a6090', 22);
@@ -2076,27 +2227,15 @@ export class Game {
   private drawBattle(ctx: CanvasRenderingContext2D) {
     const b = this.battle;
     if (!b) return;
-    const bgs: Record<MapDef['bg'], [string, string, string]> = {
-      field: ['#4a7ac8', '#9ad0f0', '#4f9a45'],
-      dungeon: ['#120e22', '#2a2440', '#3a3549'],
-      forest: ['#0e2a1e', '#2a5a3a', '#244a2a'],
-      tower: ['#0a0618', '#2a1a4a', '#2c2542'],
-      hall: ['#3a1e14', '#6a3a24', '#8a5a30'],
-    };
-    const [c0, c1, c2] = bgs[b.bg];
-    const g = ctx.createLinearGradient(0, 0, 0, FLOOR);
-    g.addColorStop(0, c0);
-    g.addColorStop(1, c1);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, FLOOR);
-    ctx.fillStyle = c2;
-    ctx.fillRect(0, FLOOR, W, H - FLOOR);
-    if (b.bg === 'tower' || b.bg === 'dungeon') {
-      for (const s of this.stars.slice(0, 30)) {
-        ctx.fillStyle = `rgba(178,140,255,${0.3 + 0.3 * Math.sin(this.time / 500 + s.p)})`;
-        ctx.fillRect(s.x, s.y * 0.6, 2, 2);
-      }
+    let bgImg = this.battleBgs.get(b.bg);
+    if (!bgImg) {
+      bgImg = buildBattleBg(b.bg);
+      this.battleBgs.set(b.bg, bgImg);
     }
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#0a0818';
+    ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(bgImg, 0, 0, W, BG_H * 2);
     // 床の円
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.beginPath();

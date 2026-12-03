@@ -91,10 +91,16 @@ export const MAPS: Record<string, MapDef> = {
     name: '学院正門前',
     bg: 'field',
     tiles: [
-      'TTTTTTTTTTTTTTTTTTTT',
-      'TRRRRRRRRRRRRRRRRRRT',
-      'TWwWWwWWWGDGWWWwWWwT',
-      'T.,....h..=..h....,T',
+      'VVVVVVVVVVVVVVVVVVVV',
+      'VVVVVVVVVVVVVVVVVVVV',
+      'VVVVVVVVVVVVVVVVVVVV',
+      'VVVVVVVVQQQQVVVVVVVV',
+      'VQQVVVVVQQQQVVVVVQQV',
+      'VQQZZZZZQQQQZZZZZQQV',
+      'TQQKAKKAQQQQAKKAKQQT',
+      'TQQKKKKKKUUKKKKKKQQT',
+      'TQQKAKKAKEEKAKKAKQQT',
+      'T.,....h.==..h....,T',
       'T......h..=..h.....T',
       'T^.......===.......T',
       'T^^.......=......,.T',
@@ -108,14 +114,23 @@ export const MAPS: Record<string, MapDef> = {
       'TTTTTTTTTTTTTTTTTTTT',
     ],
     npcs: [
-      { id: 'examiner', x: 11, y: 3, look: 'examiner', dir: 0 },
-      { id: 'applicant', x: 6, y: 9, look: 'applicant', dir: 2, cond: ch(0, 0) },
-      { id: 'gate_guard', x: 9, y: 3, look: 'student_d', dir: 0, cond: ch(1) },
+      { id: 'examiner', x: 11, y: 9, look: 'examiner', dir: 0 },
+      { id: 'applicant', x: 6, y: 15, look: 'applicant', dir: 2, cond: ch(0, 0) },
+      { id: 'gate_guard', x: 8, y: 9, look: 'student_d', dir: 0, cond: ch(1) },
     ],
     warps: [
       {
+        x: 9,
+        y: 8,
+        to: 'campus',
+        tx: 14,
+        ty: 20,
+        dir: 3,
+        block: (s) => (s.chapter >= 1 ? null : '門は固く閉ざされている。\n入学試験に合格した者しか通れないようだ。'),
+      },
+      {
         x: 10,
-        y: 2,
+        y: 8,
         to: 'campus',
         tx: 14,
         ty: 20,
@@ -124,7 +139,7 @@ export const MAPS: Record<string, MapDef> = {
       },
       {
         x: 1,
-        y: 7,
+        y: 13,
         to: 'exam',
         tx: 1,
         ty: 12,
@@ -163,7 +178,7 @@ export const MAPS: Record<string, MapDef> = {
       groups: [['slime'], ['slime', 'slime'], ['bat'], ['slime', 'bat'], ['pixie'], ['pixie', 'slime'], ['bat', 'bat']],
     },
     npcs: [{ id: 'golem', x: 9, y: 2, look: 'examiner', monster: 'golem', cond: not('exam_cleared') }],
-    warps: [{ x: 1, y: 13, to: 'gate', tx: 1, ty: 8, dir: 0 }],
+    warps: [{ x: 1, y: 13, to: 'gate', tx: 1, ty: 14, dir: 0 }],
     chests: [
       { id: 'exam1', x: 1, y: 5, item: 'potion' },
       { id: 'exam2', x: 16, y: 7, item: 'ether' },
@@ -178,10 +193,10 @@ export const MAPS: Record<string, MapDef> = {
     bg: 'field',
     tiles: [
       'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT',
-      'T..........RRRRRRRR....YYYYY.T',
-      'T.,........RRRRRRRR....YYYYY.T',
-      'T.RRRRRRR..WwWWWWwW....YYYYY.T',
-      'T.RRRRRRR..WwWDDWwW....YYDYY.T',
+      'T........QQZZZQQZZZQQ..YYYYY.T',
+      'T.,......QQKAKQQKAKQQ..YYYYY.T',
+      'T.RRRRRRRQQKKKQQKKKQQ..YYYYY.T',
+      'T.RRRRRRRQQKAKEEKAKQQ..YYDYY.T',
       'T.WwWWWwW..h..==..h......=...T',
       'T.WWWDWWW.....==.........=...T',
       'T....=........==.........=...T',
@@ -237,8 +252,8 @@ export const MAPS: Record<string, MapDef> = {
         dir: 1,
         block: (s) => (s.flags.includes('forest_briefed') ? null : '森へ続く小道だ。\n入口にいる先輩に話を聞いてから行こう。'),
       },
-      { x: 14, y: 21, to: 'gate', tx: 10, ty: 3, dir: 0 },
-      { x: 15, y: 21, to: 'gate', tx: 10, ty: 3, dir: 0 },
+      { x: 14, y: 21, to: 'gate', tx: 10, ty: 9, dir: 0 },
+      { x: 15, y: 21, to: 'gate', tx: 9, ty: 9, dir: 0 },
     ],
     chests: [],
     signs: [{ x: 11, y: 11, id: 'notice' }],
@@ -468,7 +483,7 @@ export const MAPS: Record<string, MapDef> = {
 
 /** 戦闘に負けたとき・最初に戻る場所 */
 export function respawnPoint(s: RpgSave): { map: string; x: number; y: number; dir: Dir } {
-  return s.chapter >= 1 ? { map: 'dorm', x: 4, y: 3, dir: 0 } : { map: 'gate', x: 10, y: 9, dir: 3 };
+  return s.chapter >= 1 ? { map: 'dorm', x: 4, y: 3, dir: 0 } : { map: 'gate', x: 10, y: 15, dir: 3 };
 }
 
 /** 訓練場の「模擬戦」で出す敵（いちばん進んだ地域のもの） */
