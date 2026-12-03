@@ -13,6 +13,7 @@ import {
   writeRpgSave,
 } from '@/lib/rpg/server';
 import { sanitizeRpgSave } from '@/lib/rpg/shared';
+import { pendingRewards } from '@/lib/rpg/events';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,13 +31,14 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
     const pool = await getPool(guildId);
     const settings = await loadRpgSettings(pool, guildId);
     if (!settings.is_enabled) return NextResponse.json({ enabled: false });
-    const [save, claimed, casino, npcs, avatar, profile] = await Promise.all([
+    const [save, claimed, casino, npcs, avatar, profile, pending_rewards] = await Promise.all([
       loadRpgSave(pool, guildId, session.discord_id),
       claimedMilestones(pool, guildId, session.discord_id),
       loadCasinoSettings(pool, guildId).catch(() => null),
       loadNpcCharacters(pool, guildId),
       settings.allow_custom_avatar ? loadPlayerCharacter(pool, guildId, session.discord_id) : null,
       loadRpgProfile(pool, guildId, session.discord_id, settings),
+      pendingRewards(pool, guildId, session.discord_id),
     ]);
     return NextResponse.json({
       enabled: true,
@@ -48,6 +50,7 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
       npcs,
       avatar,
       profile,
+      pending_rewards,
     });
   } catch (e) {
     console.error('member rpg GET failed:', e);

@@ -1,0 +1,25 @@
+/**
+ * メンバー用 RPG API の共通の下ごしらえ（ログイン確認・RPG が有効か・ランク）。
+ */
+import type { Pool } from 'pg';
+import type { NextResponse } from 'next/server';
+import { getPool } from '@/lib/db';
+import { jsonError, requireGuildMember } from '@/lib/memberAuth';
+import { loadRoleKinds } from '@/lib/memberRoles';
+import { rankOf, type RpgRank } from './items';
+import { loadRpgSettings } from './server';
+import type { RpgSettings } from './shared';
+
+export type RpgMemberContext =
+  | { ok: true; guildId: string; userId: string; pool: Pool; settings: RpgSettings; rank: () => Promise<RpgRank> }
+  | { ok: false; response: NextResponse };
+
+export async function rpgMember(request: Request, guildIdParam: string): Promise<RpgMemberContext> {
+  const access = await requireGuildMember(request, guildIdParam);
+  if (!access.ok) return { ok: false, response: access.response };
+  const { guildId, session, member } = access;
+  const pool = await getPool(guildId);
+  const settings = await loadRpgSettings(pool, guildId);
+  if (!settings.is_enabled) return { ok: false, response: jsonError('RPGは現在遊べません', 403) };
+  return { ok: true, guildId, userId: session.discord_id, pool, settings, rank: async () => rankOf(member.roles, await loadRoleKinds(pool, guildId)) };
+}
