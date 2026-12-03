@@ -180,7 +180,7 @@ def test_bonus_stops_at_max_and_ended_period_gets_none(db, guild_id, bot):
     got = [run(service.register(bot, guild, m, inviter)).get("bonus_days") for m in invitees]
     assert got == [3, 1, 0]
     assert period_days(db, guild_id, inviter.id) == 18
-    assert run(store.ranking(guild_id)) == [{"inviter_id": 1, "count": 3}]
+    assert run(store.ranking(guild_id)) == [{"inviter_id": 1, "count": 3, "male": 0, "female": 3, "other": 0, "days": 4}]
 
     # 評価期間がもう終わった人は延ばさない
     ended = member(guild_id, 5)
@@ -188,7 +188,7 @@ def test_bonus_stops_at_max_and_ended_period_gets_none(db, guild_id, bot):
     late = member(guild_id, 200, MALE, TEMP)
     guild.members.update({5: ended, 200: late})
     assert run(service.register(bot, guild, late, ended)) == {"status": "established", "bonus_days": 0}
-    assert run(store.ranking(guild_id)) == [{"inviter_id": 1, "count": 3}, {"inviter_id": 5, "count": 1}]
+    assert [(r["inviter_id"], r["count"], r["male"], r["days"]) for r in run(store.ranking(guild_id))] == [(1, 3, 0, 4), (5, 1, 1, 0)]
 
 
 @requires_db
@@ -212,4 +212,19 @@ def test_settings_default_and_embeds(db, guild_id, bot):
     ]
     none = views.life_embed(user, {**info, "life": None, "invited_by": None}, store.DEFAULT_SETTINGS).to_dict()
     assert none["description"] == "評価期間はありません（入界すると始まります）。" and none["fields"][-1]["value"] == "未登録"
-    assert views.ranking_embed([{"inviter_id": 1, "count": 2}, {"inviter_id": 2, "count": 1}]).description == "🥇 <@1> … **2人**\n🥈 <@2> … **1人**"
+
+
+def test_ranking_embed():
+    row = lambda uid, n, m, f, o=0, d=0: {"inviter_id": uid, "count": n, "male": m, "female": f, "other": o, "days": d}
+    rows = [row(1, 5, 2, 3, d=12), row(2, 4, 1, 2, o=1, d=7)] + [row(10 + i, 1, 1, 0, d=2) for i in range(10)]
+    e = views.ranking_embed(rows, viewer_id=2).to_dict()
+    lines = e["description"].split("\n")
+    assert len(lines) == 10
+    assert lines[0] == "🥇 <@1>　**5人**　（男2・女3／+12日）"
+    assert lines[1] == "🥈 <@2>　**4人**　（男1・女2・他1／+7日）"
+    assert lines[3] == "`4位` <@11>　**1人**　（男1・女0／+2日）"
+    assert e["fields"] == [{"name": "あなた", "value": "**2位**／12人中　4人成立（+7日）", "inline": False}]
+    assert views.ranking_embed(rows, viewer_id=19).to_dict()["fields"][0]["value"] == "**12位**／12人中　1人成立（+2日）"
+    empty = views.ranking_embed([], viewer_id=3).to_dict()
+    assert (empty["description"], empty["fields"][0]["value"]) == ("まだ成立した招待はありません。", "まだランク外（成立 0人）")
+    assert "fields" not in views.ranking_embed(rows).to_dict()

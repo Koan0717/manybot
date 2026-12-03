@@ -77,15 +77,28 @@ def life_embed(member: discord.abc.User, info: dict, settings: dict) -> discord.
     return embed
 
 
-def ranking_embed(rows: list[dict]) -> discord.Embed:
-    embed = discord.Embed(title="🏆 招待ランキング（成立した人数）", color=COLOR)
+def _ranking_line(rank: int, r: dict) -> str:
+    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+    head = medals.get(rank, f"`{rank}位`")
+    parts = [f"男{r['male']}", f"女{r['female']}"] + ([f"他{r['other']}"] if r["other"] else [])
+    return f"{head} <@{r['inviter_id']}>　**{r['count']}人**　（{'・'.join(parts)}／+{r['days']}日）"
+
+
+def ranking_embed(rows: list[dict], viewer_id: int | None = None, top: int = 10) -> discord.Embed:
+    """成立した人数の多い順。上位 top 人と、見ている人の順位を出す。"""
+    embed = discord.Embed(title="🏆 招待ランキング", color=COLOR)
     if not rows:
         embed.description = "まだ成立した招待はありません。"
-        return embed
-    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
-    embed.description = "\n".join(
-        f"{medals.get(i, f'`{i}.`')} <@{r['inviter_id']}> … **{r['count']}人**" for i, r in enumerate(rows, 1)
-    )
+    else:
+        embed.description = "\n".join(_ranking_line(i, r) for i, r in enumerate(rows[:top], 1))
+    if viewer_id is not None:
+        mine = next(((i, r) for i, r in enumerate(rows, 1) if r["inviter_id"] == viewer_id), None)
+        embed.add_field(
+            name="あなた",
+            value=f"**{mine[0]}位**／{len(rows)}人中　{mine[1]['count']}人成立（+{mine[1]['days']}日）" if mine else "まだランク外（成立 0人）",
+            inline=False,
+        )
+    embed.set_footer(text="成立した人数の順・同じ人数なら先に達成した人が上")
     return embed
 
 
@@ -251,7 +264,7 @@ class ReferralPanelView(discord.ui.View):
     async def ranking(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not await self._settings(interaction):
             return
-        await interaction.response.send_message(embed=ranking_embed(await store.ranking(interaction.guild.id)), ephemeral=True)
+        await interaction.response.send_message(embed=ranking_embed(await store.ranking(interaction.guild.id), interaction.user.id), ephemeral=True)
 
 
 async def post_referral_panel(guild: discord.Guild, channel):

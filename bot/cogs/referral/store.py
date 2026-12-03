@@ -137,14 +137,18 @@ async def list_by_inviter(guild_id: int, inviter_id: int) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-async def ranking(guild_id: int, limit: int = 10) -> list[dict]:
-    """成立した招待の多い順（同じ数なら先に達成した人が上）。"""
+async def ranking(guild_id: int) -> list[dict]:
+    """成立した招待の多い順（同じ数なら先に達成した人が上）。性別ごとの人数とのびた日数つき。全員ぶん返す。"""
     p = await ensure_schema(guild_id)
     async with p.acquire() as conn:
         rows = await conn.fetch(
-            '''SELECT inviter_id, COUNT(*) AS count, MAX(established_at) AS last_at FROM referrals
-               WHERE guild_id = $1 AND status = 'established'
-               GROUP BY inviter_id ORDER BY count DESC, last_at ASC LIMIT $2''',
-            guild_id, limit,
+            '''SELECT inviter_id, COUNT(*) AS count,
+                 COUNT(*) FILTER (WHERE gender = 'male') AS male,
+                 COUNT(*) FILTER (WHERE gender = 'female') AS female,
+                 COUNT(*) FILTER (WHERE gender IS DISTINCT FROM 'male' AND gender IS DISTINCT FROM 'female') AS other,
+                 COALESCE(SUM(bonus_days), 0) AS days, MAX(established_at) AS last_at
+               FROM referrals WHERE guild_id = $1 AND status = 'established'
+               GROUP BY inviter_id ORDER BY count DESC, last_at ASC, inviter_id''',
+            guild_id,
         )
-    return [{"inviter_id": r["inviter_id"], "count": r["count"]} for r in rows]
+    return [{k: r[k] for k in ("inviter_id", "count", "male", "female", "other", "days")} for r in rows]
