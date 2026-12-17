@@ -120,9 +120,27 @@ async def _ensure_ticket_panel_schema(p):
                 "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS staff_role_ids BIGINT[] DEFAULT '{}'::BIGINT[]",
                 "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS forum_post_title TEXT",
                 "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS forum_post_content TEXT",
+                "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS output_channel_id BIGINT",
+                "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS survey_questions JSONB DEFAULT '[]'::jsonb",
+                "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS single_response_only BOOLEAN DEFAULT FALSE",
                 "ALTER TABLE custom_ticket_panels DROP CONSTRAINT IF EXISTS custom_ticket_panels_pkey",
                 "DROP INDEX IF EXISTS idx_custom_ticket_panels_channel_id",
                 "CREATE UNIQUE INDEX IF NOT EXISTS idx_custom_ticket_panels_id ON custom_ticket_panels (id)",
+                """CREATE TABLE IF NOT EXISTS survey_ticket_responses (
+                    id SERIAL PRIMARY KEY,
+                    panel_id INT NOT NULL,
+                    guild_id BIGINT NOT NULL,
+                    user_id BIGINT NOT NULL,
+                    user_name TEXT NOT NULL DEFAULT '',
+                    user_display_name TEXT NOT NULL DEFAULT '',
+                    answers JSONB NOT NULL DEFAULT '{}'::jsonb,
+                    questions_snapshot JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    output_channel_id BIGINT,
+                    output_message_id BIGINT,
+                    submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )""",
+                "CREATE INDEX IF NOT EXISTS idx_survey_ticket_responses_panel_id ON survey_ticket_responses (panel_id, submitted_at DESC)",
+                "CREATE INDEX IF NOT EXISTS idx_survey_ticket_responses_panel_user ON survey_ticket_responses (panel_id, user_id)",
             ):
                 try:
                     await conn.execute(sql)
@@ -178,13 +196,13 @@ async def get_custom_ticket_panel(guild_id: int, channel_id: int, panel_id: int 
     async with p.acquire() as conn:
         if panel_id is not None:
             row = await conn.fetchrow('''
-                SELECT id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids, forum_post_title, forum_post_content
+                SELECT id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids, forum_post_title, forum_post_content, output_channel_id, survey_questions, single_response_only
                 FROM custom_ticket_panels
                 WHERE id = $1
             ''', panel_id)
         else:
             row = await conn.fetchrow('''
-                SELECT id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids, forum_post_title, forum_post_content
+                SELECT id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids, forum_post_title, forum_post_content, output_channel_id, survey_questions, single_response_only
                 FROM custom_ticket_panels
                 WHERE channel_id = $1
                 ORDER BY id ASC
@@ -192,6 +210,13 @@ async def get_custom_ticket_panel(guild_id: int, channel_id: int, panel_id: int 
             ''', channel_id)
 
         if row:
+            raw_questions = row["survey_questions"]
+            if isinstance(raw_questions, str):
+                try:
+                    raw_questions = json.loads(raw_questions)
+                except Exception:
+                    raw_questions = []
+            questions = [q for q in (raw_questions or []) if isinstance(q, dict)]
             return {
                 "id": row["id"],
                 "panel_title": row["panel_title"],
@@ -204,7 +229,10 @@ async def get_custom_ticket_panel(guild_id: int, channel_id: int, panel_id: int 
                 "ticket_prefix": row["ticket_prefix"] or "ticket",
                 "panel_type": row["panel_type"] or "custom_ticket",
                 "forum_post_title": row["forum_post_title"] or "",
-                "forum_post_content": row["forum_post_content"] or ""
+                "forum_post_content": row["forum_post_content"] or "",
+                "output_channel_id": row["output_channel_id"],
+                "survey_questions": questions,
+                "single_response_only": bool(row["single_response_only"]),
             }
 
         return None
@@ -213,11 +241,93 @@ async def get_custom_ticket_panel(guild_id: int, channel_id: int, panel_id: int 
 async def remove_custom_ticket_panel(guild_id: int, channel_id: int, panel_id: int = None):
     """panel_id指定ならそのパネルのみ、未指定ならそのチャンネルのパネルをすべて削除する。"""
     p = await get_pool(guild_id)
+    await _ensure_ticket_panel_schema(p)
     async with p.acquire() as conn:
         if panel_id is not None:
+            await conn.execute('DELETE FROM survey_ticket_responses WHERE panel_id = $1', panel_id)
             await conn.execute('DELETE FROM custom_ticket_panels WHERE id = $1', panel_id)
         else:
+            await conn.execute(
+                'DELETE FROM survey_ticket_responses WHERE panel_id IN (SELECT id FROM custom_ticket_panels WHERE channel_id = $1)',
+                channel_id,
+            )
             await conn.execute('DELETE FROM custom_ticket_panels WHERE channel_id = $1', channel_id)
+
+
+async def has_survey_ticket_response(guild_id: int, panel_id: int, user_id: int) -> bool:
+    p = await get_pool(guild_id)
+    await _ensure_ticket_panel_schema(p)
+    async with p.acquire() as conn:
+        found = await conn.fetchval(
+            'SELECT 1 FROM survey_ticket_responses WHERE panel_id = $1 AND user_id = $2 LIMIT 1',
+            panel_id, user_id,
+        )
+        return bool(found)
+
+
+async def create_survey_ticket_response(
+    guild_id: int,
+    panel_id: int,
+    user_id: int,
+    user_name: str,
+    user_display_name: str,
+    answers: dict,
+    questions_snapshot: list,
+    single_response_only: bool = False,
+) -> int | None:
+    p = await get_pool(guild_id)
+    await _ensure_ticket_panel_schema(p)
+    async with p.acquire() as conn:
+        async with conn.transaction():
+            if single_response_only:
+                await conn.execute(
+                    "SELECT pg_advisory_xact_lock(hashtext($1))",
+                    f"survey_ticket:{panel_id}:{user_id}",
+                )
+                already = await conn.fetchval(
+                    'SELECT 1 FROM survey_ticket_responses WHERE panel_id = $1 AND user_id = $2 LIMIT 1',
+                    panel_id, user_id,
+                )
+                if already:
+                    return None
+            return await conn.fetchval(
+                '''INSERT INTO survey_ticket_responses (
+                       panel_id, guild_id, user_id, user_name, user_display_name, answers, questions_snapshot
+                   ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)
+                   RETURNING id''',
+                panel_id,
+                guild_id,
+                user_id,
+                user_name,
+                user_display_name,
+                json.dumps(answers, ensure_ascii=False),
+                json.dumps(questions_snapshot, ensure_ascii=False),
+            )
+
+
+async def update_survey_ticket_response_message(
+    guild_id: int,
+    response_id: int,
+    output_channel_id: int,
+    output_message_id: int,
+):
+    p = await get_pool(guild_id)
+    await _ensure_ticket_panel_schema(p)
+    async with p.acquire() as conn:
+        await conn.execute(
+            'UPDATE survey_ticket_responses SET output_channel_id = $2, output_message_id = $3 WHERE id = $1 AND guild_id = $4',
+            response_id, output_channel_id, output_message_id, guild_id,
+        )
+
+
+async def delete_survey_ticket_response(guild_id: int, response_id: int):
+    p = await get_pool(guild_id)
+    await _ensure_ticket_panel_schema(p)
+    async with p.acquire() as conn:
+        await conn.execute(
+            'DELETE FROM survey_ticket_responses WHERE id = $1 AND guild_id = $2',
+            response_id, guild_id,
+        )
 
 
 async def get_panel_requests(guild_ids: list[int] = None) -> list[dict]:

@@ -1,23 +1,33 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'react-hot-toast';
 import { Ticket } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import ChannelSelect from '@/components/ChannelSelect';
 import RoleSelect from '@/components/RoleSelect';
+import {
+  cleanSurveyQuestions,
+  newSurveyQuestion,
+  normalizeSurveyQuestions,
+  type SurveyTicketQuestion,
+} from '@/lib/tickets';
+import SurveyQuestionEditor from './SurveyQuestionEditor';
+import SurveyTicketResponsesModal from './SurveyTicketResponsesModal';
 
 export default function TicketsSettingsPage({ params }: { params: { guild_id: string } }) {
   const guildId = params.guild_id;
-  
+
   const [panels, setPanels] = useState<any[]>([]);
   const [channels, setChannels] = useState<any[]>([]);
+  const [outputChannels, setOutputChannels] = useState<any[]>([]);
   const [roles, setRoles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  
+
   // Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingPanel, setEditingPanel] = useState<any | null>(null);
+  const [responsesPanel, setResponsesPanel] = useState<any | null>(null);
   const [formData, setFormData] = useState({
     channel_id: '',
     panel_title: '',
@@ -30,7 +40,10 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
     ticket_prefix: 'ticket',
     panel_type: 'custom_ticket',
     forum_post_title: '',
-    forum_post_content: ''
+    forum_post_content: '',
+    output_channel_id: '',
+    survey_questions: [] as SurveyTicketQuestion[],
+    single_response_only: false,
   });
   const [saving, setSaving] = useState(false);
 
@@ -41,10 +54,11 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
       fetch(`/api/guilds/${guildId}/roles`).then(res => res.ok ? res.json() : [])
     ]).then(([panelsData, channelsData, rolesData]: [any, any, any]) => {
       setPanels(Array.isArray(panelsData) ? panelsData : []);
-      if (!channelsData.error) {
+      if (Array.isArray(channelsData)) {
         setChannels(channelsData.filter((c: any) => c.type === 0 || c.type === 15)); // Text & forum channels
+        setOutputChannels(channelsData.filter((c: any) => c.type === 0 || c.type === 5 || c.type === 15)); // Text, announcement & forum
       }
-      if (!rolesData.error) {
+      if (Array.isArray(rolesData)) {
         setRoles(rolesData.filter((r: any) => r.id !== guildId));
       }
     }).catch(err => {
@@ -54,6 +68,10 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
       setLoading(false);
     });
   }, [guildId]);
+
+  const handleResponseCountChange = useCallback((panelId: number, count: number) => {
+    setPanels(prev => prev.map(p => (p.id === panelId ? { ...p, response_count: count } : p)));
+  }, []);
 
   const handleDelete = async (panel: any) => {
     if (!confirm('本当にこのチケットパネルを削除しますか？\n(既に送信されているパネルのメッセージは自動的には消えません)')) return;
@@ -77,7 +95,7 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
     if (panel) {
       setEditingPanel(panel);
       setFormData({
-        channel_id: panel.channel_id,
+        channel_id: panel.channel_id ? String(panel.channel_id) : '',
         panel_title: panel.panel_title || '',
         panel_description: panel.panel_description || '',
         button_label: panel.button_label || 'チケット作成',
@@ -88,7 +106,10 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
         ticket_prefix: panel.ticket_prefix || 'ticket',
         panel_type: panel.panel_type || 'custom_ticket',
         forum_post_title: panel.forum_post_title || '',
-        forum_post_content: panel.forum_post_content || ''
+        forum_post_content: panel.forum_post_content || '',
+        output_channel_id: panel.output_channel_id ? String(panel.output_channel_id) : '',
+        survey_questions: normalizeSurveyQuestions(panel.survey_questions),
+        single_response_only: panel.single_response_only === true,
       });
     } else {
       setEditingPanel(null);
@@ -104,13 +125,18 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
         ticket_prefix: 'ticket',
         panel_type: 'custom_ticket',
         forum_post_title: '',
-        forum_post_content: ''
+        forum_post_content: '',
+        output_channel_id: '',
+        survey_questions: [],
+        single_response_only: false,
       });
     }
     setIsModalOpen(true);
   };
 
-  const isForumChannel = (channelId: string) => channels.find(c => c.id === channelId)?.type === 15;
+  const isForumChannel = (channelId: string) =>
+    outputChannels.find(c => c.id === channelId)?.type === 15 ||
+    channels.find(c => c.id === channelId)?.type === 15;
   const selectedIsForum = isForumChannel(formData.channel_id);
 
   const closeModal = () => {
@@ -134,6 +160,24 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
       return;
     }
 
+    let submitFormData = formData;
+    if (formData.panel_type === 'survey_ticket') {
+      if (!formData.output_channel_id) {
+        toast.error('送信先チャンネルを選択してください');
+        return;
+      }
+      const cleaned = cleanSurveyQuestions(formData.survey_questions);
+      if (cleaned.error) {
+        toast.error(cleaned.error);
+        return;
+      }
+      if (cleaned.questions.length === 0) {
+        toast.error('質問を1つ以上追加してください');
+        return;
+      }
+      submitFormData = { ...formData, survey_questions: cleaned.questions };
+    }
+
     setSaving(true);
     try {
       const res = await fetch(`/api/guilds/${guildId}/tickets`, {
@@ -142,20 +186,31 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
         body: JSON.stringify({
           action: 'save',
           panel_id: editingPanel?.id,
-          panel: { ...formData, panel_id: editingPanel?.id },
-          ...formData
+          panel: { ...submitFormData, panel_id: editingPanel?.id },
+          ...submitFormData
         })
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        toast.success('チケットパネル設定を保存しました');
+        const isEditingSurvey = Boolean(editingPanel && submitFormData.panel_type === 'survey_ticket');
+        toast.success(
+          isEditingSurvey
+            ? 'アンケートチケット設定を更新しました（設置済みボタンに即時反映されます）'
+            : 'チケットパネル設定を保存しました'
+        );
+        const savedPanelFields = {
+          ...submitFormData,
+          output_channel_id: data.output_channel_id ?? submitFormData.output_channel_id,
+          survey_questions: data.survey_questions ?? submitFormData.survey_questions,
+          single_response_only: data.single_response_only ?? submitFormData.single_response_only,
+        };
         // Update local list
         setPanels(prev => {
           const exists = editingPanel && prev.some(p => p.id === data.id);
           if (exists) {
-            return prev.map(p => p.id === data.id ? { ...p, ...formData } : p);
+            return prev.map(p => (p.id === data.id ? { ...p, ...savedPanelFields } : p));
           } else {
-            return [...prev, { ...formData, id: data.id }];
+            return [...prev, { ...savedPanelFields, id: data.id, response_count: 0 }];
           }
         });
         closeModal();
@@ -171,6 +226,7 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
 
   const panelTypeOptions = [
     { value: 'custom_ticket', label: '🎫 汎用お問い合わせチケット' },
+    { value: 'survey_ticket', label: '📋 アンケートチケット (質問・選択肢で回答を送信)' },
     { value: 'stamp', label: '🎨 スタンプ・紋章制作依頼チケット (担当製作者選択)' },
     { value: 'confession', label: '⛪ 懺悔室・告解チケット (告解司祭用)' },
     { value: 'interview', label: '📝 面接チケット' },
@@ -186,7 +242,13 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
     let presetPrefix = formData.ticket_prefix;
 
     if (!editingPanel) {
-      if (newType === 'stamp') {
+      if (newType === 'survey_ticket') {
+        presetTitle = '📋 アンケート';
+        presetDesc = '下のボタンを押してアンケートに回答してください。';
+        presetLabel = 'アンケートに回答する';
+        presetEmoji = '📋';
+        presetPrefix = 'survey';
+      } else if (newType === 'stamp') {
         presetTitle = '🎨 スタンプ制作依頼';
         presetDesc = 'スタンプや紋章の制作を依頼したい方は下のボタンを押してください。\n担当可能な製作者を選択して依頼内容を入力できます。';
         presetLabel = 'スタンプを依頼する';
@@ -225,6 +287,11 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
       }
     }
 
+    const nextQuestions =
+      newType === 'survey_ticket' && formData.survey_questions.length === 0
+        ? [newSurveyQuestion('single')]
+        : formData.survey_questions;
+
     setFormData({
       ...formData,
       panel_type: newType,
@@ -232,7 +299,8 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
       panel_description: presetDesc,
       button_label: presetLabel,
       button_emoji: presetEmoji,
-      ticket_prefix: presetPrefix
+      ticket_prefix: presetPrefix,
+      survey_questions: nextQuestions,
     });
   };
 
@@ -269,6 +337,8 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {panels.map(panel => {
               const ch = channels.find(c => c.id === panel.channel_id);
+              const outCh = outputChannels.find(c => c.id === String(panel.output_channel_id || ''));
+              const isSurvey = panel.panel_type === 'survey_ticket';
               return (
                 <div key={panel.id ?? panel.channel_id} className="bg-zinc-900 border border-zinc-700 rounded-lg p-5 hover:border-zinc-500 transition-colors">
                   <div className="flex justify-between items-start mb-3">
@@ -302,34 +372,70 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
                     {ch?.type === 15 && (
                       <p>投稿の題名: <span className="text-zinc-300">{panel.forum_post_title || panel.panel_title}</span></p>
                     )}
-                    <p>チケットの接頭辞: <span className="text-zinc-300 font-mono">{panel.ticket_prefix}-001</span></p>
+                    {isSurvey ? (
+                      <>
+                        <p>
+                          送信先:{' '}
+                          <span className="text-zinc-300">
+                            {outCh
+                              ? `${outCh.type === 15 ? '💬' : '#'}${outCh.name}`
+                              : panel.output_channel_id || '未設定'}
+                          </span>
+                        </p>
+                        <p>
+                          質問数: <span className="text-zinc-300">{panel.survey_questions?.length || 0} 問</span>
+                        </p>
+                        <p>
+                          回答制限:{' '}
+                          <span className="text-zinc-300">
+                            {panel.single_response_only ? '1人1回のみ' : '何度でも可'}
+                          </span>
+                        </p>
+                        <p>
+                          回答件数: <span className="text-sky-300 font-bold">{panel.response_count ?? 0} 件</span>
+                        </p>
+                      </>
+                    ) : (
+                      <p>チケットの接頭辞: <span className="text-zinc-300 font-mono">{panel.ticket_prefix}-001</span></p>
+                    )}
                     {panel.panel_type === 'reservation' && (
                       <p>指名できる担当者: {panel.staff_role_ids?.length || 0} 個のロール</p>
                     )}
                     <p>メンション: {panel.mention_role_ids?.length || 0} 個のロール</p>
                     <p>利用可能: {panel.target_role_ids?.length ? `${panel.target_role_ids.length} 個のロール` : '全員'}</p>
                   </div>
-                  <button
-                    onClick={async () => {
-                      if (!confirm(ch?.type === 15
-                        ? 'このフォーラムに新しい投稿を作成し、チケット作成パネルを設置しますか？'
-                        : 'このチャンネルにチケット作成パネルを送信しますか？')) return;
-                      try {
-                        const res = await fetch(`/api/guilds/${guildId}/tickets`, {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ action: 'deploy', panel_id: panel.id })
-                        });
-                        if (res.ok) toast.success('パネルの設置をリクエストしました！');
-                        else toast.error('リクエストに失敗しました。');
-                      } catch (e) {
-                        toast.error('エラーが発生しました。');
-                      }
-                    }}
-                    className="w-full bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded text-sm font-bold shadow transition-colors font-tech"
-                  >
-                    {ch?.type === 15 ? '🚀 このフォーラムに投稿してパネルを設置する' : '🚀 このチャンネルにパネルを設置する'}
-                  </button>
+                  <div className="space-y-2">
+                    {isSurvey && (
+                      <button
+                        type="button"
+                        onClick={() => setResponsesPanel(panel)}
+                        className="w-full bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-zinc-100 px-3 py-2 rounded text-sm font-bold shadow transition-colors font-tech"
+                      >
+                        📊 回答一覧を見る ({panel.response_count ?? 0}件)
+                      </button>
+                    )}
+                    <button
+                      onClick={async () => {
+                        if (!confirm(ch?.type === 15
+                          ? 'このフォーラムに新しい投稿を作成し、チケット作成パネルを設置しますか？'
+                          : 'このチャンネルにチケット作成パネルを送信しますか？')) return;
+                        try {
+                          const res = await fetch(`/api/guilds/${guildId}/tickets`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ action: 'deploy', panel_id: panel.id })
+                          });
+                          if (res.ok) toast.success('パネルの設置をリクエストしました！');
+                          else toast.error('リクエストに失敗しました。');
+                        } catch (e) {
+                          toast.error('エラーが発生しました。');
+                        }
+                      }}
+                      className="w-full bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded text-sm font-bold shadow transition-colors font-tech"
+                    >
+                      {ch?.type === 15 ? '🚀 このフォーラムに投稿してパネルを設置する' : '🚀 このチャンネルにパネルを設置する'}
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -451,6 +557,49 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
                   </div>
                 </div>
 
+                {formData.panel_type === 'survey_ticket' && (
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-sm text-zinc-400 mb-1 font-tech">
+                        送信先チャンネル <span className="text-red-500">*</span>
+                      </label>
+                      <ChannelSelect
+                        label="送信先チャンネル"
+                        placeholder="回答の送信先チャンネルを選択..."
+                        channels={outputChannels}
+                        value={formData.output_channel_id}
+                        onChange={(id: any) => setFormData({ ...formData, output_channel_id: id || '' })}
+                        multiple={false}
+                      />
+                      <p className="text-xs text-zinc-500 mt-1 font-tech">
+                        回答が送信されたとき、このチャンネル（テキスト・アナウンス・フォーラム）に「誰が・いつ・何にどう答えたか」を投稿します。個別チャンネルは作成されません。
+                      </p>
+                    </div>
+
+                    <label className="flex items-start gap-3 bg-zinc-950/50 border border-zinc-700/80 rounded-lg p-3.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={formData.single_response_only}
+                        onChange={(e) => setFormData({ ...formData, single_response_only: e.target.checked })}
+                        className="mt-1"
+                      />
+                      <div>
+                        <span className="block text-sm font-bold text-white font-tech">
+                          1人1回のみ回答可能にする
+                        </span>
+                        <span className="block text-xs text-zinc-400 mt-0.5 font-tech">
+                          ONにすると、同じユーザーが同じアンケートパネルから複数回送信できなくなります。
+                        </span>
+                      </div>
+                    </label>
+
+                    <SurveyQuestionEditor
+                      questions={formData.survey_questions}
+                      onChange={(survey_questions) => setFormData({ ...formData, survey_questions })}
+                    />
+                  </div>
+                )}
+
                 {formData.panel_type === 'reservation' && (
                   <div>
                     <label className="block text-sm text-zinc-400 mb-1 font-tech">指名できる担当者のロール <span className="text-red-500">*</span></label>
@@ -467,7 +616,11 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
                 )}
 
                 <div>
-                  <label className="block text-sm text-zinc-400 mb-1 font-tech">チケット作成時にメンションするロール</label>
+                  <label className="block text-sm text-zinc-400 mb-1 font-tech">
+                    {formData.panel_type === 'survey_ticket'
+                      ? '回答投稿時にメンションするロール'
+                      : 'チケット作成時にメンションするロール'}
+                  </label>
                   <RoleSelect
                     label="メンションロール"
                     placeholder="ロールを選択..."
@@ -476,6 +629,11 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
                     onChange={(ids: any) => setFormData({ ...formData, mention_role_ids: ids })}
                     multiple={true}
                   />
+                  {formData.panel_type === 'survey_ticket' && (
+                    <p className="text-xs text-zinc-500 mt-1 font-tech">
+                      送信先チャンネルへ回答結果を投稿するときにメンション通知するロールを選択できます。
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -490,17 +648,19 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
                   />
                 </div>
 
-                <div>
-                  <label className="block text-sm text-zinc-400 mb-1 font-tech">チケットチャンネルの接頭辞</label>
-                  <input 
-                    type="text" 
-                    value={formData.ticket_prefix} 
-                    onChange={e => setFormData({...formData, ticket_prefix: e.target.value})}
-                    className="w-full bg-zinc-800 border border-zinc-700 rounded px-3 py-2 text-white font-mono focus:outline-none focus:border-red-500 font-tech" 
-                    placeholder="ticket"
-                  />
-                  <p className="text-xs text-zinc-500 mt-1 font-tech">例:「support」と入力すると「support-001」という名前のチャンネルが作成されます</p>
-                </div>
+                {formData.panel_type !== 'survey_ticket' && (
+                  <div>
+                    <label className="block text-sm text-zinc-400 mb-1 font-tech">チケットチャンネルの接頭辞</label>
+                    <input 
+                      type="text" 
+                      value={formData.ticket_prefix} 
+                      onChange={e => setFormData({...formData, ticket_prefix: e.target.value})}
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-3 py-2 text-white font-mono focus:outline-none focus:border-red-500 font-tech" 
+                      placeholder="ticket"
+                    />
+                    <p className="text-xs text-zinc-500 mt-1 font-tech">例:「support」と入力すると「support-001」という名前のチャンネルが作成されます</p>
+                  </div>
+                )}
               </div>
 
               <div className="mt-8 flex justify-end space-x-3">
@@ -522,6 +682,16 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
             </form>
           </div>
         </div>
+      )}
+
+      {responsesPanel && (
+        <SurveyTicketResponsesModal
+          guildId={guildId}
+          panel={responsesPanel}
+          channels={outputChannels}
+          onClose={() => setResponsesPanel(null)}
+          onResponseCountChange={handleResponseCountChange}
+        />
       )}
     </div>
   );

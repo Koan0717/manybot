@@ -385,7 +385,7 @@ class IPC(commands.Cog):
                         from cogs.shop import ShopPanelView
                         embed = discord.Embed(title="🛒 ショップ", description="ポイントを使ってアイテムを購入できます。", color=discord.Color.gold())
                         view = ShopPanelView()
-                    elif panel_type == "custom_ticket":
+                    elif panel_type in ("custom_ticket", "survey_ticket"):
                         panel = await database.get_custom_ticket_panel(guild_id, channel_id, req.get("panel_id"))
                         if panel:
                             embed = discord.Embed(
@@ -411,7 +411,20 @@ class IPC(commands.Cog):
                             cid = custom_id_map.get(ptype, "persistent_custom_ticket_panel_btn")
                             
                             emoji_str = panel.get("button_emoji")
-                            if ptype == "reservation":
+                            if ptype == "survey_ticket":
+                                from cogs.utility import SurveyTicketPanelButton
+                                embed.color = discord.Color.teal()
+                                questions = panel.get("survey_questions") or []
+                                if questions:
+                                    embed.add_field(name="質問数", value=f"{len(questions)}問", inline=True)
+                                if panel.get("single_response_only"):
+                                    embed.set_footer(text="※ 1人1回のみ回答できます")
+                                view.add_item(SurveyTicketPanelButton(
+                                    panel["id"],
+                                    label=panel.get("button_label") or "アンケートに回答する",
+                                    emoji=emoji_str
+                                ))
+                            elif ptype == "reservation":
                                 from cogs.utility import ReservationPanelButton
                                 view.add_item(ReservationPanelButton(
                                     panel["id"],

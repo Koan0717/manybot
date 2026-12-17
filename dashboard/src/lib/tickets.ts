@@ -1,0 +1,238 @@
+import type { Pool } from 'pg';
+
+export type SurveyQuestionType = 'single' | 'multi' | 'text';
+
+export interface SurveyTicketQuestion {
+  id: string;
+  type: SurveyQuestionType;
+  title: string;
+  description: string;
+  required: boolean;
+  options?: string[];
+}
+
+export interface SurveyTicketQuestionSnapshot {
+  id: string;
+  title: string;
+  type: SurveyQuestionType;
+}
+
+export interface SurveyTicketResponse {
+  id: number;
+  panel_id: number;
+  user_id: string;
+  user_name: string;
+  user_display_name: string;
+  answers: Record<string, string | string[]>;
+  questions_snapshot: SurveyTicketQuestionSnapshot[];
+  output_channel_id: string | null;
+  output_message_id: string | null;
+  submitted_at: string | null;
+}
+
+export const MAX_SURVEY_QUESTIONS = 25;
+export const MAX_SURVEY_OPTIONS = 25;
+
+export const SURVEY_QUESTION_TYPE_LABELS: Record<SurveyQuestionType, string> = {
+  single: '単一選択',
+  multi: '複数選択',
+  text: '自由記述',
+};
+
+const QUESTION_TYPES: readonly SurveyQuestionType[] = ['single', 'multi', 'text'];
+
+export const newSurveyQuestionId = (): string =>
+  `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+export const newSurveyQuestion = (type: SurveyQuestionType): SurveyTicketQuestion => ({
+  id: newSurveyQuestionId(),
+  type,
+  title: '',
+  description: '',
+  required: true,
+  options: type === 'text' ? undefined : ['', ''],
+});
+
+function makeUniqueQuestionId(rawId: unknown, index: number, usedIds: Set<string>): string {
+  const candidate = String(rawId || '');
+  let base = /^[A-Za-z0-9_-]{1,40}$/.test(candidate)
+    ? candidate
+    : `q${Date.now().toString(36)}${index}`;
+
+  let unique = base;
+  let suffix = 1;
+  while (usedIds.has(unique)) {
+    const tag = `_${suffix++}`;
+    unique = `${base.slice(0, 40 - tag.length)}${tag}`;
+  }
+  usedIds.add(unique);
+  return unique;
+}
+
+export function cleanSurveyQuestions(raw: unknown): {
+  questions: SurveyTicketQuestion[];
+  error?: string;
+} {
+  const list = Array.isArray(raw) ? raw.slice(0, MAX_SURVEY_QUESTIONS) : [];
+  const questions: SurveyTicketQuestion[] = [];
+  const usedIds = new Set<string>();
+
+  for (let i = 0; i < list.length; i++) {
+    const q = list[i] as any;
+    if (!q || typeof q !== 'object' || !QUESTION_TYPES.includes(q.type)) {
+      continue;
+    }
+
+    const qNum = questions.length + 1;
+    const title = String(q.title || '').trim().slice(0, 200);
+    if (!title) {
+      return { questions, error: `Q${qNum} の質問文を入力してください` };
+    }
+
+    const id = makeUniqueQuestionId(q.id, i, usedIds);
+    const question: SurveyTicketQuestion = {
+      id,
+      type: q.type as SurveyQuestionType,
+      title,
+      description: String(q.description || '').trim().slice(0, 500),
+      required: Boolean(q.required),
+    };
+
+    if (q.type !== 'text') {
+      const options: string[] = Array.from(
+        new Set<string>(
+          (Array.isArray(q.options) ? q.options : [])
+            .map((o: any) => String(o || '').trim().slice(0, 100))
+            .filter(Boolean)
+        )
+      ).slice(0, MAX_SURVEY_OPTIONS);
+      if (options.length < 2) {
+        return { questions, error: `Q${qNum} の選択肢を2つ以上入力してください` };
+      }
+      question.options = options;
+    }
+
+    questions.push(question);
+  }
+
+  return { questions };
+}
+
+export function normalizeSurveyQuestions(raw: unknown): SurveyTicketQuestion[] {
+  let parsed = raw;
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(parsed)) return [];
+
+  const questions: SurveyTicketQuestion[] = [];
+  const usedIds = new Set<string>();
+  for (let i = 0; i < parsed.length && questions.length < MAX_SURVEY_QUESTIONS; i++) {
+    const q = parsed[i] as any;
+    if (!q || typeof q !== 'object' || !QUESTION_TYPES.includes(q.type)) {
+      continue;
+    }
+    const id = makeUniqueQuestionId(q.id, i, usedIds);
+    const item: SurveyTicketQuestion = {
+      id,
+      type: q.type as SurveyQuestionType,
+      title: String(q.title || '').trim().slice(0, 200),
+      description: String(q.description || '').trim().slice(0, 500),
+      required: q.required !== false,
+    };
+    if (q.type !== 'text') {
+      item.options = Array.from(
+        new Set<string>(
+          (Array.isArray(q.options) ? q.options : [])
+            .map((o: any) => String(o || '').trim().slice(0, 100))
+            .filter(Boolean)
+        )
+      ).slice(0, MAX_SURVEY_OPTIONS);
+    }
+    questions.push(item);
+  }
+  return questions;
+}
+
+export function formatSurveyAnswer(val: string | string[] | undefined): string {
+  if (Array.isArray(val)) {
+    return val.join('、');
+  }
+  return val ?? '';
+}
+
+const ensuredPools = new WeakSet<Pool>();
+
+/**
+ * チケット関連テーブル/カラムを保証する。
+ * 1チャンネルに複数のパネルを置けるよう、パネルID(id)を付与し、
+ * channel_id の一意制約(旧PK・旧ユニークインデックス)を外す。
+ * アンケートチケット用のカラムと回答ログテーブルもあわせて保証する。
+ */
+export async function ensureTicketSchema(pool: Pool) {
+  if (ensuredPools.has(pool)) return;
+
+  const statements = [
+    `CREATE TABLE IF NOT EXISTS custom_ticket_panels (
+      channel_id BIGINT,
+      guild_id BIGINT,
+      panel_title TEXT NOT NULL,
+      panel_description TEXT NOT NULL,
+      button_label TEXT NOT NULL,
+      button_emoji TEXT,
+      mention_role_ids BIGINT[] NOT NULL,
+      target_role_ids BIGINT[] NOT NULL,
+      ticket_prefix TEXT NOT NULL,
+      panel_type TEXT DEFAULT 'custom_ticket'
+    )`,
+    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS guild_id BIGINT`,
+    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS id SERIAL`,
+    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS staff_role_ids BIGINT[] DEFAULT '{}'::BIGINT[]`,
+    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS forum_post_title TEXT`,
+    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS forum_post_content TEXT`,
+    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS output_channel_id BIGINT`,
+    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS survey_questions JSONB DEFAULT '[]'::jsonb`,
+    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS single_response_only BOOLEAN DEFAULT FALSE`,
+    `ALTER TABLE custom_ticket_panels DROP CONSTRAINT IF EXISTS custom_ticket_panels_pkey`,
+    `DROP INDEX IF EXISTS idx_custom_ticket_panels_channel_id`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_custom_ticket_panels_id ON custom_ticket_panels (id)`,
+    `CREATE TABLE IF NOT EXISTS panel_requests (
+      id SERIAL PRIMARY KEY,
+      guild_id BIGINT,
+      channel_id BIGINT,
+      panel_type TEXT,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )`,
+    `ALTER TABLE panel_requests ADD COLUMN IF NOT EXISTS panel_id BIGINT`,
+    `CREATE TABLE IF NOT EXISTS survey_ticket_responses (
+      id SERIAL PRIMARY KEY,
+      panel_id INT NOT NULL,
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      user_name TEXT NOT NULL DEFAULT '',
+      user_display_name TEXT NOT NULL DEFAULT '',
+      answers JSONB NOT NULL DEFAULT '{}'::jsonb,
+      questions_snapshot JSONB NOT NULL DEFAULT '[]'::jsonb,
+      output_channel_id BIGINT,
+      output_message_id BIGINT,
+      submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_survey_ticket_responses_panel_id ON survey_ticket_responses (panel_id, submitted_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_survey_ticket_responses_panel_user ON survey_ticket_responses (panel_id, user_id)`,
+  ];
+
+  let ok = true;
+  for (const sql of statements) {
+    try {
+      await pool.query(sql);
+    } catch (e: any) {
+      ok = false;
+      console.warn('[Tickets] schema ensure warning:', e.message);
+    }
+  }
+  if (ok) ensuredPools.add(pool);
+}

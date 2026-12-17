@@ -1,63 +1,14 @@
 import { NextResponse } from 'next/server';
-import { Pool } from 'pg';
 import { getPool } from '@/lib/db';
+import {
+  cleanSurveyQuestions,
+  ensureTicketSchema,
+  normalizeSurveyQuestions,
+  type SurveyTicketQuestion,
+} from '@/lib/tickets';
 
 // 保存直後の変更が古いキャッシュで隠れないよう、常に動的に評価する
 export const dynamic = 'force-dynamic';
-
-// スキーマ保証済みのプール (プロセス内で1回だけ実行する)
-const ensuredPools = new WeakSet<Pool>();
-
-/**
- * テーブル/カラムを保証する。
- * 1チャンネルに複数のパネルを置けるよう、パネルID(id)を付与し、
- * channel_id の一意制約(旧PK・旧ユニークインデックス)を外す。
- */
-async function ensureSchema(pool: Pool) {
-  if (ensuredPools.has(pool)) return;
-
-  const statements = [
-    `CREATE TABLE IF NOT EXISTS custom_ticket_panels (
-      channel_id BIGINT,
-      guild_id BIGINT,
-      panel_title TEXT NOT NULL,
-      panel_description TEXT NOT NULL,
-      button_label TEXT NOT NULL,
-      button_emoji TEXT,
-      mention_role_ids BIGINT[] NOT NULL,
-      target_role_ids BIGINT[] NOT NULL,
-      ticket_prefix TEXT NOT NULL,
-      panel_type TEXT DEFAULT 'custom_ticket'
-    )`,
-    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS guild_id BIGINT`,
-    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS id SERIAL`,
-    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS staff_role_ids BIGINT[] DEFAULT '{}'::BIGINT[]`,
-    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS forum_post_title TEXT`,
-    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS forum_post_content TEXT`,
-    `ALTER TABLE custom_ticket_panels DROP CONSTRAINT IF EXISTS custom_ticket_panels_pkey`,
-    `DROP INDEX IF EXISTS idx_custom_ticket_panels_channel_id`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS idx_custom_ticket_panels_id ON custom_ticket_panels (id)`,
-    `CREATE TABLE IF NOT EXISTS panel_requests (
-      id SERIAL PRIMARY KEY,
-      guild_id BIGINT,
-      channel_id BIGINT,
-      panel_type TEXT,
-      created_at TIMESTAMPTZ DEFAULT NOW()
-    )`,
-    `ALTER TABLE panel_requests ADD COLUMN IF NOT EXISTS panel_id BIGINT`,
-  ];
-
-  let ok = true;
-  for (const sql of statements) {
-    try {
-      await pool.query(sql);
-    } catch (e: any) {
-      ok = false;
-      console.warn('[Tickets] schema ensure warning:', e.message);
-    }
-  }
-  if (ok) ensuredPools.add(pool);
-}
 
 export async function GET(
   request: Request,
@@ -68,7 +19,7 @@ export async function GET(
   const token = process.env.DISCORD_BOT_TOKEN;
 
   try {
-    await ensureSchema(pool);
+    await ensureTicketSchema(pool);
 
     // guild_id で紐づくパネルを主軸にする。
     // (guild_id が未記録の旧データ用に、Discordのチャンネル一覧に含まれるものも拾う)
@@ -89,14 +40,29 @@ export async function GET(
     }
 
     const result = await pool.query(
-      `SELECT id, channel_id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, staff_role_ids, ticket_prefix, panel_type, forum_post_title, forum_post_content
+      `SELECT id, channel_id, panel_title, panel_description, button_label, button_emoji,
+              mention_role_ids, target_role_ids, staff_role_ids, ticket_prefix, panel_type,
+              forum_post_title, forum_post_content, output_channel_id, survey_questions, single_response_only,
+              (SELECT COUNT(*) FROM survey_ticket_responses r WHERE r.panel_id = custom_ticket_panels.id) AS response_count
        FROM custom_ticket_panels
        WHERE guild_id = $1::bigint OR channel_id = ANY($2::bigint[])
        ORDER BY id ASC`,
       [guildId, channelIds]
     );
 
-    return NextResponse.json(result.rows);
+    const panels = result.rows.map((row: any) => ({
+      ...row,
+      channel_id: row.channel_id ? String(row.channel_id) : '',
+      mention_role_ids: Array.isArray(row.mention_role_ids) ? row.mention_role_ids.map(String) : [],
+      target_role_ids: Array.isArray(row.target_role_ids) ? row.target_role_ids.map(String) : [],
+      staff_role_ids: Array.isArray(row.staff_role_ids) ? row.staff_role_ids.map(String) : [],
+      output_channel_id: row.output_channel_id ? String(row.output_channel_id) : '',
+      survey_questions: normalizeSurveyQuestions(row.survey_questions),
+      single_response_only: row.single_response_only === true,
+      response_count: Number(row.response_count) || 0,
+    }));
+
+    return NextResponse.json(panels);
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
@@ -114,71 +80,136 @@ export async function POST(
 
     if (action === 'save') {
       const panel = body.panel || body;
-      const { panel_id, channel_id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, staff_role_ids, ticket_prefix, panel_type, forum_post_title, forum_post_content } = panel;
+      const {
+        panel_id,
+        channel_id,
+        panel_title,
+        panel_description,
+        button_label,
+        button_emoji,
+        mention_role_ids,
+        target_role_ids,
+        staff_role_ids,
+        ticket_prefix,
+        panel_type,
+        forum_post_title,
+        forum_post_content,
+        output_channel_id,
+        survey_questions,
+        single_response_only,
+      } = panel;
 
       if (!channel_id) {
         return NextResponse.json({ error: 'channel_id is required' }, { status: 400 });
       }
 
-      await ensureSchema(pool);
+      const effectivePanelType = panel_type || 'custom_ticket';
+      let cleanedOutputChannelId: string | null = null;
+      let cleanedQuestions: SurveyTicketQuestion[] = [];
+      let cleanedSingleResponseOnly = false;
+
+      if (effectivePanelType === 'survey_ticket') {
+        const outCh = String(output_channel_id || '').trim();
+        if (!/^\d{6,}$/.test(outCh)) {
+          return NextResponse.json({ error: '送信先チャンネルを選択してください' }, { status: 400 });
+        }
+        const cleaned = cleanSurveyQuestions(survey_questions);
+        if (cleaned.error) {
+          return NextResponse.json({ error: cleaned.error }, { status: 400 });
+        }
+        if (cleaned.questions.length === 0) {
+          return NextResponse.json({ error: '質問を1つ以上追加してください' }, { status: 400 });
+        }
+        cleanedOutputChannelId = outCh;
+        cleanedQuestions = cleaned.questions;
+        cleanedSingleResponseOnly = Boolean(single_response_only);
+      }
+
+      await ensureTicketSchema(pool);
 
       const values = [
         panel_title,
-        panel_description,
-        button_label || 'チケット作成',
+        panel_description || '',
+        button_label || (effectivePanelType === 'survey_ticket' ? 'アンケートに回答する' : 'チケット作成'),
         button_emoji || '',
         mention_role_ids || [],
         target_role_ids || [],
-        ticket_prefix || 'ticket',
-        panel_type || 'custom_ticket',
+        ticket_prefix || (effectivePanelType === 'survey_ticket' ? 'survey' : 'ticket'),
+        effectivePanelType,
         staff_role_ids || [],
         (forum_post_title || '').trim() || null,
         (forum_post_content || '').trim() || null,
+        cleanedOutputChannelId,
+        JSON.stringify(cleanedQuestions),
+        cleanedSingleResponseOnly,
       ];
 
       // panel_id があれば既存パネルの更新、なければ (同じチャンネルでも) 新規追加
       let savedId: number | null = null;
+      let wasUpdated = false;
       if (panel_id) {
         const updateRes = await pool.query(
           `UPDATE custom_ticket_panels SET
             guild_id = $1, panel_title = $2, panel_description = $3, button_label = $4, button_emoji = $5,
             mention_role_ids = $6, target_role_ids = $7, ticket_prefix = $8, panel_type = $9, staff_role_ids = $11,
-            forum_post_title = $12, forum_post_content = $13
+            forum_post_title = $12, forum_post_content = $13,
+            output_channel_id = $14, survey_questions = $15::jsonb, single_response_only = $16
            WHERE id = $10 AND (guild_id = $1 OR guild_id IS NULL)
            RETURNING id`,
           [guildId, ...values.slice(0, 8), panel_id, ...values.slice(8)]
         );
         savedId = updateRes.rows[0]?.id ?? null;
+        wasUpdated = savedId !== null;
       }
 
       if (savedId === null) {
         const insertRes = await pool.query(
           `INSERT INTO custom_ticket_panels (
-            guild_id, channel_id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids, forum_post_title, forum_post_content
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            guild_id, channel_id, panel_title, panel_description, button_label, button_emoji,
+            mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids,
+            forum_post_title, forum_post_content, output_channel_id, survey_questions, single_response_only
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16)
           RETURNING id`,
           [guildId, channel_id, ...values]
         );
         savedId = insertRes.rows[0].id;
       }
 
-      // Also request the bot to spawn the panel
-      await pool.query(
-        `INSERT INTO panel_requests (guild_id, channel_id, panel_type, panel_id) VALUES ($1, $2, $3, $4)`,
-        [guildId, channel_id, panel_type || 'custom_ticket', savedId]
-      ).catch(() => {});
+      // アンケートチケットは既存パネル編集時にDiscordへ再投稿しない（ボタンが最新のDB設定を読むため）。
+      // 新規作成時や他種別では従来通りパネル設置リクエストを送る。
+      if (effectivePanelType !== 'survey_ticket' || !wasUpdated) {
+        await pool.query(
+          `INSERT INTO panel_requests (guild_id, channel_id, panel_type, panel_id) VALUES ($1, $2, $3, $4)`,
+          [guildId, channel_id, effectivePanelType === 'survey_ticket' ? 'custom_ticket' : effectivePanelType, savedId]
+        ).catch(() => {});
+      }
 
-      return NextResponse.json({ success: true, id: savedId });
+      return NextResponse.json({
+        success: true,
+        id: savedId,
+        updated: wasUpdated,
+        output_channel_id: cleanedOutputChannelId || '',
+        survey_questions: cleanedQuestions,
+        single_response_only: cleanedSingleResponseOnly,
+      });
     }
     else if (action === 'delete') {
       const { panel_id, channel_id } = body;
-      await ensureSchema(pool);
+      await ensureTicketSchema(pool);
       if (panel_id) {
+        await pool.query(
+          'DELETE FROM survey_ticket_responses WHERE panel_id = $1 AND guild_id = $2::bigint',
+          [panel_id, guildId]
+        );
         await pool.query(
           'DELETE FROM custom_ticket_panels WHERE id = $1 AND (guild_id = $2 OR guild_id IS NULL)',
           [panel_id, guildId]
         );
       } else if (channel_id) {
+        await pool.query(
+          'DELETE FROM survey_ticket_responses WHERE panel_id IN (SELECT id FROM custom_ticket_panels WHERE channel_id = $1) AND guild_id = $2::bigint',
+          [channel_id, guildId]
+        );
         await pool.query('DELETE FROM custom_ticket_panels WHERE channel_id = $1', [channel_id]);
       } else {
         return NextResponse.json({ error: 'panel_id is required' }, { status: 400 });
@@ -191,7 +222,7 @@ export async function POST(
       if (!panel_id) {
         return NextResponse.json({ error: 'panel_id is required' }, { status: 400 });
       }
-      await ensureSchema(pool);
+      await ensureTicketSchema(pool);
       const found = await pool.query(
         'SELECT channel_id FROM custom_ticket_panels WHERE id = $1 AND (guild_id = $2 OR guild_id IS NULL)',
         [panel_id, guildId]

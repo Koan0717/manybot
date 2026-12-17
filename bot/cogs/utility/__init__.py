@@ -50,6 +50,14 @@ from .custom_ticket import (  # noqa: F401
     CustomTicketSelectView,
     CustomTicketRequestModal,
 )
+from .survey_ticket import (  # noqa: F401
+    format_survey_answer,
+    build_survey_ticket_result_embeds,
+    SurveyTicketTextModal,
+    SurveyTicketChoiceSelect,
+    SurveyTicketFlowView,
+    SurveyTicketPanelButton,
+)
 from .events import (  # noqa: F401
     EventGroup,
 )
@@ -78,12 +86,13 @@ class Utility(commands.Cog):
         self.bot.add_view(InquiryRequestPanelView())
         self.bot.add_view(AnonymousChatPanelView())
         self.bot.add_view(CustomTicketPanelView())
-        self.bot.add_dynamic_items(CustomTicketPanelButton, ReservationPanelButton)
+        self.bot.add_dynamic_items(CustomTicketPanelButton, ReservationPanelButton, SurveyTicketPanelButton)
 
         # コマンドグループの追加
         self.bot.tree.add_command(EventGroup(self.bot), override=True)
 
     async def cog_unload(self):
+        self.bot.remove_dynamic_items(SurveyTicketPanelButton)
         self.bot.tree.remove_command("イベント")
 
     @commands.Cog.listener()
