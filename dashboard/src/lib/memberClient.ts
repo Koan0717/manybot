@@ -307,15 +307,17 @@ export async function discordActivityLogin(onStep?: (step: LoginStep) => void): 
     );
   }
 
-  // 1) クライアントIDはビルド時の環境変数に頼らず、サーバーから実行時に取得する
+  // 1) クライアントID取得と SDK の読み込みを並列で行う
   step('config');
-  const { clientId } = await fetchDiscordConfig();
+  const [{ clientId }, { DiscordSDK }] = await Promise.all([
+    fetchDiscordConfig(),
+    import('@discord/embedded-app-sdk'),
+  ]);
 
-  // 2) SDK の読み込みとDiscordクライアントとの接続（ハンドシェイク）
+  // 2) Discordクライアントとの接続（ハンドシェイク）
   step('connect');
   const sdk = await withTimeout(
     (async () => {
-      const { DiscordSDK } = await import('@discord/embedded-app-sdk');
       // 上のawaitの間にNext.jsがURLを書き戻すことがあるので、SDKが同期的にURLを読む直前にもう一度保証する
       if (!restoreActivityParams()) {
         throw new Error(`Discordの起動パラメータ(frame_id)が失われました [${activityDiagnostics()}]`);
@@ -392,14 +394,17 @@ async function verifyCode(body: { code: string; redirect_uri?: string }): Promis
 
 const WEB_OAUTH_KEY = 'discord_web_oauth';
 const WEB_OAUTH_CALLBACK_PATH = '/login/discord-callback';
+let cachedDiscordConfig: { clientId: string; redirectUri: string | null } | null = null;
 
 async function fetchDiscordConfig(): Promise<{ clientId: string; redirectUri: string | null }> {
+  if (cachedDiscordConfig) return cachedDiscordConfig;
   const res = await fetchWithTimeout('/api/member/discord-config', {}, 15000, 'ダッシュボードから設定を取得できませんでした（時間切れ）');
   const config = await res.json().catch(() => ({}));
   if (!res.ok || !config.client_id) {
     throw new Error(config.error || 'DiscordのクライアントIDを取得できませんでした');
   }
-  return { clientId: config.client_id, redirectUri: config.redirect_uri || null };
+  cachedDiscordConfig = { clientId: config.client_id, redirectUri: config.redirect_uri || null };
+  return cachedDiscordConfig;
 }
 
 /** Discordの認可画面へ移動する（戻り先は /login/discord-callback） */

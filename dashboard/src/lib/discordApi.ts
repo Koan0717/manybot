@@ -87,10 +87,60 @@ export const botRequest = <T>(path: string, init?: RequestInit) =>
 export const userRequest = <T>(path: string, accessToken: string) =>
   request<T>(path, `Bearer ${accessToken}`);
 
-const MEMBER_CACHE_TTL_MS = 15_000;
+const MEMBER_CACHE_TTL_MS = 60_000;
 const MEMBER_CACHE_MAX = 500;
 const memberCache = new Map<string, { value: DiscordGuildMember; expiresAt: number }>();
 const memberInFlight = new Map<string, Promise<DiscordGuildMember>>();
+
+const DISCORD_CACHE_TTL_MS = 60_000;
+const DISCORD_CACHE_MAX = 500;
+
+function createTtlCache<T>(ttlMs = DISCORD_CACHE_TTL_MS, maxSize = DISCORD_CACHE_MAX) {
+  const cache = new Map<string, { value: T; expiresAt: number }>();
+  const inFlight = new Map<string, Promise<T>>();
+  const prune = (now: number) => {
+    cache.forEach((v, k) => {
+      if (v.expiresAt <= now) cache.delete(k);
+    });
+    while (cache.size >= maxSize) {
+      const oldest = cache.keys().next().value;
+      if (oldest === undefined) break;
+      cache.delete(oldest);
+    }
+  };
+  return {
+    get(key: string, loader: () => Promise<T>): Promise<T> {
+      const now = Date.now();
+      const hit = cache.get(key);
+      if (hit && hit.expiresAt > now) return Promise.resolve(hit.value);
+      if (hit) cache.delete(key);
+
+      const pending = inFlight.get(key);
+      if (pending) return pending;
+
+      const p = loader()
+        .then((value) => {
+          const ts = Date.now();
+          prune(ts);
+          cache.set(key, { value, expiresAt: ts + ttlMs });
+          return value;
+        })
+        .finally(() => {
+          inFlight.delete(key);
+        });
+      inFlight.set(key, p);
+      return p;
+    },
+    clear() {
+      cache.clear();
+      inFlight.clear();
+    },
+  };
+}
+
+const guildSummaryCache = createTtlCache<DiscordGuildSummary>();
+const guildRolesCache = createTtlCache<DiscordRole[]>();
+const botGuildsCache = createTtlCache<DiscordGuildSummary[]>(DISCORD_CACHE_TTL_MS, 4);
 
 function pruneMemberCache(now: number) {
   memberCache.forEach((v, k) => {
@@ -131,9 +181,28 @@ export async function fetchGuildMemberCached(guildId: string, userId: string): P
   return p;
 }
 
+export function fetchGuildSummaryCached(guildId: string): Promise<DiscordGuildSummary> {
+  return guildSummaryCache.get(guildId, () => botRequest<DiscordGuildSummary>(`/guilds/${guildId}`));
+}
+
+export function fetchGuildRolesCached(guildId: string): Promise<DiscordRole[]> {
+  return guildRolesCache.get(guildId, () => botRequest<DiscordRole[]>(`/guilds/${guildId}/roles`));
+}
+
+export function listBotGuildsCached(): Promise<DiscordGuildSummary[]> {
+  return botGuildsCache.get('bot', () => listBotGuilds());
+}
+
 export function clearGuildMemberCache() {
   memberCache.clear();
   memberInFlight.clear();
+}
+
+export function clearDiscordCaches() {
+  clearGuildMemberCache();
+  guildSummaryCache.clear();
+  guildRolesCache.clear();
+  botGuildsCache.clear();
 }
 
 /** /users/@me/guilds は最大200件ずつなので、after で続きを辿る */

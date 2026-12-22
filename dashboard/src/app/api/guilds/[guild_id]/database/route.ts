@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { Pool } from 'pg';
-
-const masterPool = new Pool({ connectionString: process.env.DATABASE_URL?.replace('?sslmode=require', ''), ssl: { rejectUnauthorized: false } });
+import { invalidateGuildDbUrlCache, masterPool } from '@/lib/db';
 
 export async function GET(
   request: Request,
@@ -77,6 +76,7 @@ export async function POST(
       }
       // 解除が明示された場合、または元々未設定の場合は行ごと削除する
       await masterPool.query('DELETE FROM guild_databases WHERE guild_id = $1', [guildId]);
+      invalidateGuildDbUrlCache(guildId);
       return NextResponse.json({ success: true, removed: true });
     }
 
@@ -105,6 +105,7 @@ export async function POST(
        DO UPDATE SET database_url = EXCLUDED.database_url`,
       [guildId, trimmedUrl]
     );
+    invalidateGuildDbUrlCache(guildId);
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

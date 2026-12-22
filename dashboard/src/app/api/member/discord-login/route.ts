@@ -3,7 +3,7 @@ import {
   DiscordApiError,
   DiscordUser,
   exchangeCodeForToken,
-  listBotGuilds,
+  listBotGuildsCached,
   listUserGuilds,
   userAvatarUrl,
   userRequest,
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     const [user, userGuilds, botGuilds] = await Promise.all([
       userRequest<DiscordUser>('/users/@me', accessToken),
       listUserGuilds(accessToken),
-      listBotGuilds(),
+      listBotGuildsCached(),
     ]);
 
     const botGuildIds = new Set(botGuilds.map((g) => g.id));

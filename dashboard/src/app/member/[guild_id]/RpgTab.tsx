@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { Gift, Loader2, Play, Sparkles } from 'lucide-react';
 import { memberFetch } from '@/lib/memberClient';
+import { clearRpgInfoCache, stashRpgInfo } from '@/lib/rpg/clientCache';
 import type { RpgPendingReward } from '@/lib/rpg/events';
 import RpgItems from './RpgItems';
 import RpgShop from './RpgShop';
@@ -23,8 +24,10 @@ export interface RpgInfo {
   enabled: true;
   settings: RpgSettings;
   currency_name: string;
+  display_name?: string;
   save: RpgSave | null;
   claimed: string[];
+  npcs?: Record<string, RpgCharacter>;
   avatar?: RpgCharacter | null;
   profile?: RpgProfileView | null;
   pending_rewards?: RpgPendingReward[];
@@ -50,6 +53,7 @@ export default function RpgTab({ guildId, info, onProfile }: { guildId: string; 
       const res = await memberFetch(`/api/member/guilds/${guildId}/rpg/rewards`, { method: 'POST' });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+      clearRpgInfoCache(guildId);
       setPending([]);
       setItemsKey((k) => k + 1);
       setShopKey((k) => k + 1);
@@ -78,7 +82,12 @@ export default function RpgTab({ guildId, info, onProfile }: { guildId: string; 
         <p className="relative text-sm text-violet-100 mt-1">— {s.subtitle} —</p>
         <p className="relative text-xs text-violet-200/80 mt-4 leading-relaxed whitespace-pre-line">{s.intro_text.split('\n').slice(0, 2).join('\n')}</p>
         <button
-          onClick={() => router.push(`/member/${guildId}/rpg`)}
+          onClick={() => {
+            if (info.display_name !== undefined) {
+              stashRpgInfo(guildId, { ...info, pending_rewards: pending });
+            }
+            router.push(`/member/${guildId}/rpg`);
+          }}
           className="relative mt-5 inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-900 font-black active:scale-95 transition"
         >
           <Play className="w-5 h-5" /> {save ? 'つづきから遊ぶ' : 'はじめる'}

@@ -41,7 +41,7 @@ export const H = 480;
 const S = 2; // ドットの拡大率
 const T = TILE * S; // 画面上の1タイル（32px）
 const FONT = '"DotGothic16", "Hiragino Kaku Gothic ProN", "Noto Sans JP", monospace';
-const WALK_MS = 210;
+const WALK_MS = 165;
 /** 戦闘画面の床の高さ（敵の足元） */
 const FLOOR = 246;
 
@@ -205,7 +205,7 @@ class Input {
   down(k: Key) {
     if (!this.held.has(k)) {
       this.pressed.add(k);
-      this.repeatAt.set(k, performance.now() + 320);
+      this.repeatAt.set(k, performance.now() + 240);
     }
     this.held.add(k);
   }
@@ -231,7 +231,7 @@ class Input {
     if (this.hit(k)) return true;
     const at = this.repeatAt.get(k);
     if (this.held.has(k) && at !== undefined && performance.now() >= at) {
-      this.repeatAt.set(k, performance.now() + 90);
+      this.repeatAt.set(k, performance.now() + 70);
       return true;
     }
     return false;
@@ -265,7 +265,7 @@ class DialogModal implements Modal {
       this.lines = this.pages.map((p) => wrapText(g.ctx, p, W - 88));
     }
     const total = this.lines[this.page].join('').length;
-    this.shown = Math.min(total, this.shown + dt * 0.055);
+    this.shown = Math.min(total, this.shown + dt * 0.095);
     if (g.input.hit('a') || g.input.hit('b')) {
       if (this.shown < total) this.shown = total;
       else if (this.page < this.pages.length - 1) {
@@ -349,6 +349,8 @@ class ListModal implements Modal {
   done = false;
   idx: number;
   private top = 0;
+  private promptCache: { text: string; maxW: number; lines: string[] } | null = null;
+  private descCache: { text: string; lines: string[] } | null = null;
   constructor(
     public o: ListOpts,
     private resolve: (i: number) => void
@@ -387,8 +389,12 @@ class ListModal implements Modal {
     if (prompt) {
       const r = this.o.promptRect ?? { x: 16, y: H - 150, w: W - 32, h: 136 };
       drawWindow(ctx, r.x, r.y, r.w, r.h);
-      ctx.font = font(21);
-      wrapText(ctx, prompt, r.w - 56)
+      const maxW = r.w - 56;
+      if (!this.promptCache || this.promptCache.text !== prompt || this.promptCache.maxW !== maxW) {
+        ctx.font = font(21);
+        this.promptCache = { text: prompt, maxW, lines: wrapText(ctx, prompt, maxW) };
+      }
+      this.promptCache.lines
         .slice(0, Math.floor((r.h - 20) / 28))
         .forEach((ln, i) => text(ctx, ln, r.x + 24, r.y + 18 + i * 28, '#f4f0ff', 21));
     }
@@ -416,10 +422,11 @@ class ListModal implements Modal {
       const d = desc(this.idx);
       if (d) {
         drawWindow(ctx, 16, H - 92, W - 32, 78);
-        ctx.font = font(18);
-        wrapText(ctx, d, W - 80)
-          .slice(0, 2)
-          .forEach((ln, i) => text(ctx, ln, 36, H - 76 + i * 26, '#dcd6f0', 18));
+        if (!this.descCache || this.descCache.text !== d) {
+          ctx.font = font(18);
+          this.descCache = { text: d, lines: wrapText(ctx, d, W - 80).slice(0, 2) };
+        }
+        this.descCache.lines.forEach((ln, i) => text(ctx, ln, 36, H - 76 + i * 26, '#dcd6f0', 18));
       }
     }
   }
@@ -444,28 +451,33 @@ class ViewModal implements Modal {
   }
 }
 
-/** 戦闘中のメッセージ（少し待つか A で次へ） */
+/** 戦闘中のメッセージ（少し待つか A/B で次へ） */
 class BattleMsgModal implements Modal {
   done = false;
   private t = 0;
+  private ms: number;
+  private lines: string[] | null = null;
   constructor(
     private msg: string,
-    private ms: number,
+    ms: number,
     private resolve: () => void
-  ) {}
+  ) {
+    this.ms = Math.max(280, Math.round(ms * 0.72));
+  }
   update(g: Game, dt: number) {
     this.t += dt;
-    if (this.t > this.ms || (this.t > 120 && g.input.hit('a'))) {
+    if (this.t > this.ms || (this.t > 60 && (g.input.hit('a') || g.input.hit('b')))) {
       this.done = true;
       this.resolve();
     }
   }
   render(g: Game, ctx: CanvasRenderingContext2D) {
     drawWindow(ctx, 16, H - 124, W - 32, 110);
-    ctx.font = font(21);
-    wrapText(ctx, this.msg, W - 88)
-      .slice(0, 3)
-      .forEach((ln, i) => text(ctx, ln, 40, H - 104 + i * 28, '#f4f0ff', 21));
+    if (!this.lines) {
+      ctx.font = font(21);
+      this.lines = wrapText(ctx, this.msg, W - 88).slice(0, 3);
+    }
+    this.lines.forEach((ln, i) => text(ctx, ln, 40, H - 104 + i * 28, '#f4f0ff', 21));
   }
 }
 
@@ -542,7 +554,7 @@ export class Game {
   npcs: Actor[] = [];
 
   private tiles!: TileAtlas;
-  private monsters!: Record<string, HTMLCanvasElement>;
+  private monsters: Record<string, HTMLCanvasElement> | null = null;
   private objects!: Record<string, HTMLCanvasElement>;
   private spriteCache = new Map<string, Sprite>();
   /** 会話中の相手（会話ウィンドウに顔を出す） */
@@ -552,6 +564,16 @@ export class Game {
   private nightCastle: HTMLCanvasElement | null = null;
   private rendered: RenderedMap | null = null;
   private darkCanvas: HTMLCanvasElement | null = null;
+  private lightMaskCanvas: HTMLCanvasElement | null = null;
+  private coloredLightCache = new Map<string, HTMLCanvasElement>();
+  private fireflySprite: HTMLCanvasElement | null = null;
+  private vignetteCache = new Map<boolean, HTMLCanvasElement>();
+  private cachedSkyGrad: CanvasGradient | null = null;
+  private cachedTintGrads = new Map<string, CanvasGradient>();
+  private endingWrapCache: { len: number; lines: string[][] } = { len: -1, lines: [] };
+  private netBusy = 0;
+  private netBusySince = 0;
+  private warmTimer: ReturnType<typeof setTimeout> | null = null;
   private modals: Modal[] = [];
   private timers: { at: number; resolve: () => void }[] = [];
   private busy = false;
@@ -579,12 +601,29 @@ export class Game {
     for (let i = 0; i < 90; i++) this.stars.push({ x: r() * W, y: r() * H * 0.75, s: r() < 0.15 ? 2 : 1, p: r() * 6 });
   }
 
+  private getMonsters(): Record<string, HTMLCanvasElement> {
+    if (!this.monsters) this.monsters = buildMonsters();
+    return this.monsters;
+  }
+
+  private async net<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.netBusy === 0) this.netBusySince = performance.now();
+    this.netBusy++;
+    try {
+      return await fn();
+    } finally {
+      this.netBusy = Math.max(0, this.netBusy - 1);
+    }
+  }
+
   // ───── ライフサイクル ─────
 
   start() {
     this.tiles = buildTiles();
-    this.monsters = buildMonsters();
     this.objects = buildObjects();
+    this.warmTimer = setTimeout(() => {
+      if (!this.destroyed) this.getMonsters();
+    }, 50);
     this.last = performance.now();
     const loop = (now: number) => {
       if (this.destroyed) return;
@@ -601,6 +640,10 @@ export class Game {
 
   destroy() {
     this.destroyed = true;
+    if (this.warmTimer !== null) {
+      clearTimeout(this.warmTimer);
+      this.warmTimer = null;
+    }
     cancelAnimationFrame(this.raf);
     this.audio?.close().catch(() => {});
   }
@@ -807,7 +850,7 @@ export class Game {
   async saveGame(): Promise<boolean> {
     this.syncPosition();
     try {
-      return await this.o.onSave(JSON.parse(JSON.stringify(this.save)));
+      return await this.net(() => this.o.onSave(JSON.parse(JSON.stringify(this.save))));
     } catch {
       return false;
     }
@@ -900,7 +943,7 @@ export class Game {
     this.sfx('door');
     await this.fadeTo(1);
     this.loadMap(id, x, y, dir);
-    await this.wait(80);
+    await this.wait(30);
     await this.fadeTo(0);
   }
 
@@ -928,7 +971,7 @@ export class Game {
   private async main() {
     // フォントの読み込みを少し待つ（無くても動く）
     try {
-      await Promise.race([document.fonts.load(`20px ${FONT}`), new Promise((r) => setTimeout(r, 2500))]);
+      await Promise.race([document.fonts.load(`20px ${FONT}`), new Promise((r) => setTimeout(r, 300))]);
     } catch {}
     this.mode = 'title';
     await this.fadeTo(0);
@@ -1088,7 +1131,7 @@ export class Game {
     }
     // フェード
     if (this.fade !== this.fadeTarget) {
-      const step = dt / 260;
+      const step = dt / 180;
       this.fade = this.fade < this.fadeTarget ? Math.min(this.fadeTarget, this.fade + step) : Math.max(this.fadeTarget, this.fade - step);
     } else if (this.fadeResolve) {
       const r = this.fadeResolve;
@@ -1121,6 +1164,33 @@ export class Game {
     if (this.mode === 'field') this.updateActors(dt, !this.busy && this.fade === 0);
   }
 
+  private tryWalkHeld(p: Actor) {
+    const dirKey: [Key, Dir][] = [
+      ['down', 0],
+      ['left', 1],
+      ['right', 2],
+      ['up', 3],
+    ];
+    const held = dirKey.find(([k]) => this.input.held.has(k));
+    if (!held) return;
+    const d = held[1];
+    p.dir = d;
+    const [dx, dy] = DIRS[d];
+    const nx = p.x + dx;
+    const ny = p.y + dy;
+    const warp = this.map.warps.find((w) => w.x === nx && w.y === ny);
+    const why = warp?.block?.(this.save) ?? null;
+    if (why) {
+      this.runScript(() => this.say(why));
+    } else if (!this.blocked(nx, ny, p) || (warp && !this.npcs.some((n) => n.x === nx && n.y === ny))) {
+      p.fromX = p.x;
+      p.fromY = p.y;
+      p.x = nx;
+      p.y = ny;
+      p.moving = 0.0001;
+    }
+  }
+
   private updateActors(dt: number, control: boolean) {
     const p = this.player;
     if (!p) return;
@@ -1131,37 +1201,17 @@ export class Game {
         p.moving = 0;
         p.frame ^= 1;
         this.onStep();
+        if (control && !this.busy && this.fade === 0 && !this.modals.length) {
+          this.tryWalkHeld(p);
+        }
       }
     } else if (control) {
-      const dirKey: [Key, Dir][] = [
-        ['down', 0],
-        ['left', 1],
-        ['right', 2],
-        ['up', 3],
-      ];
-      // 最後に押した方向を優先したいので、押している方向のうち先に見つかったもの
-      const held = dirKey.find(([k]) => this.input.held.has(k));
       if (this.input.hit('a')) {
         this.interact();
       } else if (this.input.hit('b')) {
         this.runScript(() => this.fieldMenu());
-      } else if (held) {
-        const d = held[1];
-        p.dir = d;
-        const [dx, dy] = DIRS[d];
-        const nx = p.x + dx;
-        const ny = p.y + dy;
-        const warp = this.map.warps.find((w) => w.x === nx && w.y === ny);
-        const why = warp?.block?.(this.save) ?? null;
-        if (why) {
-          this.runScript(() => this.say(why));
-        } else if (!this.blocked(nx, ny, p) || (warp && !this.npcs.some((n) => n.x === nx && n.y === ny))) {
-          p.fromX = p.x;
-          p.fromY = p.y;
-          p.x = nx;
-          p.y = ny;
-          p.moving = 0.0001;
-        }
+      } else {
+        this.tryWalkHeld(p);
       }
     }
     // NPC がうろうろする
@@ -1255,7 +1305,7 @@ export class Game {
     if (gp && this.o.server?.gather) {
       const srv = this.o.server;
       this.runScript(async () => {
-        const r = await srv.gather!(gp.id);
+        const r = await this.net(() => srv.gather!(gp.id));
         if (typeof r === 'string') {
           await this.say(`${gp.label}。\n……${r}`);
           return;
@@ -1321,10 +1371,11 @@ export class Game {
     if (c !== 0) return;
     await this.fadeTo(1);
     this.fullHeal();
-    await this.wait(500);
+    const savePromise = this.saveGame();
+    await this.wait(350);
     await this.fadeTo(0);
     this.sfx('heal');
-    const ok = await this.saveGame();
+    const ok = await savePromise;
     await this.say(ok ? 'ぐっすり眠って元気になった！\n（記録しました）' : 'ぐっすり眠って元気になった！\n（記録に失敗しました。通信を確かめてください）');
   }
 
@@ -1415,7 +1466,7 @@ export class Game {
         continue;
       }
       if (!changed) continue;
-      const r = await this.o.onAllocate(draft);
+      const r = await this.net(() => this.o.onAllocate!(draft));
       if (typeof r === 'string') {
         this.sfx('buzz');
         await this.say(r);
@@ -1477,7 +1528,7 @@ export class Game {
       if (i < 0) return;
       sel = i;
       const [slot, label] = slots[i];
-      const inv = await srv.inventory();
+      const inv = await this.net(() => srv.inventory());
       if (typeof inv === 'string') {
         await this.say(inv);
         return;
@@ -1502,7 +1553,7 @@ export class Game {
         },
       });
       if (j < 0) continue;
-      const r = await srv.equip(slot, j === 0 ? null : owned[j - 1].inv_id);
+      const r = await this.net(() => srv.equip(slot, j === 0 ? null : owned[j - 1].inv_id));
       if (typeof r === 'string') {
         this.sfx('buzz');
         await this.say(r);
@@ -1517,7 +1568,7 @@ export class Game {
   private async serverShop() {
     const srv = this.o.server;
     if (!srv) return;
-    const data = await srv.shop();
+    const data = await this.net(() => srv.shop());
     if (typeof data === 'string') {
       await this.say(data);
       return;
@@ -1555,7 +1606,7 @@ export class Game {
       const l = ls[i];
       const c = await this.choose(`${l.item.name}を ${l.price} ${cur} で買いますか？\n（サーバーの通貨で払います）`, ['買う', 'やめる'], true);
       if (c !== 0) continue;
-      const r = await srv.buy(l.id);
+      const r = await this.net(() => srv.buy(l.id));
       if (typeof r === 'string') {
         this.sfx('buzz');
         await this.say(r);
@@ -1583,7 +1634,7 @@ export class Game {
 
   private async craftMenu() {
     const srv = this.o.server!;
-    const data = await srv.recipes!();
+    const data = await this.net(() => srv.recipes!());
     if (typeof data === 'string') {
       await this.say(data);
       return;
@@ -1622,7 +1673,7 @@ export class Game {
       const r = rs[i];
       const ok = await this.choose(`${name(r.output.item_id)}を作りますか？\n（素材を使います）`, ['つくる', 'やめる'], true);
       if (ok !== 0) continue;
-      const res = await srv.craft!(r.id);
+      const res = await this.net(() => srv.craft!(r.id));
       if (typeof res === 'string') {
         this.sfx('buzz');
         await this.say(res);
@@ -1645,7 +1696,7 @@ export class Game {
   private async readTomes(onlyId?: string) {
     const srv = this.o.server!;
     if (!srv.learn) return;
-    const inv = await srv.inventory();
+    const inv = await this.net(() => srv.inventory());
     if (typeof inv === 'string') {
       await this.say(inv);
       return;
@@ -1670,7 +1721,7 @@ export class Game {
       if (i < 0) return;
       pick = tomes[i];
     }
-    const r = await srv.learn(pick.inv_id);
+    const r = await this.net(() => srv.learn!(pick.inv_id));
     if (typeof r === 'string') {
       this.sfx('buzz');
       await this.say(r);
@@ -1768,7 +1819,7 @@ export class Game {
       return;
     }
     for (;;) {
-      const o = await srv.pvp();
+      const o = await this.net(() => srv.pvp!());
       if (typeof o === 'string') {
         await this.say(o, clerk);
         return;
@@ -1797,7 +1848,7 @@ export class Game {
         continue;
       }
       if (c === 2) {
-        const r = await srv.pvpOptOut(!o.opt_out);
+        const r = await this.net(() => srv.pvpOptOut!(!o.opt_out));
         await this.say(
           typeof r === 'string'
             ? r
@@ -1826,7 +1877,7 @@ export class Game {
         desc: (k) => `${ATTRS[o.opponents[k].attr].name}属性　今日はあと${o.opponents[k].left_today}回挑めます`,
       });
       if (i < 0) continue;
-      const v = await srv.pvpStart(o.opponents[i].user_id);
+      const v = await this.net(() => srv.pvpStart!(o.opponents[i].user_id));
       if (typeof v === 'string') {
         await this.say(v, clerk);
         continue;
@@ -1871,7 +1922,7 @@ export class Game {
     while (!v.over) {
       const move = await this.pvpCommand(b.pvp!);
       if (!move) continue;
-      const r = await srv.pvpAct!(v.match_id, move);
+      const r = await this.net(() => srv.pvpAct!(v.match_id, move));
       if (typeof r === 'string') {
         await this.bmsg(`${r}\n（闘技場の受付で、続きから戦えます）`, 1800);
         break;
@@ -2169,6 +2220,10 @@ export class Game {
     const bonusRate = challengeRewardRate(this.save.challenge);
     if (result === 'win') {
       this.sfx('win');
+      // 勝利メッセージや経験値表示の間に裏で素材ドロップ通信を進める
+      const srv = this.o.server;
+      const shouldDrop = !!srv?.drop && !opts.sparring && !opts.boss && !group.every((k) => k === 'dummy');
+      const dropPromise = shouldDrop ? srv!.drop!(group).catch(() => '通信に失敗しました。') : null;
       const expRate = (this.settings.exp_rate / 100) * bonusRate;
       const goldRate = (this.settings.gold_rate / 100) * bonusRate;
       const exp = Math.round(b.enemies.reduce((a, e) => a + e.def.exp, 0) * expRate * (opts.sparring ? 0.8 : 1));
@@ -2185,9 +2240,8 @@ export class Game {
       }
       await this.gainExp(exp);
       // サーバーの素材（練習の戦いでは落とさない。失敗・上限は黙って進む）
-      const srv = this.o.server;
-      if (srv?.drop && !opts.sparring && !opts.boss && !group.every((k) => k === 'dummy')) {
-        const r = await srv.drop(group);
+      if (dropPromise) {
+        const r = await this.net(() => dropPromise);
         if (typeof r !== 'string') {
           for (const it of r.items) {
             this.sfx('chest');
@@ -2534,6 +2588,10 @@ export class Game {
       drawWindow(ctx, (W - w) / 2, 20, w, 44);
       text(ctx, this.toastMsg.text, W / 2, 32, '#f0d060', 18, 'center');
     }
+    if (this.netBusy > 0 && performance.now() - this.netBusySince >= 150) {
+      drawWindow(ctx, W - 122, H - 46, 110, 34, 0.88);
+      text(ctx, '通信中...', W - 67, H - 37, '#f0d060', 16, 'center');
+    }
     if (this.fade > 0) {
       ctx.fillStyle = `rgba(4, 2, 14, ${this.fade})`;
       ctx.fillRect(0, 0, W, H);
@@ -2541,11 +2599,14 @@ export class Game {
   }
 
   private skyGradient(ctx: CanvasRenderingContext2D) {
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#07051a');
-    g.addColorStop(0.6, '#1d1450');
-    g.addColorStop(1, '#3a2a6a');
-    return g;
+    if (!this.cachedSkyGrad) {
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, '#07051a');
+      g.addColorStop(0.6, '#1d1450');
+      g.addColorStop(1, '#3a2a6a');
+      this.cachedSkyGrad = g;
+    }
+    return this.cachedSkyGrad;
   }
 
   private drawSky(ctx: CanvasRenderingContext2D) {
@@ -2635,13 +2696,19 @@ export class Game {
     this.drawSky(ctx);
     if (!this.ending) return;
     const lines = this.ending.lines;
-    const visible = lines.slice(-9);
-    ctx.font = font(20);
+    if (this.endingWrapCache.len !== lines.length) {
+      ctx.font = font(20);
+      this.endingWrapCache = {
+        len: lines.length,
+        lines: lines.slice(-9).map((ln) => wrapText(ctx, ln, W - 100)),
+      };
+    }
+    const visible = this.endingWrapCache.lines;
     let y = 60;
-    visible.forEach((ln, i) => {
+    visible.forEach((wrapped, i) => {
       const a = Math.min(1, 0.35 + (i + 1) / visible.length);
       ctx.globalAlpha = a;
-      for (const w of wrapText(ctx, ln, W - 100)) {
+      for (const w of wrapped) {
         text(ctx, w, W / 2, y, '#efe8ff', 20, 'center');
         y += 28;
       }
@@ -2663,6 +2730,103 @@ export class Game {
     return { cx: Math.round(cx), cy: Math.round(cy) };
   }
 
+  private drawMapLayer(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, cx: number, cy: number) {
+    const mw = img.width * S;
+    const mh = img.height * S;
+    if (mw <= W && mh <= H) {
+      ctx.drawImage(img, -cx, -cy, mw, mh);
+      return;
+    }
+    const sx0 = Math.max(0, Math.floor(cx / S));
+    const sy0 = Math.max(0, Math.floor(cy / S));
+    const sx1 = Math.min(img.width, Math.ceil((cx + W) / S));
+    const sy1 = Math.min(img.height, Math.ceil((cy + H) / S));
+    const sw = sx1 - sx0;
+    const sh = sy1 - sy0;
+    if (sw <= 0 || sh <= 0) return;
+    ctx.drawImage(img, sx0, sy0, sw, sh, sx0 * S - cx, sy0 * S - cy, sw * S, sh * S);
+  }
+
+  private getLightMask(): HTMLCanvasElement {
+    if (!this.lightMaskCanvas) {
+      const cv = document.createElement('canvas');
+      cv.width = 128;
+      cv.height = 128;
+      const c = cv.getContext('2d')!;
+      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.55, 'rgba(255,255,255,0.75)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 128, 128);
+      this.lightMaskCanvas = cv;
+    }
+    return this.lightMaskCanvas;
+  }
+
+  private getColoredLight(color: string): HTMLCanvasElement {
+    let cv = this.coloredLightCache.get(color);
+    if (!cv) {
+      cv = document.createElement('canvas');
+      cv.width = 128;
+      cv.height = 128;
+      const c = cv.getContext('2d')!;
+      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, `rgba(${color},0.32)`);
+      g.addColorStop(1, `rgba(${color},0)`);
+      c.fillStyle = g;
+      c.fillRect(0, 0, 128, 128);
+      this.coloredLightCache.set(color, cv);
+    }
+    return cv;
+  }
+
+  private getVignette(dark: boolean): HTMLCanvasElement {
+    let cv = this.vignetteCache.get(dark);
+    if (!cv) {
+      cv = document.createElement('canvas');
+      cv.width = W;
+      cv.height = H;
+      const c = cv.getContext('2d')!;
+      const v = c.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.92);
+      v.addColorStop(0, 'rgba(0,0,0,0)');
+      v.addColorStop(1, dark ? 'rgba(0,0,10,0.55)' : 'rgba(10,5,30,0.38)');
+      c.fillStyle = v;
+      c.fillRect(0, 0, W, H);
+      this.vignetteCache.set(dark, cv);
+    }
+    return cv;
+  }
+
+  private getTintGrad(ctx: CanvasRenderingContext2D, key: string, c0: string, c1: string): CanvasGradient {
+    let g = this.cachedTintGrads.get(key);
+    if (!g) {
+      g = ctx.createLinearGradient(0, 0, W, H);
+      g.addColorStop(0, c0);
+      g.addColorStop(1, c1);
+      this.cachedTintGrads.set(key, g);
+    }
+    return g;
+  }
+
+  private getFireflySprite(): HTMLCanvasElement {
+    if (!this.fireflySprite) {
+      const cv = document.createElement('canvas');
+      cv.width = 24;
+      cv.height = 24;
+      const c = cv.getContext('2d')!;
+      const g = c.createRadialGradient(12, 12, 0, 12, 12, 12);
+      g.addColorStop(0, 'rgba(220,255,120,0.55)');
+      g.addColorStop(1, 'rgba(220,255,120,0)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 24, 24);
+      c.fillStyle = 'rgba(255,255,200,1)';
+      c.fillRect(11, 11, 3, 3);
+      this.fireflySprite = cv;
+    }
+    return this.fireflySprite;
+  }
+
   private drawField(ctx: CanvasRenderingContext2D) {
     ctx.fillStyle = '#07051a';
     ctx.fillRect(0, 0, W, H);
@@ -2670,10 +2834,8 @@ export class Game {
     const { cx, cy } = this.camera();
     const frame = Math.floor(this.time / 500) % 2;
     const rm = this.rendered!;
-    const mw = this.map.tiles[0].length * T;
-    const mh = this.map.tiles.length * T;
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(rm.base[frame], -cx, -cy, mw, mh);
+    this.drawMapLayer(ctx, rm.base[frame], cx, cy);
     // 宝箱
     for (const c of this.map.chests) {
       const img = this.hasFlag(`chest_${c.id}`) ? this.objects.chest_open : this.objects.chest;
@@ -2696,7 +2858,7 @@ export class Game {
     // キャラ（下にいるものを手前に）
     const actors = [...this.npcs, this.player].sort((a, b) => this.actorY(a) - this.actorY(b));
     for (const a of actors) this.drawActor(ctx, a, cx, cy);
-    ctx.drawImage(rm.over, -cx, -cy, mw, mh);
+    this.drawMapLayer(ctx, rm.over, cx, cy);
     this.drawAtmosphere(ctx, cx, cy);
     // 学院祭の飾り
     if (this.map.id === 'campus' && this.save.chapter === 2) this.drawFestival(ctx, cx, cy);
@@ -2757,18 +2919,17 @@ export class Game {
         this.darkCanvas.height = H;
       }
       const d = this.darkCanvas.getContext('2d')!;
+      const mask = this.getLightMask();
       d.globalCompositeOperation = 'source-over';
+      d.globalAlpha = 1;
       d.clearRect(0, 0, W, H);
       d.fillStyle = m.bg === 'tower' ? 'rgba(10,6,30,0.80)' : 'rgba(6,4,16,0.84)';
       d.fillRect(0, 0, W, H);
       d.globalCompositeOperation = 'destination-out';
       const hole = (x: number, y: number, r: number, a = 1) => {
-        const g = d.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, `rgba(0,0,0,${a})`);
-        g.addColorStop(0.55, `rgba(0,0,0,${a * 0.75})`);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        d.fillStyle = g;
-        d.fillRect(x - r, y - r, r * 2, r * 2);
+        if (x < -r || x > W + r || y < -r || y > H + r) return;
+        d.globalAlpha = a;
+        d.drawImage(mask, x - r, y - r, r * 2, r * 2);
       };
       const p = this.player;
       const ppx = (p.moving > 0 ? p.fromX + (p.x - p.fromX) * p.moving : p.x) * T + T / 2 - cx;
@@ -2778,6 +2939,7 @@ export class Game {
         const fl = l.flicker ? 1 + Math.sin(t / 90 + l.x * 3) * 0.05 + Math.sin(t / 37 + l.y) * 0.03 : 1 + Math.sin(t / 700 + l.x) * 0.06;
         hole(l.x * T - cx, l.y * T - cy, l.r * T * fl, 0.95);
       }
+      d.globalAlpha = 1;
       ctx.drawImage(this.darkCanvas, 0, 0);
       // 色つきの光
       ctx.save();
@@ -2787,37 +2949,25 @@ export class Game {
         const y = l.y * T - cy;
         const r = l.r * T * 0.8 * (l.flicker ? 1 + Math.sin(t / 80 + l.x) * 0.06 : 1);
         if (x < -r || x > W + r || y < -r || y > H + r) continue;
-        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, `rgba(${l.color},0.32)`);
-        g.addColorStop(1, `rgba(${l.color},0)`);
-        ctx.fillStyle = g;
-        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        ctx.drawImage(this.getColoredLight(l.color), x - r, y - r, r * 2, r * 2);
       }
       ctx.restore();
     } else if (m.bg === 'hall') {
       // 室内: 窓からのあたたかい光
-      const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, 'rgba(255,220,150,0.10)');
-      g.addColorStop(1, 'rgba(40,20,60,0.12)');
-      ctx.fillStyle = g;
+      ctx.fillStyle = this.getTintGrad(ctx, 'hall', 'rgba(255,220,150,0.10)', 'rgba(40,20,60,0.12)');
       ctx.fillRect(0, 0, W, H);
     } else if (outdoor) {
       // 外: 日ざし（学院祭は夕暮れ）
       const evening = this.save.chapter === 2 && m.id === 'campus';
-      const g = ctx.createLinearGradient(0, 0, W, H);
-      g.addColorStop(0, evening ? 'rgba(255,140,80,0.20)' : 'rgba(255,240,190,0.10)');
-      g.addColorStop(1, evening ? 'rgba(80,30,120,0.22)' : 'rgba(30,40,90,0.08)');
-      ctx.fillStyle = g;
+      ctx.fillStyle = evening
+        ? this.getTintGrad(ctx, 'evening', 'rgba(255,140,80,0.20)', 'rgba(80,30,120,0.22)')
+        : this.getTintGrad(ctx, 'outdoor', 'rgba(255,240,190,0.10)', 'rgba(30,40,90,0.08)');
       ctx.fillRect(0, 0, W, H);
     }
     // 舞う粒
     this.drawParticles(ctx, cx, cy);
     // 周辺を少し暗く
-    const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.92);
-    v.addColorStop(0, 'rgba(0,0,0,0)');
-    v.addColorStop(1, m.dark ? 'rgba(0,0,10,0.55)' : 'rgba(10,5,30,0.38)');
-    ctx.fillStyle = v;
-    ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(this.getVignette(!!m.dark), 0, 0);
   }
 
   private drawParticles(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
@@ -2827,6 +2977,11 @@ export class Game {
     const n = kind === 'petal' ? 26 : kind === 'firefly' ? 22 : kind === 'dust' ? 30 : 16;
     const ox = -((cx * 0.6) % W);
     const oy = -((cy * 0.6) % H);
+    const sprite = kind === 'firefly' ? this.getFireflySprite() : null;
+    if (kind === 'firefly') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+    }
     for (let i = 0; i < n; i++) {
       const seed = i * 9301 + 49297;
       const r1 = ((seed * 233) % 1000) / 1000;
@@ -2845,16 +3000,9 @@ export class Game {
         x = (((r1 * W + Math.sin(t / (1500 + r3 * 900) + i) * 60 + ox) % W) + W) % W;
         y = (((r2 * H + Math.cos(t / (1700 + r1 * 900) + i * 1.3) * 40 + oy) % H) + H) % H;
         const a = Math.max(0, Math.sin(t / (500 + r3 * 400) + i * 7));
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const g = ctx.createRadialGradient(x, y, 0, x, y, 12);
-        g.addColorStop(0, `rgba(220,255,120,${0.55 * a})`);
-        g.addColorStop(1, 'rgba(220,255,120,0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(x - 12, y - 12, 24, 24);
-        ctx.fillStyle = `rgba(255,255,200,${a})`;
-        ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3);
-        ctx.restore();
+        if (a <= 0.01) continue;
+        ctx.globalAlpha = a;
+        ctx.drawImage(sprite!, Math.round(x) - 12, Math.round(y) - 12);
       } else {
         const sp = kind === 'dust' ? 0.006 : 0.015;
         y = H - (((r2 * H + t * sp * (0.6 + r3)) % (H + 20)) - 10);
@@ -2871,6 +3019,9 @@ export class Game {
         const sz = kind === 'dust' ? 2 : 2 + (i % 2);
         ctx.fillRect(Math.round(x), Math.round(y), sz, sz);
       }
+    }
+    if (kind === 'firefly') {
+      ctx.restore();
     }
   }
 
@@ -2907,7 +3058,7 @@ export class Game {
     const sx = Math.round(fx * T - cx);
     const sy = Math.round(fy * T - cy);
     if (a.monster) {
-      const img = this.monsters[a.monster];
+      const img = this.getMonsters()[a.monster];
       const sc = img.width >= 48 ? 1.5 : 2;
       const w = img.width * sc;
       const bob = Math.round(Math.sin(this.time / 400) * 3);
@@ -3029,7 +3180,7 @@ export class Game {
     // 敵
     b.enemies.forEach((e, i) => {
       if (!e.alive && e.dying <= 0) return;
-      const img = e.img ?? this.monsters[e.def.sprite];
+      const img = e.img ?? this.getMonsters()[e.def.sprite];
       const sc = e.img ? 6 : img.width >= 48 ? 3.2 : b.enemies.length >= 3 ? 3.4 : 4;
       const w = img.width * sc;
       const h = img.height * sc;

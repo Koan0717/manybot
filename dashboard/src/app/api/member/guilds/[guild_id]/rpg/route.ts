@@ -32,9 +32,12 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
   const { guildId, session, member } = access;
   try {
     const pool = await getPool(guildId);
-    const settings = await loadRpgSettings(pool, guildId);
+    const [settings, roleKinds] = await Promise.all([
+      loadRpgSettings(pool, guildId),
+      loadRoleKinds(pool, guildId),
+    ]);
     if (!settings.is_enabled) return NextResponse.json({ enabled: false });
-    const rank = rankOf(member.roles, await loadRoleKinds(pool, guildId));
+    const rank = rankOf(member.roles, roleKinds);
     const [save, claimed, casino, npcs, avatar, profile, pending_rewards, staff_role] = await Promise.all([
       loadRpgSave(pool, guildId, session.discord_id),
       claimedMilestones(pool, guildId, session.discord_id),

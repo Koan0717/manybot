@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getPool } from '@/lib/db';
 import { requireGuildMember } from '@/lib/memberAuth';
-import { consumeJoinIntent, ensureBoardGameTable } from '@/lib/boardgames/web';
+import { consumeJoinIntent } from '@/lib/boardgames/web';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +14,6 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
   if (!access.ok) return access.response;
   try {
     const pool = await getPool(access.guildId);
-    await ensureBoardGameTable(pool);
     return NextResponse.json({ game_id: await consumeJoinIntent(pool, access.guildId, access.session.discord_id) });
   } catch (e) {
     console.error('boardgame join intent failed:', e);
