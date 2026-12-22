@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
-import { DiscordApiError, botRequest, listBotGuilds } from '@/lib/discordApi';
+import { DiscordApiError, fetchGuildMemberCached, listBotGuilds } from '@/lib/discordApi';
 import { getMemberSession, jsonError } from '@/lib/memberAuth';
 
 export const dynamic = 'force-dynamic';
+
+const MAX_CONCURRENCY = 5;
 
 /**
  * GET /api/member/guilds
@@ -19,14 +21,19 @@ export async function GET(request: Request) {
     const guilds: typeof botGuilds = [];
     // 確かめられなかったサーバー（混雑による一時的なエラーなど）。画面側は保存済みの一覧にあればそのまま残す
     const unknown: string[] = [];
+    let index = 0;
+    const workerCount = Math.min(MAX_CONCURRENCY, botGuilds.length);
     await Promise.all(
-      botGuilds.map(async (g) => {
-        try {
-          await botRequest(`/guilds/${g.id}/members/${session.discord_id}`);
-          guilds.push(g);
-        } catch (e) {
-          if (e instanceof DiscordApiError && (e.status === 404 || e.status === 403)) return;
-          unknown.push(g.id);
+      Array.from({ length: workerCount }, async () => {
+        while (index < botGuilds.length) {
+          const g = botGuilds[index++];
+          try {
+            await fetchGuildMemberCached(g.id, session.discord_id);
+            guilds.push(g);
+          } catch (e) {
+            if (e instanceof DiscordApiError && (e.status === 404 || e.status === 403)) continue;
+            unknown.push(g.id);
+          }
         }
       })
     );

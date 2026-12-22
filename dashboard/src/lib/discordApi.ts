@@ -36,18 +36,43 @@ export interface DiscordRole {
   managed?: boolean;
 }
 
-async function request<T>(path: string, authorization: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API}${path}`, {
-    ...init,
-    headers: { Authorization: authorization, ...(init.headers || {}) },
-    cache: 'no-store',
-  });
-  if (!res.ok) {
-    throw new DiscordApiError(res.status, `Discord API error: ${res.status} ${path.split('?')[0]}`);
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const MAX_RATE_LIMIT_RETRIES = 3;
+
+async function parseRetryDelayMs(res: Response, attempt: number): Promise<number> {
+  const header = res.headers.get('retry-after');
+  const fromHeader = header !== null ? Number(header) : NaN;
+  let sec = Number.isFinite(fromHeader) && fromHeader >= 0 ? fromHeader : NaN;
+  if (!Number.isFinite(sec)) {
+    const body = await res.json().catch(() => null);
+    const fromBody = Number(body?.retry_after);
+    if (Number.isFinite(fromBody) && fromBody >= 0) sec = fromBody;
   }
-  // ロール付与などは成功しても中身が無い（204）
-  if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+  if (!Number.isFinite(sec)) return 500 * (attempt + 1);
+  return Math.min(3000, Math.max(100, Math.ceil(sec * 1000) + 50));
+}
+
+async function request<T>(path: string, authorization: string, init: RequestInit = {}): Promise<T> {
+  for (let attempt = 0; attempt <= MAX_RATE_LIMIT_RETRIES; attempt++) {
+    const res = await fetch(`${API}${path}`, {
+      ...init,
+      headers: { Authorization: authorization, ...(init.headers || {}) },
+      cache: 'no-store',
+    });
+    if (res.status === 429 && attempt < MAX_RATE_LIMIT_RETRIES) {
+      const waitMs = await parseRetryDelayMs(res, attempt);
+      await sleep(waitMs);
+      continue;
+    }
+    if (!res.ok) {
+      throw new DiscordApiError(res.status, `Discord API error: ${res.status} ${path.split('?')[0]}`);
+    }
+    // ロール付与などは成功しても中身が無い（204）
+    if (res.status === 204) return undefined as T;
+    return res.json() as Promise<T>;
+  }
+  throw new DiscordApiError(429, `Discord API error: 429 ${path.split('?')[0]}`);
 }
 
 function botAuthorization(): string {
@@ -61,6 +86,55 @@ export const botRequest = <T>(path: string, init?: RequestInit) =>
 
 export const userRequest = <T>(path: string, accessToken: string) =>
   request<T>(path, `Bearer ${accessToken}`);
+
+const MEMBER_CACHE_TTL_MS = 15_000;
+const MEMBER_CACHE_MAX = 500;
+const memberCache = new Map<string, { value: DiscordGuildMember; expiresAt: number }>();
+const memberInFlight = new Map<string, Promise<DiscordGuildMember>>();
+
+function pruneMemberCache(now: number) {
+  memberCache.forEach((v, k) => {
+    if (v.expiresAt <= now) memberCache.delete(k);
+  });
+  while (memberCache.size >= MEMBER_CACHE_MAX) {
+    const oldest = memberCache.keys().next().value;
+    if (oldest === undefined) break;
+    memberCache.delete(oldest);
+  }
+}
+
+/**
+ * サーバーメンバー取得を短期TTLキャッシュ＋同時呼び出しの統合（in-flight共有）付きで行う。
+ * アクティビティ起動直後に複数APIが同時にDiscordへ飛んで429になるのを防ぐ。
+ */
+export async function fetchGuildMemberCached(guildId: string, userId: string): Promise<DiscordGuildMember> {
+  const key = `${guildId}:${userId}`;
+  const now = Date.now();
+  const hit = memberCache.get(key);
+  if (hit && hit.expiresAt > now) return hit.value;
+  if (hit) memberCache.delete(key);
+
+  const pending = memberInFlight.get(key);
+  if (pending) return pending;
+
+  const p = botRequest<DiscordGuildMember>(`/guilds/${guildId}/members/${userId}`)
+    .then((member) => {
+      const ts = Date.now();
+      pruneMemberCache(ts);
+      memberCache.set(key, { value: member, expiresAt: ts + MEMBER_CACHE_TTL_MS });
+      return member;
+    })
+    .finally(() => {
+      memberInFlight.delete(key);
+    });
+  memberInFlight.set(key, p);
+  return p;
+}
+
+export function clearGuildMemberCache() {
+  memberCache.clear();
+  memberInFlight.clear();
+}
 
 /** /users/@me/guilds は最大200件ずつなので、after で続きを辿る */
 export async function listAllGuilds(authorization: string): Promise<DiscordGuildSummary[]> {

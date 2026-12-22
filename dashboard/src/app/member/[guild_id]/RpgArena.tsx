@@ -12,16 +12,20 @@ import type { PvpOverview } from '@/lib/rpg/pvpServer';
  */
 export default function RpgArena({ guildId }: { guildId: string }) {
   const [data, setData] = useState<PvpOverview | null>(null);
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
+    setError('');
     try {
       const res = await memberFetch(`/api/member/guilds/${guildId}/rpg/pvp`);
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
       if (d && Array.isArray(d.ranking) && d.record) setData(d);
     } catch (e: any) {
-      toast.error(`闘技場を読み込めませんでした: ${e.message}`);
+      const msg = e?.message || '通信に失敗しました';
+      setError(msg);
+      toast.error(`闘技場を読み込めませんでした: ${msg}`);
     }
   }, [guildId]);
 
@@ -53,7 +57,14 @@ export default function RpgArena({ guildId }: { guildId: string }) {
       <div className="flex items-center gap-1.5 text-sm font-bold">
         <Swords className="w-4 h-4 text-rose-300" /> 闘技場
       </div>
-      {!data ? (
+      {error && !data ? (
+        <div className="flex items-center justify-between gap-2 text-xs text-rose-300 py-2">
+          <span>読み込めませんでした: {error}</span>
+          <button type="button" onClick={load} className="shrink-0 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-bold">
+            再読み込み
+          </button>
+        </div>
+      ) : !data ? (
         <div className="flex justify-center py-4 text-zinc-500">
           <Loader2 className="w-4 h-4 animate-spin" />
         </div>

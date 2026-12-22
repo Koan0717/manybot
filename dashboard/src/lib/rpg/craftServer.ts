@@ -15,14 +15,34 @@ type Fail = { ok: false; error: string; status: number };
 
 /** 基本のレシピを入れたギルド（プールごと） */
 const seeded = new WeakMap<object, Set<string>>();
+const seeding = new WeakMap<object, Map<string, Promise<void>>>();
 async function seedRecipes(q: Queryable, guildId: string) {
   const done = seeded.get(q) ?? new Set<string>();
   if (done.has(guildId)) return;
-  for (const r of BASE_RECIPES) {
-    await q.query('INSERT INTO rpg_recipes (guild_id, id, data) VALUES ($1, $2, $3::jsonb) ON CONFLICT DO NOTHING', [guildId, r.id, JSON.stringify(r)]);
-  }
-  done.add(guildId);
-  seeded.set(q, done);
+  const inflightMap = seeding.get(q) ?? new Map<string, Promise<void>>();
+  seeding.set(q, inflightMap);
+  const existingPromise = inflightMap.get(guildId);
+  if (existingPromise) return existingPromise;
+
+  const p = (async () => {
+    const ids = BASE_RECIPES.map((r) => r.id);
+    const have = new Set<string>();
+    try {
+      const res = await q.query('SELECT id FROM rpg_recipes WHERE guild_id = $1 AND id = ANY($2::text[])', [guildId, ids]);
+      for (const row of res.rows) have.add(String(row.id));
+    } catch {}
+    for (const r of BASE_RECIPES) {
+      if (have.has(r.id)) continue;
+      await q.query('INSERT INTO rpg_recipes (guild_id, id, data) VALUES ($1, $2, $3::jsonb) ON CONFLICT DO NOTHING', [guildId, r.id, JSON.stringify(r)]);
+    }
+    const cur = seeded.get(q) ?? new Set<string>();
+    cur.add(guildId);
+    seeded.set(q, cur);
+  })().finally(() => {
+    inflightMap.delete(guildId);
+  });
+  inflightMap.set(guildId, p);
+  return p;
 }
 
 /** レシピの一覧（並び順・ID 順）。品物の定義が消えた・おかしなレシピは出さない */

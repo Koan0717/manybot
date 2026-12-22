@@ -74,6 +74,7 @@ function ShopRow({ l, busy, onSave, onDelete }: { l: RpgShopListing; busy: boole
 export default function RpgStaff({ guildId, currencyName }: { guildId: string; currencyName: string }) {
   const [view, setView] = useState<StaffView | null>(null);
   const [denied, setDenied] = useState('');
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [banUser, setBanUser] = useState('');
@@ -81,6 +82,7 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
   const [newPrice, setNewPrice] = useState('');
 
   const load = useCallback(async () => {
+    setError('');
     try {
       const res = await memberFetch(`/api/member/guilds/${guildId}/rpg/staff`);
       const d = await res.json().catch(() => ({}));
@@ -88,7 +90,9 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
       if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
       setView(d);
     } catch (e: any) {
-      toast.error(`ショップ管理を読み込めませんでした: ${e.message}`);
+      const msg = e?.message || '通信に失敗しました';
+      setError(msg);
+      toast.error(`ショップ管理を読み込めませんでした: ${msg}`);
     }
   }, [guildId]);
 
@@ -118,6 +122,16 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
   };
 
   if (denied) return <div className={`${card} text-sm text-zinc-400`}>{denied}</div>;
+  if (error && !view) {
+    return (
+      <div className={`${card} flex items-center justify-between gap-2 text-xs text-rose-300`}>
+        <span>ショップ管理を読み込めませんでした: {error}</span>
+        <button type="button" onClick={load} className={`${btn} shrink-0 bg-zinc-800 hover:bg-zinc-700 text-white`}>
+          再読み込み
+        </button>
+      </div>
+    );
+  }
   if (!view) return <Loader2 className="w-5 h-5 animate-spin text-zinc-500 mx-auto" />;
   const manager = view.role === 'manager';
   const listingBody = (l: RpgShopListing) => ({

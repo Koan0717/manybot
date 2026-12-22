@@ -95,17 +95,41 @@ export async function keepMemberSessionAlive(): Promise<void> {
   }
 }
 
-/** /api/member/* 用の fetch。トークンが無効（401）ならセッションを捨てて /login に戻す */
+const RETRY_DELAYS_MS = [350, 800];
+const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** /api/member/* 用の fetch。トークンが無効（401）ならセッションを捨てて /login に戻す。GETのみ一時エラーを自動リトライする */
 export async function memberFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const state = loadMemberState();
   const headers = new Headers(init.headers);
   if (state) headers.set('Authorization', `Bearer ${state.token}`);
-  const res = await fetch(path, { ...init, headers });
-  if (res.status === 401) {
-    clearMemberState();
-    window.location.replace(`/login${window.location.search}`);
+  const method = (init.method ?? 'GET').toUpperCase();
+  const canRetry = method === 'GET';
+  const maxAttempts = canRetry ? RETRY_DELAYS_MS.length + 1 : 1;
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const res = await fetch(path, { ...init, headers });
+      if (res.status === 401) {
+        clearMemberState();
+        window.location.replace(`/login${window.location.search}`);
+        return res;
+      }
+      if (canRetry && RETRYABLE_STATUSES.has(res.status) && attempt < maxAttempts - 1) {
+        await delay(RETRY_DELAYS_MS[attempt]);
+        continue;
+      }
+      return res;
+    } catch (e) {
+      lastError = e;
+      if (!canRetry || attempt >= maxAttempts - 1) throw e;
+      await delay(RETRY_DELAYS_MS[attempt]);
+    }
   }
-  return res;
+  throw lastError;
 }
 
 function stashActivityQuery(search: string) {

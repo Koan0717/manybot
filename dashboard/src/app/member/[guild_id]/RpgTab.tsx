@@ -13,7 +13,7 @@ import RpgArena from './RpgArena';
 import RpgJob from './RpgJob';
 import RpgMarket from './RpgMarket';
 import { CHAPTER_LABELS, RPG_MILESTONES } from '@/lib/rpg/shared';
-import type { RpgSave, RpgSettings } from '@/lib/rpg/shared';
+import type { RpgCharacter, RpgSave, RpgSettings } from '@/lib/rpg/shared';
 import RpgAvatar from './RpgAvatar';
 import RpgStats from './RpgStats';
 import type { RpgProfileView } from '@/lib/rpg/server';
@@ -25,6 +25,7 @@ export interface RpgInfo {
   currency_name: string;
   save: RpgSave | null;
   claimed: string[];
+  avatar?: RpgCharacter | null;
   profile?: RpgProfileView | null;
   pending_rewards?: RpgPendingReward[];
   /** ショップ従業員・統括なら役割（「ショップ管理」タブを出す） */
@@ -143,7 +144,12 @@ export default function RpgTab({ guildId, info, onProfile }: { guildId: string; 
 
       <RpgArena guildId={guildId} />
 
-      <RpgAvatar guildId={guildId} attr={save?.attr} />
+      <RpgAvatar
+        guildId={guildId}
+        attr={save?.attr}
+        initialAllowed={s.allow_custom_avatar}
+        initialAvatar={info.avatar}
+      />
 
       {rewards.length > 0 && (
         <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-4">

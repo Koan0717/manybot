@@ -27,6 +27,7 @@ export default function RpgMarket({
   onChanged?: () => void;
 }) {
   const [market, setMarket] = useState<MarketOverview | null>(null);
+  const [error, setError] = useState('');
   const [items, setItems] = useState<RpgOwnedItem[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [invId, setInvId] = useState('');
@@ -34,6 +35,7 @@ export default function RpgMarket({
   const [price, setPrice] = useState('');
 
   const load = useCallback(async () => {
+    setError('');
     try {
       const [m, inv] = await Promise.all([memberFetch(`/api/member/guilds/${guildId}/rpg/market`), memberFetch(`/api/member/guilds/${guildId}/rpg/inventory`)]);
       const md = await m.json().catch(() => ({}));
@@ -48,7 +50,9 @@ export default function RpgMarket({
       });
       setItems(inv.ok && Array.isArray(id.items) ? id.items : []);
     } catch (e: any) {
-      toast.error(`市場を読み込めませんでした: ${e.message}`);
+      const msg = e?.message || '通信に失敗しました';
+      setError(msg);
+      toast.error(`市場を読み込めませんでした: ${msg}`);
     }
   }, [guildId]);
 
@@ -134,7 +138,14 @@ export default function RpgMarket({
       <div className="flex items-center gap-1.5 text-sm font-bold">
         <Store className="w-4 h-4 text-amber-300" /> 市場
       </div>
-      {!market ? (
+      {error && !market ? (
+        <div className="flex items-center justify-between gap-2 text-xs text-rose-300 py-2">
+          <span>読み込めませんでした: {error}</span>
+          <button type="button" onClick={load} className="shrink-0 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-bold">
+            再読み込み
+          </button>
+        </div>
+      ) : !market ? (
         <Loader2 className="w-4 h-4 animate-spin text-zinc-500" />
       ) : (
         <>

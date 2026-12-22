@@ -59,7 +59,14 @@ export default function ProfileTab({
       <MinecraftLink guildId={guildId} currency={profile.currency_name} />
 
       {rpg?.profile && <RpgStats guildId={guildId} settings={rpg.settings} currencyName={rpg.currency_name} profile={rpg.profile} onChange={onRpgProfile} />}
-      {rpg && <RpgAvatar guildId={guildId} attr={rpg.save?.attr} />}
+      {rpg && (
+        <RpgAvatar
+          guildId={guildId}
+          attr={rpg.save?.attr}
+          initialAllowed={rpg.settings.allow_custom_avatar}
+          initialAvatar={rpg.avatar}
+        />
+      )}
 
       <div className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-5 space-y-5">
         <LevelBar label="テキストレベル" stat={profile.stats.tc} />
