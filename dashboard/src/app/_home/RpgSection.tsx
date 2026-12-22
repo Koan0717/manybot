@@ -4,7 +4,7 @@ import { Guild } from './types';
 import { ChevronRight, Loader2, Sparkles } from 'lucide-react';
 
 /**
- * RPG設定（ELYSIA — エリシア魔法学院）。サーバーを選んで /dashboard/[guild_id]/rpg へ。
+ * RPGゲーム。サーバーを選んで /dashboard/[guild_id]/rpg へ。
  * マイクラシステム・大学サークル用と同じく、メインのダッシュボードとは別の画面として入る。
  */
 export default function RpgSection({ guilds, loading }: { guilds: Guild[]; loading: boolean }) {
@@ -14,10 +14,10 @@ export default function RpgSection({ guilds, loading }: { guilds: Guild[]; loadi
   return (
     <div className="mt-8">
       <div className="mb-4">
-        <div className="font-tech text-[10px] tracking-[0.2em] text-violet-300/80 uppercase mb-0.5">RPG System // ELYSIA</div>
+        <div className="font-tech text-[10px] tracking-[0.2em] text-violet-300/80 uppercase mb-0.5">RPG System // Game</div>
         <h2 className="font-mecha text-base font-bold text-white flex items-center gap-2">
           <span className="w-1.5 h-1.5 rounded-full bg-violet-400"></span>
-          RPG設定
+          RPGゲーム
         </h2>
       </div>
 
@@ -31,7 +31,7 @@ export default function RpgSection({ guilds, loading }: { guilds: Guild[]; loadi
           <Sparkles className="w-5 h-5 text-amber-200" />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="font-mecha font-bold text-sm text-white">ELYSIA — エリシア魔法学院（ドット絵RPG）</div>
+          <div className="font-mecha font-bold text-sm text-white">RPGゲーム（ドット絵RPG）</div>
           <div className="font-tech text-[11px] text-zinc-500">
             公開ON/OFF・物語の文言・難易度 / 節目の報酬（鯖内通貨）/ プレイヤー一覧
           </div>
@@ -41,7 +41,7 @@ export default function RpgSection({ guilds, loading }: { guilds: Guild[]; loadi
 
       {open && (
         <div className="mt-3 bg-neutral-900/80 border border-violet-900/30 mecha-clip shadow-[0_0_25px_-10px_rgba(139,92,246,0.3)] p-5">
-          <div className="font-tech text-[11px] text-zinc-500 mb-3">RPGを設定するサーバーを選んでください</div>
+          <div className="font-tech text-[11px] text-zinc-500 mb-3">RPGゲームを設定するサーバーを選んでください</div>
           {loading ? (
             <div className="text-center py-6 text-zinc-500 flex items-center justify-center gap-2 font-tech text-sm">
               <Loader2 className="w-4 h-4 animate-spin text-violet-500" /> 読み込み中...

@@ -70,7 +70,7 @@ export default function RpgAvatar({ guildId, attr, defaultOpen = false }: { guil
       </button>
       {open && (
         <div className="mt-3 space-y-3">
-          <p className="text-xs text-zinc-400">ELYSIA RPG で歩く自分のキャラと、会話の顔を自由に変えられます。</p>
+          <p className="text-xs text-zinc-400">RPGゲームで歩く自分のキャラと、会話の顔を自由に変えられます。</p>
           <CharacterEditor value={draft} onChange={setDraft} baseLook={baseLook} />
           <div className="flex items-center gap-2">
             <button

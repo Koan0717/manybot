@@ -137,4 +137,37 @@ export async function isAuthenticated(): Promise<SessionPayload | null> {
   return await validateSession(token);
 }
 
+/** 全体管理者（サーバーやBotに縛られない admin）かどうか */
+export function isSuperAdminSession(session: SessionPayload | null): boolean {
+  return session?.role === 'admin' && !session.guild_id && !session.bot_id;
+}
+
+/** Cookie・Authorizationヘッダー・session_tokenクエリからセッションを取得する */
+export async function getRequestSession(request: Request): Promise<SessionPayload | null> {
+  try {
+    const cookieToken = getSessionTokenFromCookies();
+    if (cookieToken) {
+      const s = await validateSession(cookieToken);
+      if (s) return s;
+    }
+  } catch {
+    // リクエストコンテキスト外（ユニットテスト等）では Cookie を読めない
+  }
+  const header = request.headers.get('authorization');
+  if (header?.startsWith('Bearer ')) {
+    const s = await validateSession(header.substring(7));
+    if (s) return s;
+  }
+  try {
+    const urlToken = new URL(request.url).searchParams.get('session_token');
+    if (urlToken) {
+      const s = await validateSession(urlToken);
+      if (s) return s;
+    }
+  } catch {
+    // 不正なURLは無視
+  }
+  return null;
+}
+
 export { COOKIE_NAME };

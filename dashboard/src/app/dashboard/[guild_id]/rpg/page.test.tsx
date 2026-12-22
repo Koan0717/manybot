@@ -1,0 +1,65 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_RPG_SETTINGS } from '@/lib/rpg/shared';
+import { mockFetch } from '@/test/mocks';
+
+vi.mock('next/navigation', () => ({ useParams: () => ({ guild_id: '55' }) }));
+vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: any) => <a href={href} {...rest}>{children}</a> }));
+vi.mock('react-hot-toast', async () => (await import('@/test/mocks')).hotToast());
+
+import RpgSettingsPage from './page';
+
+async function renderSettings() {
+  const view = render(<RpgSettingsPage />);
+  await screen.findByText('RPG設定');
+  return view;
+}
+
+describe('RPG設定画面', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+  afterEach(cleanup);
+
+  it('全体管理者(can_toggle_enabled: true)は公開トグルが表示され、切り替えて保存できる', async () => {
+    const calls = mockFetch({
+      'GET /api/guilds/55/rpg': () => ({
+        json: { settings: { ...DEFAULT_RPG_SETTINGS, is_enabled: false }, currency_name: 'コイン', can_toggle_enabled: true },
+      }),
+      'GET /api/guilds/55/roles': () => ({ json: [] }),
+      'POST /api/guilds/55/rpg': (body) => ({ json: { success: true, settings: body } }),
+    });
+
+    await renderSettings();
+    expect(screen.getByText('公開')).toBeTruthy();
+    expect(screen.getByText('RPGゲームを公開する')).toBeTruthy();
+    const toggle = screen.getByRole('button', { name: /RPGゲームを公開する/ });
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /保存する/ }));
+    });
+    const post = calls.find((c) => c.method === 'POST' && c.url === '/api/guilds/55/rpg');
+    expect(post?.body.is_enabled).toBe(true);
+  });
+
+  it('運営(can_toggle_enabled: false)は公開トグルが非表示になり、見出しが基本設定になる', async () => {
+    mockFetch({
+      'GET /api/guilds/55/rpg': () => ({
+        json: { settings: { ...DEFAULT_RPG_SETTINGS, is_enabled: true }, currency_name: 'コイン', can_toggle_enabled: false },
+      }),
+      'GET /api/guilds/55/roles': () => ({ json: [] }),
+    });
+
+    await renderSettings();
+    expect(screen.getByText('基本設定')).toBeTruthy();
+    expect(screen.queryByText('公開')).toBeNull();
+    expect(screen.queryByText('RPGゲームを公開する')).toBeNull();
+    expect(screen.getByText('プレイヤーが最初からやり直せる')).toBeTruthy();
+  });
+});

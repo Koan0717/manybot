@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
 import { Pool } from 'pg';
+import { getPool } from '@/lib/db';
+
+export const dynamic = 'force-dynamic';
 
 const masterPool = new Pool({ connectionString: process.env.DATABASE_URL?.replace('?sslmode=require', ''), ssl: { rejectUnauthorized: false } });
 
@@ -39,6 +42,18 @@ export async function GET(
       // Table might not exist
     }
 
+    // RPG未使用サーバーのDBにテーブルを作らないよう、ensureRpgSchemaは呼ばず読み取りだけ行う
+    let rpgEnabled = false;
+    try {
+      const guildPool = await getPool(guildId);
+      const rpgRes = await guildPool.query('SELECT data FROM rpg_settings WHERE guild_id = $1', [guildId]);
+      if (rpgRes.rows.length > 0 && rpgRes.rows[0].data?.is_enabled === true) {
+        rpgEnabled = true;
+      }
+    } catch {
+      // rpg_settings テーブル未作成やDB未設定時は false
+    }
+
     let guildName = null;
     try {
       const discordRes = await fetch(`https://discord.com/api/v10/guilds/${guildId}`, {
@@ -57,7 +72,8 @@ export async function GET(
     return NextResponse.json({
       is_new_server: isNewServer,
       has_dedicated_db: hasDedicatedDb,
-      guild_name: guildName
+      guild_name: guildName,
+      rpg_enabled: rpgEnabled,
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });

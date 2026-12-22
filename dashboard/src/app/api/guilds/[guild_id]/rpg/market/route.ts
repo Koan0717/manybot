@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getPool } from '@/lib/db';
+import { requireRpgAdminAccess } from '@/lib/rpg/adminAuth';
 import { itemDefMap } from '@/lib/rpg/inventory';
 import { expireListings } from '@/lib/rpg/market';
 import { ensureRpgSchema } from '@/lib/rpg/server';
@@ -8,9 +9,11 @@ import { listBans, listMarketLog, listStaffLog, recentListings } from '@/lib/rpg
 export const dynamic = 'force-dynamic';
 
 /** GET /api/guilds/[guild_id]/rpg/market  市場の出品・記録と、従業員・統括の操作の記録 */
-export async function GET(_request: Request, { params }: { params: { guild_id: string } }) {
+export async function GET(request: Request, { params }: { params: { guild_id: string } }) {
   try {
     const pool = await getPool(params.guild_id);
+    const access = await requireRpgAdminAccess(request, pool, params.guild_id);
+    if (!access.ok) return access.response;
     await ensureRpgSchema(pool);
     await expireListings(pool, params.guild_id);
     const defs = await itemDefMap(pool, params.guild_id);

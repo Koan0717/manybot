@@ -71,7 +71,7 @@ export default function RpgPlayersPage() {
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-16">
-      <PageHeader icon={Users} title="RPGプレイヤー一覧" subtitle="ELYSIA RPG の進み具合と、受け取った報酬" eyebrow="RPG System // Players" tone="cyan" />
+      <PageHeader icon={Users} title="RPGプレイヤー一覧" subtitle="RPGゲームの進み具合と、受け取った報酬" eyebrow="RPG System // Players" tone="cyan" />
 
       <div className="flex items-center justify-between">
         <div className="font-tech text-xs text-zinc-400">{players ? `${players.length}人 ・ 報酬の合計 ${totalPaid.toLocaleString('ja-JP')}` : ''}</div>
