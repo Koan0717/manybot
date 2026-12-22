@@ -1,12 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DiscordApiError, botRequest, clearGuildMemberCache, fetchGuildMemberCached } from './discordApi';
+import {
+  DiscordApiError,
+  botRequest,
+  clearDiscordCaches,
+  fetchGuildMemberCached,
+  fetchGuildRolesCached,
+  fetchGuildSummaryCached,
+  listBotGuildsCached,
+} from './discordApi';
 
 describe('discordApi', () => {
   const origToken = process.env.DISCORD_BOT_TOKEN;
 
   beforeEach(() => {
     process.env.DISCORD_BOT_TOKEN = 'test-token';
-    clearGuildMemberCache();
+    clearDiscordCaches();
     vi.useFakeTimers();
   });
 
@@ -46,7 +54,7 @@ describe('discordApi', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(4);
   });
 
-  it('fetchGuildMemberCached は同時呼び出しを1回に統合し、TTL内はキャッシュを返す', async () => {
+  it('fetchGuildMemberCached は同時呼び出しを1回に統合し、TTL(60秒)内はキャッシュを返す', async () => {
     const member = { user: { id: '2', username: 'alice' }, roles: [] };
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
@@ -62,12 +70,13 @@ describe('discordApi', () => {
     expect(c).toEqual(member);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
 
+    vi.advanceTimersByTime(59_000);
     const d = await fetchGuildMemberCached('1', '2');
     expect(d).toEqual(member);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
 
-    // TTL（15秒）経過後は再取得する
-    vi.advanceTimersByTime(16_000);
+    // TTL（60秒）経過後は再取得する
+    vi.advanceTimersByTime(2_000);
     await fetchGuildMemberCached('1', '2');
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
@@ -82,5 +91,37 @@ describe('discordApi', () => {
     const res = await fetchGuildMemberCached('1', '2');
     expect(res.user.username).toBe('alice');
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('fetchGuildSummaryCached / fetchGuildRolesCached / listBotGuildsCached は並列統合・TTLキャッシュされる', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/guilds/1/roles')) {
+        return new Response(JSON.stringify([{ id: 'r1', name: 'Role', color: 0, position: 1 }]), { status: 200 });
+      }
+      if (url.endsWith('/guilds/1')) {
+        return new Response(JSON.stringify({ id: '1', name: 'Guild', icon: null }), { status: 200 });
+      }
+      return new Response(JSON.stringify([{ id: '1', name: 'Guild', icon: null }]), { status: 200 });
+    });
+
+    const [s1, s2] = await Promise.all([fetchGuildSummaryCached('1'), fetchGuildSummaryCached('1')]);
+    const [r1, r2] = await Promise.all([fetchGuildRolesCached('1'), fetchGuildRolesCached('1')]);
+    const [b1, b2] = await Promise.all([listBotGuildsCached(), listBotGuildsCached()]);
+    expect(s1).toEqual(s2);
+    expect(r1).toEqual(r2);
+    expect(b1).toEqual(b2);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+
+    await fetchGuildSummaryCached('1');
+    await fetchGuildRolesCached('1');
+    await listBotGuildsCached();
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+
+    vi.advanceTimersByTime(61_000);
+    await fetchGuildSummaryCached('1');
+    await fetchGuildRolesCached('1');
+    await listBotGuildsCached();
+    expect(fetchSpy).toHaveBeenCalledTimes(6);
   });
 });

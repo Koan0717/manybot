@@ -73,8 +73,9 @@ export default function MemberHome() {
     let cancelled = false;
     (async () => {
       const ids = s.guilds.map((g) => g.id);
-      const order = ctx.guildId && ids.includes(ctx.guildId) ? [ctx.guildId, ...ids.filter((id) => id !== ctx.guildId)] : ids;
-      for (const gid of order.slice(0, 10)) {
+      // サーバーの通話・チャンネルから起動した場合は、そのサーバーだけ1回確認して即遷移する
+      if (ctx.guildId && ids.includes(ctx.guildId)) {
+        const gid = ctx.guildId;
         try {
           const res = await memberFetch(`/api/member/guilds/${gid}/boardgames/join`);
           const data = await res.json().catch(() => ({}));
@@ -84,12 +85,30 @@ export default function MemberHome() {
             return;
           }
         } catch {}
+        if (!cancelled) {
+          try {
+            sessionStorage.setItem('member_join_checked', JSON.stringify({ guildId: gid, t: Date.now() }));
+          } catch {}
+          router.replace(`/member/${gid}`);
+        }
+        return;
       }
-      if (!cancelled && ctx.guildId && ids.includes(ctx.guildId)) {
-        try {
-          sessionStorage.setItem('member_join_checked', JSON.stringify({ guildId: ctx.guildId, t: Date.now() }));
-        } catch {}
-        router.replace(`/member/${ctx.guildId}`);
+      // guildId が分からない場合（DM 等）は最大10サーバーを並列で確認する
+      const checks = await Promise.all(
+        ids.slice(0, 10).map(async (gid) => {
+          try {
+            const res = await memberFetch(`/api/member/guilds/${gid}/boardgames/join`);
+            const data = await res.json().catch(() => ({}));
+            return data?.game_id ? { gid, gameId: String(data.game_id) } : null;
+          } catch {
+            return null;
+          }
+        })
+      );
+      if (cancelled) return;
+      const hit = checks.find((x) => x !== null);
+      if (hit) {
+        router.replace(`/member/${hit.gid}?game=${encodeURIComponent(hit.gameId)}`);
       }
     })();
     return () => {

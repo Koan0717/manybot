@@ -3,6 +3,8 @@ import { Pool } from 'pg';
 const globalForDb = globalThis as unknown as {
   masterPool: Pool | undefined;
   pools: { [url: string]: Pool };
+  guildDbUrlCache: Map<string, { url: string | null; expiresAt: number }>;
+  guildDbUrlInFlight: Map<string, Promise<string | null>>;
 };
 
 export const masterPool = globalForDb.masterPool ?? new Pool({ connectionString: process.env.DATABASE_URL?.replace('?sslmode=require', ''), ssl: { rejectUnauthorized: false } });
@@ -15,6 +17,39 @@ if (!globalForDb.pools) {
   globalForDb.pools = {};
 }
 const pools = globalForDb.pools;
+
+const GUILD_DB_URL_CACHE_TTL_MS = 60_000;
+const GUILD_DB_URL_CACHE_MAX = 500;
+if (!globalForDb.guildDbUrlCache) {
+  globalForDb.guildDbUrlCache = new Map();
+}
+if (!globalForDb.guildDbUrlInFlight) {
+  globalForDb.guildDbUrlInFlight = new Map();
+}
+const guildDbUrlCache = globalForDb.guildDbUrlCache;
+const guildDbUrlInFlight = globalForDb.guildDbUrlInFlight;
+
+function pruneGuildDbUrlCache(now: number) {
+  guildDbUrlCache.forEach((v, k) => {
+    if (v.expiresAt <= now) guildDbUrlCache.delete(k);
+  });
+  while (guildDbUrlCache.size >= GUILD_DB_URL_CACHE_MAX) {
+    const oldest = guildDbUrlCache.keys().next().value;
+    if (oldest === undefined) break;
+    guildDbUrlCache.delete(oldest);
+  }
+}
+
+export function invalidateGuildDbUrlCache(guildId: string | number) {
+  const parsedId = typeof guildId === 'string' ? guildId : String(guildId);
+  guildDbUrlCache.delete(parsedId);
+  guildDbUrlInFlight.delete(parsedId);
+}
+
+export function clearGuildDbUrlCache() {
+  guildDbUrlCache.clear();
+  guildDbUrlInFlight.clear();
+}
 
 export async function initDb() {
   try {
@@ -77,27 +112,51 @@ export async function getGuildDbUrl(guildId: string | number): Promise<string | 
   const parsedId = typeof guildId === 'string' ? guildId : String(guildId);
   if (isNaN(Number(parsedId))) return null;
 
-  try {
-    const res = await masterPool.query(
-      'SELECT database_url FROM guild_databases WHERE guild_id = $1',
-      [parsedId]
-    );
-    if (res.rows.length > 0) {
-      // 空文字が保存されていると専用DBが未設定として扱われ、
-      // マスターDBのデータが表示されてしまうため警告を出す
-      const url = (res.rows[0].database_url || '').trim();
-      if (!url) {
-        console.warn(`[db] guild ${parsedId} has a blank database_url; falling back to the master database.`);
+  const now = Date.now();
+  const hit = guildDbUrlCache.get(parsedId);
+  if (hit && hit.expiresAt > now) return hit.url;
+  if (hit) guildDbUrlCache.delete(parsedId);
+
+  const pending = guildDbUrlInFlight.get(parsedId);
+  if (pending) return pending;
+
+  const p = (async () => {
+    try {
+      const res = await masterPool.query(
+        'SELECT database_url FROM guild_databases WHERE guild_id = $1',
+        [parsedId]
+      );
+      let url: string | null = null;
+      if (res.rows.length > 0) {
+        // 空文字が保存されていると専用DBが未設定として扱われ、
+        // マスターDBのデータが表示されてしまうため警告を出す
+        const trimmed = (res.rows[0].database_url || '').trim();
+        if (!trimmed) {
+          console.warn(`[db] guild ${parsedId} has a blank database_url; falling back to the master database.`);
+          url = null;
+        } else {
+          url = trimmed;
+        }
+      }
+      const ts = Date.now();
+      pruneGuildDbUrlCache(ts);
+      guildDbUrlCache.set(parsedId, { url, expiresAt: ts + GUILD_DB_URL_CACHE_TTL_MS });
+      return url;
+    } catch (error: any) {
+      if (error.code === '42P01') {
+        const ts = Date.now();
+        pruneGuildDbUrlCache(ts);
+        guildDbUrlCache.set(parsedId, { url: null, expiresAt: ts + GUILD_DB_URL_CACHE_TTL_MS });
         return null;
       }
-      return url;
-    }
-  } catch (error: any) {
-    if (error.code !== '42P01') {
       console.error('Error fetching guild database URL:', error);
+      return null;
     }
-  }
-  return null;
+  })().finally(() => {
+    guildDbUrlInFlight.delete(parsedId);
+  });
+  guildDbUrlInFlight.set(parsedId, p);
+  return p;
 }
 
 export async function getPool(guildId: string | number): Promise<Pool> {

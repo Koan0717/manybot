@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { ArrowLeft, Flag, Loader2 } from 'lucide-react';
 import { ChessBoardView, OthelloBoardView, ShogiBoardView } from './Boards';
 import { BoardGameView, GAME_META, LEVELS, api, fmt } from './boardgameShared';
+import { previewBoardMove } from '@/lib/boardgames/preview';
 
 // ---------------- 対局画面 ----------------
 
@@ -25,25 +26,39 @@ export default function GameScreen({ guildId, initial, onBack, onFinished }: { g
     [onFinished]
   );
 
-  // 相手の番・招待中は数秒ごとに最新を取りに行く
-  const waiting = (g.status === 'active' && !g.my_turn) || g.status === 'invited';
+  // 相手の番・招待中は数秒ごとに最新を取りに行く（自分の手の送信中は楽観的更新を上書きしないよう止める）
+  const waiting = !sending && ((g.status === 'active' && !g.my_turn) || g.status === 'invited');
   useEffect(() => {
     if (!waiting) return;
-    const timer = setInterval(async () => {
+    const poll = async () => {
       try {
         const data = await api(base);
         update(data.game);
       } catch {}
-    }, 2500);
-    return () => clearInterval(timer);
+    };
+    const timer = setInterval(poll, 2500);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') poll();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [waiting, base, update]);
 
-  const act = async (body: object) => {
+  const act = async (body: { action: string; move?: string }) => {
+    const prev = g;
+    if (body.action === 'move' && typeof body.move === 'string') {
+      const optimistic = previewBoardMove(g, body.move);
+      if (optimistic) setG(optimistic);
+    }
     setSending(true);
     try {
       const data = await api(base, body);
       update(data.game);
     } catch (e: any) {
+      setG(prev);
       toast.error(e.message);
       try {
         update((await api(base)).game);

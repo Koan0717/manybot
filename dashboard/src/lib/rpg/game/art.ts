@@ -552,8 +552,11 @@ function drawTile(ch: string, c: C2D, seed: number, frame: number) {
 
 export type TileAtlas = Map<string, HTMLCanvasElement[][]>;
 
+let cachedTiles: TileAtlas | null = null;
+
 /** タイルの画像（文字 → [コマ][模様の違い]） */
 export function buildTiles(): TileAtlas {
+  if (typeof document !== 'undefined' && cachedTiles) return cachedTiles;
   const atlas: TileAtlas = new Map();
   for (const ch of Object.keys(TILE_INFO)) {
     const frames: HTMLCanvasElement[][] = [];
@@ -569,6 +572,7 @@ export function buildTiles(): TileAtlas {
     }
     atlas.set(ch, frames);
   }
+  if (typeof document !== 'undefined') cachedTiles = atlas;
   return atlas;
 }
 
@@ -588,8 +592,11 @@ export interface Look {
 
 export { buildPerson, type Sprite } from './chars';
 
+let cachedObjects: Record<string, HTMLCanvasElement> | null = null;
+
 /** 宝箱（0: 閉 / 1: 開）・きらめき */
 export function buildObjects(): Record<string, HTMLCanvasElement> {
+  if (typeof document !== 'undefined' && cachedObjects) return cachedObjects;
   const chest = (open: boolean) => {
     const cv = makeCanvas(16, 16);
     const c = cv.getContext('2d')!;
@@ -616,7 +623,9 @@ export function buildObjects(): Record<string, HTMLCanvasElement> {
     px(c, 2, 7, 12, 2, '#fff7b0');
     px(c, 6, 6, 4, 4, '#ffffff');
   }
-  return { chest: chest(false), chest_open: chest(true), spark };
+  const out = { chest: chest(false), chest_open: chest(true), spark };
+  if (typeof document !== 'undefined') cachedObjects = out;
+  return out;
 }
 
 // ───────────────────────── モンスター ─────────────────────────
@@ -901,7 +910,10 @@ function shadeSprite(cv: HTMLCanvasElement) {
   c.putImageData(img, 0, 0);
 }
 
+let cachedMonsters: Record<string, HTMLCanvasElement> | null = null;
+
 export function buildMonsters(): Record<string, HTMLCanvasElement> {
+  if (typeof document !== 'undefined' && cachedMonsters) return cachedMonsters;
   const out: Record<string, HTMLCanvasElement> = {};
   for (const [key, m] of Object.entries(MONSTERS)) {
     const cv = makeCanvas(m.size, m.size);
@@ -910,5 +922,6 @@ export function buildMonsters(): Record<string, HTMLCanvasElement> {
     outline(cv);
     out[key] = cv;
   }
+  if (typeof document !== 'undefined') cachedMonsters = out;
   return out;
 }

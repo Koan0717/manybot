@@ -624,8 +624,7 @@ export async function readSpellIds(q: Queryable, guildId: string, userId: string
 }
 
 /** 覚えた魔法の中身。魔導書の定義が非表示でも使える。定義が消えたものは出さない */
-async function readLearnedSpells(q: Queryable, guildId: string, userId: string): Promise<RpgLearnedSpell[]> {
-  const ids = await readSpellIds(q, guildId, userId);
+async function readLearnedSpellsByIds(q: Queryable, guildId: string, ids: string[]): Promise<RpgLearnedSpell[]> {
   if (!ids.length) return [];
   const r = await q.query('SELECT data FROM rpg_item_defs WHERE guild_id = $1 AND id = ANY($2::text[])', [guildId, ids]);
   const byId = new Map<string, RpgItemDef>();
@@ -637,6 +636,10 @@ async function readLearnedSpells(q: Queryable, guildId: string, userId: string):
     const d = byId.get(id);
     return d?.spell ? [{ id: serverSpellId(id), ...d.spell }] : [];
   });
+}
+
+async function readLearnedSpells(q: Queryable, guildId: string, userId: string): Promise<RpgLearnedSpell[]> {
+  return readLearnedSpellsByIds(q, guildId, await readSpellIds(q, guildId, userId));
 }
 
 const idOrNull = (v: unknown) => (v === null || v === undefined ? null : String(v));
@@ -713,13 +716,17 @@ export async function loadRpgProfile(
   roles: string[] = []
 ): Promise<RpgProfileView> {
   await ensureRpgSchema(pool);
-  const [{ vcLevel }, alloc, ids, js] = await Promise.all([
+  const [{ vcLevel }, alloc, ids, js, spellIds] = await Promise.all([
     readVcLevel(pool, guildId, userId),
     readAlloc(pool, guildId, userId),
     readEquipIds(pool, guildId, userId),
     readJob(pool, guildId, userId, settings, roles),
+    readSpellIds(pool, guildId, userId),
   ]);
-  const [eq, spells] = await Promise.all([readEquipment(pool, guildId, userId, ids, rank), readLearnedSpells(pool, guildId, userId)]);
+  const [eq, spells] = await Promise.all([
+    readEquipment(pool, guildId, userId, ids, rank),
+    readLearnedSpellsByIds(pool, guildId, spellIds),
+  ]);
   const view = profileView(vcLevel, alloc, settings, false, eq, spells, js);
   if (allocTotal(alloc) > view.available) {
     await writeAlloc(pool, guildId, userId, { ...EMPTY_ALLOC });

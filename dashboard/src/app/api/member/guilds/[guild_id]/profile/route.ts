@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getPool } from '@/lib/db';
-import { DiscordGuildSummary, DiscordRole, botRequest, memberAvatarUrl, memberDisplayName } from '@/lib/discordApi';
+import { DiscordRole, fetchGuildRolesCached, fetchGuildSummaryCached, memberAvatarUrl, memberDisplayName } from '@/lib/discordApi';
 import { requireGuildMember } from '@/lib/memberAuth';
 import { isBotTransferAllowed } from '@/lib/memberSettings';
 import { getRoleGrantDates, getShopRoleSources, loadRoleKinds, roleKind } from '@/lib/memberRoles';
@@ -35,8 +35,8 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
     const [userRes, currencyRes, guild, roles, allowBotTransfer] = await Promise.all([
       pool.query('SELECT * FROM users WHERE guild_id = $1 AND user_id = $2', [guildId, session.discord_id]),
       pool.query("SELECT setting_value FROM bot_settings WHERE guild_id = $1 AND setting_key = 'CURRENCY_NAME'", [guildId]),
-      botRequest<DiscordGuildSummary>(`/guilds/${guildId}`),
-      botRequest<DiscordRole[]>(`/guilds/${guildId}/roles`),
+      fetchGuildSummaryCached(guildId),
+      fetchGuildRolesCached(guildId),
       isBotTransferAllowed(pool, guildId),
     ]);
 

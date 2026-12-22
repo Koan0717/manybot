@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { Pool, PoolClient } from 'pg';
-import { DiscordGuildMember, botRequest, memberAvatarUrl, memberDisplayName } from '@/lib/discordApi';
+import { DiscordGuildMember, botRequest, fetchGuildMemberCached, memberAvatarUrl, memberDisplayName } from '@/lib/discordApi';
 import { CasinoError, recordGameResult, withTransaction } from '@/lib/casino/db';
 import { recordTransfer } from '@/lib/transferLogs';
 import * as O from './othello';
@@ -100,6 +100,7 @@ const othello: Engine = {
   turn: (s) => s.turn,
   legal: (s) => O.validMoves(s.board, s.turn).map(([r, c]) => `${r},${c}`),
   apply(s, wire) {
+    if (!/^[0-7],[0-7]$/.test(wire)) return null;
     const [r, c] = wire.split(',').map(Number);
     const res = O.applyMove(s.board, r, c, s.turn);
     if (!res) return null;
@@ -171,36 +172,74 @@ export const ENGINES: Record<BoardGame, Engine> = { othello, chess, shogi };
 // ---------------- テーブル ----------------
 
 const ensured = new WeakSet<Pool>();
+const ensuring = new WeakMap<Pool, Promise<void>>();
+const BOARD_GAME_COLUMNS = ['settlement', 'ai_mult'];
+
 export async function ensureBoardGameTable(pool: Pool) {
   if (ensured.has(pool)) return;
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS web_board_games (
-      id TEXT PRIMARY KEY,
-      guild_id BIGINT NOT NULL,
-      game TEXT NOT NULL,
-      mode TEXT NOT NULL,
-      status TEXT NOT NULL,
-      first_id BIGINT,
-      second_id BIGINT,
-      inviter_id BIGINT,
-      ai_level INTEGER DEFAULT 1,
-      bet BIGINT DEFAULT 0,
-      state JSONB NOT NULL,
-      history JSONB NOT NULL DEFAULT '[]'::jsonb,
-      last_move JSONB,
-      notes JSONB,
-      winner INTEGER,
-      reason TEXT,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `);
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_web_board_games_guild ON web_board_games (guild_id, status)');
-  // 精算の内容（誰がいくら賭けて、いくら受け取り、所持金がいくらになったか）
-  await pool.query('ALTER TABLE web_board_games ADD COLUMN IF NOT EXISTS settlement JSONB');
-  // AI に勝ったときの倍率（対局開始時の設定で固定する）
-  await pool.query('ALTER TABLE web_board_games ADD COLUMN IF NOT EXISTS ai_mult REAL');
-  ensured.add(pool);
+  const inflight = ensuring.get(pool);
+  if (inflight) return inflight;
+
+  const p = (async () => {
+    try {
+      const r = await pool.query(
+        `SELECT
+          EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'web_board_games')
+          AND
+          (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'web_board_games' AND column_name = ANY($1::text[])) = $2
+        AS ready`,
+        [BOARD_GAME_COLUMNS, BOARD_GAME_COLUMNS.length]
+      );
+      if (r.rows[0]?.ready === true) {
+        ensured.add(pool);
+        return;
+      }
+    } catch {}
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await pool.query(`
+          CREATE TABLE IF NOT EXISTS web_board_games (
+            id TEXT PRIMARY KEY,
+            guild_id BIGINT NOT NULL,
+            game TEXT NOT NULL,
+            mode TEXT NOT NULL,
+            status TEXT NOT NULL,
+            first_id BIGINT,
+            second_id BIGINT,
+            inviter_id BIGINT,
+            ai_level INTEGER DEFAULT 1,
+            bet BIGINT DEFAULT 0,
+            state JSONB NOT NULL,
+            history JSONB NOT NULL DEFAULT '[]'::jsonb,
+            last_move JSONB,
+            notes JSONB,
+            winner INTEGER,
+            reason TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          )
+        `);
+        await pool.query('CREATE INDEX IF NOT EXISTS idx_web_board_games_guild ON web_board_games (guild_id, status)');
+        // 精算の内容（誰がいくら賭けて、いくら受け取り、所持金がいくらになったか）
+        await pool.query('ALTER TABLE web_board_games ADD COLUMN IF NOT EXISTS settlement JSONB');
+        // AI に勝ったときの倍率（対局開始時の設定で固定する）
+        await pool.query('ALTER TABLE web_board_games ADD COLUMN IF NOT EXISTS ai_mult REAL');
+        ensured.add(pool);
+        return;
+      } catch (e: any) {
+        if ((e?.code === '23505' || e?.code === '40P01') && attempt < 2) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
+          continue;
+        }
+        throw e;
+      }
+    }
+  })().finally(() => {
+    ensuring.delete(pool);
+  });
+  ensuring.set(pool, p);
+  return p;
 }
 
 interface Row {
@@ -239,7 +278,7 @@ async function memberInfo(guildId: string, userId: string | null) {
   const hit = nameCache.get(key);
   if (hit && Date.now() - hit.at < 10 * 60 * 1000) return { id: userId, name: hit.name, avatar_url: hit.avatar };
   try {
-    const m = await botRequest<DiscordGuildMember>(`/guilds/${guildId}/members/${userId}`);
+    const m = await fetchGuildMemberCached(guildId, userId);
     const v = { at: Date.now(), name: memberDisplayName(m), avatar: memberAvatarUrl(guildId, m) };
     nameCache.set(key, v);
     return { id: userId, name: v.name, avatar_url: v.avatar };
@@ -331,31 +370,58 @@ export async function gameView(row: Row, viewerId: string) {
 
 // ---------------- 時間切れ ----------------
 
+const EXPIRE_COOLDOWN_MS = 30_000;
+let expireLastRun = new WeakMap<Pool, Map<string, number>>();
+let expireInFlight = new WeakMap<Pool, Map<string, Promise<void>>>();
+
+export function clearExpireGamesCooldown() {
+  expireLastRun = new WeakMap();
+  expireInFlight = new WeakMap();
+}
+
 /** 対人戦で長く指されていない対局・古い招待を片付ける */
 export async function expireGames(pool: Pool, guildId: string) {
-  const stale = await pool.query(
-    `SELECT id FROM web_board_games WHERE guild_id = $1 AND (
-       (status = 'active' AND mode = 'pvp' AND updated_at < NOW() - make_interval(mins => $2)) OR
-       (status = 'invited' AND updated_at < NOW() - make_interval(mins => $3)))`,
-    [guildId, IDLE_LIMIT_MIN, INVITE_LIMIT_MIN]
-  );
-  for (const { id } of stale.rows) {
-    try {
-      await withTransaction(pool, async (client) => {
-        const r = await client.query(`SELECT ${COLS} FROM web_board_games WHERE id = $1 FOR UPDATE`, [id]);
-        const row: Row | undefined = r.rows[0];
-        if (!row) return;
-        if (row.status === 'invited') {
-          await client.query(`UPDATE web_board_games SET status = 'cancelled', reason = '期限切れ', updated_at = NOW() WHERE id = $1`, [id]);
-        } else if (row.status === 'active') {
-          const loser = ENGINES[row.game].turn(row.state);
-          await settle(client, row, loser === 1 ? 2 : 1, '時間切れ');
-        }
-      });
-    } catch (e) {
-      console.error('expireGames failed:', e);
+  const now = Date.now();
+  const lastMap = expireLastRun.get(pool) ?? new Map<string, number>();
+  expireLastRun.set(pool, lastMap);
+  const lastAt = lastMap.get(guildId);
+  if (lastAt !== undefined && now - lastAt < EXPIRE_COOLDOWN_MS) return;
+
+  const flightMap = expireInFlight.get(pool) ?? new Map<string, Promise<void>>();
+  expireInFlight.set(pool, flightMap);
+  const existing = flightMap.get(guildId);
+  if (existing) return existing;
+
+  const p = (async () => {
+    const stale = await pool.query(
+      `SELECT id FROM web_board_games WHERE guild_id = $1 AND (
+         (status = 'active' AND mode = 'pvp' AND updated_at < NOW() - make_interval(mins => $2)) OR
+         (status = 'invited' AND updated_at < NOW() - make_interval(mins => $3)))`,
+      [guildId, IDLE_LIMIT_MIN, INVITE_LIMIT_MIN]
+    );
+    for (const { id } of stale.rows) {
+      try {
+        await withTransaction(pool, async (client) => {
+          const r = await client.query(`SELECT ${COLS} FROM web_board_games WHERE id = $1 FOR UPDATE`, [id]);
+          const row: Row | undefined = r.rows[0];
+          if (!row) return;
+          if (row.status === 'invited') {
+            await client.query(`UPDATE web_board_games SET status = 'cancelled', reason = '期限切れ', updated_at = NOW() WHERE id = $1`, [id]);
+          } else if (row.status === 'active') {
+            const loser = ENGINES[row.game].turn(row.state);
+            await settle(client, row, loser === 1 ? 2 : 1, '時間切れ');
+          }
+        });
+      } catch (e) {
+        console.error('expireGames failed:', e);
+      }
     }
-  }
+    lastMap.set(guildId, Date.now());
+  })().finally(() => {
+    flightMap.delete(guildId);
+  });
+  flightMap.set(guildId, p);
+  return p;
 }
 
 // ---------------- 一覧・作成 ----------------
@@ -568,20 +634,24 @@ export async function gameAction(pool: Pool, guildId: string, userId: string, id
     if (action !== 'move') throw new CasinoError('操作が不正です');
     if (eng.turn(row.state) !== me || (row.mode === 'ai' && me !== 1)) throw new CasinoError('今はあなたの番ではありません', 409);
     const wire = String(body?.move ?? '');
-    if (!eng.legal(row.state).includes(wire)) throw new CasinoError('その手は指せません', 400);
 
     const history = [...(row.history ?? [])];
     let state = row.state;
     let last: any = null;
     let notes: string[] = [];
-    const play = (w: string) => {
-      const res = eng.apply(state, w)!;
+    const play = (w: string, strict = false) => {
+      const res = eng.apply(state, w);
+      if (!res) {
+        if (strict) throw new CasinoError('その手は指せません', 400);
+        return false;
+      }
       state = res.state;
       history.push(res.text);
       last = res.last;
       notes = [...notes, ...(res.notes ?? [])];
+      return true;
     };
-    play(wire);
+    play(wire, true);
     let result = eng.result(state);
     // AI の番なら続けて指す（オセロでこちらがパスのときは AI が何手か続く）
     while (!result && row.mode === 'ai' && eng.turn(state) === 2) {

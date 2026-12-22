@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { ChevronDown, Loader2, Save, UserRound } from 'lucide-react';
 import { memberFetch } from '@/lib/memberClient';
+import { clearRpgInfoCache } from '@/lib/rpg/clientCache';
 import type { RpgCharacter, RpgLook, RpgSave } from '@/lib/rpg/shared';
 import { ATTRS } from '@/lib/rpg/game/data';
 import CharacterEditor from '@/components/rpg/CharacterEditor';
@@ -68,6 +69,7 @@ export default function RpgAvatar({
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || '保存できませんでした');
+      clearRpgInfoCache(guildId);
       setSaved(d.avatar ?? null);
       setDraft(d.avatar ?? null);
       toast.success('マイキャラを保存しました。ゲームを開き直すと反映されます');

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Loader2, Volume2, VolumeX } from 'lucide-react';
 import { keepMemberSessionAlive, loadMemberState, memberFetch } from '@/lib/memberClient';
+import { clearRpgInfoCache, consumeRpgInfo } from '@/lib/rpg/clientCache';
 import type { RpgCharacter, RpgMilestone, RpgSave, RpgSettings } from '@/lib/rpg/shared';
 import { loadCustomChar, loadCustomChars } from '@/lib/rpg/game/custom';
 import { RPG_MILESTONES, hasReachedMilestone } from '@/lib/rpg/shared';
@@ -84,6 +85,12 @@ export default function RpgPage() {
       return;
     }
     keepMemberSessionAlive();
+    const cached = consumeRpgInfo<RpgInfo>(guildId);
+    if (cached?.enabled) {
+      claimedRef.current = new Set(cached.claimed ?? []);
+      setInfo(cached);
+      return;
+    }
     let cancelled = false;
     (async () => {
       try {
@@ -136,6 +143,7 @@ export default function RpgPage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ save: s }),
         });
+        if (res.ok) clearRpgInfoCache(guildId);
         return res.ok;
       } catch {
         return false;
@@ -258,7 +266,10 @@ export default function RpgPage() {
         onRestart: async () => {
           try {
             const res = await memberFetch(`/api/member/guilds/${guildId}/rpg`, { method: 'DELETE' });
-            if (res.ok) localStorage.removeItem(LOCAL_KEY(guildId));
+            if (res.ok) {
+              localStorage.removeItem(LOCAL_KEY(guildId));
+              clearRpgInfoCache(guildId);
+            }
             return res.ok;
           } catch {
             return false;

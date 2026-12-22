@@ -4,7 +4,7 @@
 import type { Pool } from 'pg';
 import type { NextResponse } from 'next/server';
 import { getPool } from '@/lib/db';
-import { DiscordApiError, botRequest, type DiscordGuildMember } from '@/lib/discordApi';
+import { DiscordApiError, fetchGuildMemberCached } from '@/lib/discordApi';
 import { jsonError, requireGuildMember } from '@/lib/memberAuth';
 import { loadRoleKinds } from '@/lib/memberRoles';
 import { rankOf, type RpgRank } from './items';
@@ -50,7 +50,7 @@ export async function rpgMember(request: Request, guildIdParam: string): Promise
 export function rankOfMember(pool: Pool, guildId: string): (userId: string) => Promise<{ rank: RpgRank; roles: string[] } | null> {
   return async (userId) => {
     try {
-      const m = await botRequest<DiscordGuildMember>(`/guilds/${guildId}/members/${userId}`);
+      const m = await fetchGuildMemberCached(guildId, userId);
       return { rank: rankOf(m.roles, await loadRoleKinds(pool, guildId)), roles: m.roles };
     } catch (e) {
       if (e instanceof DiscordApiError && (e.status === 404 || e.status === 403)) return null;

@@ -61,7 +61,6 @@ const RANK = (r: number) => ({ 11: 'J', 12: 'Q', 13: 'K', 14: 'A' } as Record<nu
 const SUIT = ['♠', '♥', '♦', '♣'];
 const STREET: Record<string, string> = { preflop: 'プリフロップ', flop: 'フロップ', turn: 'ターン', river: 'リバー', showdown: 'ショーダウン', done: '結果' };
 const fmt = (n: number) => n.toLocaleString('ja-JP');
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function PlayingCard({ card, small = false, dim = false }: { card: PCard | null; small?: boolean; dim?: boolean }) {
   const size = small ? 'w-10 h-14 text-sm' : 'w-14 h-20 text-lg';
@@ -181,7 +180,7 @@ export default function Poker({
     setBusy(true);
     try {
       if (aiMayAct) setThinking(true);
-      const [data] = await Promise.all([post(body), aiMayAct ? sleep(700) : Promise.resolve()]);
+      const data = await post(body);
       if (!alive.current || !data) return;
       setGame(data);
       setBalance(data.balance);

@@ -21,15 +21,26 @@ export async function POST(request: Request, { params }: { params: { guild_id: s
   try {
     const pool = await getPool(guildId);
     // 始めてしまった対戦は、途中でOFFにされても最後まで遊べるようにする
+    let s;
     if (body?.action === 'start') {
-      const bg = await loadBoardGameSettings(pool, guildId);
+      const [bg, flags, casinoSettings] = await Promise.all([
+        loadBoardGameSettings(pool, guildId),
+        getMemberFlags(pool, guildId, member),
+        loadCasinoSettings(pool, guildId),
+        ensureCasinoTables(pool),
+      ]);
       if (!bg.pokerEnabled) return NextResponse.json({ error: 'ポーカーは現在Webでは遊べません' }, { status: 403 });
-      if (!canUseFeature(await getMemberFlags(pool, guildId, member), 'games')) {
+      if (!canUseFeature(flags, 'games')) {
         return NextResponse.json({ error: 'ゲームは現在利用できません' }, { status: 403 });
       }
+      s = casinoSettings;
+    } else {
+      const [casinoSettings] = await Promise.all([
+        loadCasinoSettings(pool, guildId),
+        ensureCasinoTables(pool),
+      ]);
+      s = casinoSettings;
     }
-    const s = await loadCasinoSettings(pool, guildId);
-    await ensureCasinoTables(pool);
     const result = await poker({ pool, s, guildId, userId: session.discord_id }, body);
     return NextResponse.json({ success: true, currency_name: s.currencyName, ...(result as object) });
   } catch (e: any) {

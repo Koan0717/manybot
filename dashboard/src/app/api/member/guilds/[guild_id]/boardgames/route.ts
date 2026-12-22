@@ -33,21 +33,26 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
   const { guildId, session, member } = access;
   try {
     const pool = await getPool(guildId);
-    const s = await loadBoardGameSettings(pool, guildId);
-    const allowed = canUseFeature(await getMemberFlags(pool, guildId, member), 'games');
+    const [s, flags, casinoSettings] = await Promise.all([
+      loadBoardGameSettings(pool, guildId),
+      getMemberFlags(pool, guildId, member),
+      loadCasinoSettings(pool, guildId),
+      ensureBoardGameTable(pool),
+      ensureCasinoTables(pool),
+    ]);
+    const allowed = canUseFeature(flags, 'games');
     const games = BOARD_GAMES.filter((g) => allowed && s.enabled[g]);
-    await ensureBoardGameTable(pool);
-    await expireGames(pool, guildId);
-    const mine = await listGames(pool, guildId, session.discord_id);
-    // ポーカー（AI対戦）。進行中の対戦があれば続きから遊べるようにする
-    const ctx = { pool, s: await loadCasinoSettings(pool, guildId), guildId, userId: session.discord_id };
-    await ensureCasinoTables(pool);
-    await settleStalePoker(ctx);
-    const activeP = await activePoker(ctx);
-    const pokerOn = allowed && s.pokerEnabled;
+    const ctx = { pool, s: casinoSettings, guildId, userId: session.discord_id };
+    await Promise.all([expireGames(pool, guildId), settleStalePoker(ctx)]);
     // アクティビティを通話で開いているときは、その通話にいる人（すぐ申し込めるように）
     const channelId = new URL(request.url).searchParams.get('channel_id');
-    const peers = channelId ? await voicePeers(pool, guildId, channelId, session.discord_id) : [];
+    const [mine, activeP, peers, balance] = await Promise.all([
+      listGames(pool, guildId, session.discord_id),
+      activePoker(ctx),
+      channelId ? voicePeers(pool, guildId, channelId, session.discord_id) : Promise.resolve([]),
+      getBalance(pool, guildId, session.discord_id),
+    ]);
+    const pokerOn = allowed && s.pokerEnabled;
     // ゲームがOFFでも、始めてしまった対局は最後まで遊べるようにする
     if (!games.length && !pokerOn && !activeP && !mine.some((g) => g.status === 'active')) return NextResponse.json({ enabled: false });
     return NextResponse.json({
@@ -58,7 +63,7 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
       voice_peers: peers,
       poker:
         pokerOn || activeP
-          ? { info: pokerInfo(ctx), active: activeP, balance: await getBalance(pool, guildId, session.discord_id) }
+          ? { info: pokerInfo(ctx), active: activeP, balance }
           : null,
     });
   } catch (e) {
@@ -74,13 +79,16 @@ export async function POST(request: Request, { params }: { params: { guild_id: s
   const body = await request.json().catch(() => null);
   try {
     const pool = await getPool(guildId);
-    const s = await loadBoardGameSettings(pool, guildId);
+    const [s, flags] = await Promise.all([
+      loadBoardGameSettings(pool, guildId),
+      getMemberFlags(pool, guildId, member),
+      ensureBoardGameTable(pool),
+    ]);
     const game = body?.game;
     if (!isBoardGame(game) || !s.enabled[game]) return NextResponse.json({ error: 'このゲームは現在Webでは遊べません' }, { status: 403 });
-    if (!canUseFeature(await getMemberFlags(pool, guildId, member), 'games')) {
+    if (!canUseFeature(flags, 'games')) {
       return NextResponse.json({ error: 'ゲームは現在利用できません' }, { status: 403 });
     }
-    await ensureBoardGameTable(pool);
     const view =
       body?.action === 'ai'
         ? await createAiGame(pool, s, guildId, session.discord_id, game, body?.level, body?.bet)
