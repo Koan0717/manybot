@@ -81,10 +81,23 @@ export default function MemberGuildPage() {
         let target = new URLSearchParams(window.location.search).get('game');
         if (target) window.history.replaceState(null, '', window.location.pathname);
         else if (ctx) {
-          const j = await memberFetch(`/api/member/guilds/${guildId}/boardgames/join`)
-            .then((r) => r.json())
-            .catch(() => null);
-          target = j?.game_id ?? null;
+          let skipJoin = false;
+          try {
+            const raw = sessionStorage.getItem('member_join_checked');
+            if (raw) {
+              sessionStorage.removeItem('member_join_checked');
+              const parsed = JSON.parse(raw) as { guildId?: string; t?: number };
+              if (parsed?.guildId === guildId && typeof parsed.t === 'number' && Date.now() - parsed.t < 10_000) {
+                skipJoin = true;
+              }
+            }
+          } catch {}
+          if (!skipJoin) {
+            const j = await memberFetch(`/api/member/guilds/${guildId}/boardgames/join`)
+              .then((r) => r.json())
+              .catch(() => null);
+            target = j?.game_id ?? null;
+          }
         }
         if (!target && ctx) {
           // アクティビティで開いたときに、自分宛ての招待が届いていればそれを開く

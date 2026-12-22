@@ -1,14 +1,17 @@
 import { NextResponse } from 'next/server';
 import { getPool } from '@/lib/db';
 import { isSnowflake } from '@/lib/memberAuth';
+import { requireRpgAdminAccess } from '@/lib/rpg/adminAuth';
 import { deleteRpgSave, listRpgPlayers } from '@/lib/rpg/server';
 
 export const dynamic = 'force-dynamic';
 
 /** GET /api/guilds/[guild_id]/rpg/players  プレイヤー一覧（進行度・報酬の受け取り） */
-export async function GET(_request: Request, { params }: { params: { guild_id: string } }) {
+export async function GET(request: Request, { params }: { params: { guild_id: string } }) {
   try {
     const pool = await getPool(params.guild_id);
+    const access = await requireRpgAdminAccess(request, pool, params.guild_id);
+    if (!access.ok) return access.response;
     return NextResponse.json({ players: await listRpgPlayers(pool, params.guild_id) });
   } catch (error: any) {
     console.error('RPG players GET error:', error);
@@ -21,10 +24,12 @@ export async function GET(_request: Request, { params }: { params: { guild_id: s
  * 受け取り済みの報酬の記録は残す（やり直しで同じ報酬を何度も受け取れないように）
  */
 export async function DELETE(request: Request, { params }: { params: { guild_id: string } }) {
-  const userId = new URL(request.url).searchParams.get('user_id');
-  if (!isSnowflake(userId)) return NextResponse.json({ error: 'user_id が不正です' }, { status: 400 });
   try {
     const pool = await getPool(params.guild_id);
+    const access = await requireRpgAdminAccess(request, pool, params.guild_id);
+    if (!access.ok) return access.response;
+    const userId = new URL(request.url).searchParams.get('user_id');
+    if (!isSnowflake(userId)) return NextResponse.json({ error: 'user_id が不正です' }, { status: 400 });
     await deleteRpgSave(pool, params.guild_id, userId);
     return NextResponse.json({ success: true });
   } catch (error: any) {

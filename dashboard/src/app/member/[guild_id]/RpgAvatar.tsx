@@ -12,15 +12,34 @@ import CharacterEditor from '@/components/rpg/CharacterEditor';
  * RPG の「マイキャラ」。自分のキャラの見た目（ドット絵の色・髪型、または自分の画像）を設定する。
  * プロフィールタブと RPG タブの両方に出す。
  */
-export default function RpgAvatar({ guildId, attr, defaultOpen = false }: { guildId: string; attr?: RpgSave['attr']; defaultOpen?: boolean }) {
-  const [allowed, setAllowed] = useState<boolean | null>(null);
-  const [saved, setSaved] = useState<RpgCharacter | null>(null);
-  const [draft, setDraft] = useState<RpgCharacter | null>(null);
+export default function RpgAvatar({
+  guildId,
+  attr,
+  defaultOpen = false,
+  initialAllowed,
+  initialAvatar,
+}: {
+  guildId: string;
+  attr?: RpgSave['attr'];
+  defaultOpen?: boolean;
+  initialAllowed?: boolean;
+  initialAvatar?: RpgCharacter | null;
+}) {
+  const hasInitial = initialAllowed !== undefined && initialAvatar !== undefined;
+  const [allowed, setAllowed] = useState<boolean | null>(hasInitial ? initialAllowed : null);
+  const [saved, setSaved] = useState<RpgCharacter | null>(hasInitial ? initialAvatar : null);
+  const [draft, setDraft] = useState<RpgCharacter | null>(hasInitial ? initialAvatar : null);
   const [open, setOpen] = useState(defaultOpen);
   const [saving, setSaving] = useState(false);
   const baseLook = useMemo(() => ATTRS[attr ?? 'fire'].look as RpgLook, [attr]);
 
   useEffect(() => {
+    if (hasInitial) {
+      setAllowed(initialAllowed);
+      setSaved(initialAvatar);
+      setDraft(initialAvatar);
+      return;
+    }
     let alive = true;
     memberFetch(`/api/member/guilds/${guildId}/rpg/avatar`)
       .then((r) => (r.ok ? r.json() : { allowed: false }))
@@ -34,7 +53,7 @@ export default function RpgAvatar({ guildId, attr, defaultOpen = false }: { guil
     return () => {
       alive = false;
     };
-  }, [guildId]);
+  }, [guildId, hasInitial, initialAllowed, initialAvatar]);
 
   if (!allowed) return null;
   const dirty = JSON.stringify(saved) !== JSON.stringify(draft);
@@ -70,7 +89,7 @@ export default function RpgAvatar({ guildId, attr, defaultOpen = false }: { guil
       </button>
       {open && (
         <div className="mt-3 space-y-3">
-          <p className="text-xs text-zinc-400">ELYSIA RPG で歩く自分のキャラと、会話の顔を自由に変えられます。</p>
+          <p className="text-xs text-zinc-400">RPGゲームで歩く自分のキャラと、会話の顔を自由に変えられます。</p>
           <CharacterEditor value={draft} onChange={setDraft} baseLook={baseLook} />
           <div className="flex items-center gap-2">
             <button

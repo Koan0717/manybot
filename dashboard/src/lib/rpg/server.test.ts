@@ -114,3 +114,34 @@ describe('職業（サーバー）', () => {
     expect(s.job_roles).toEqual({ '111111111111111111': 'swordsman', '222222222222222222': 'priest' });
   });
 });
+
+describe('ensureRpgSchema', () => {
+  it('既設スキーマ(ready: true)ならDDLを1回も流さない', async () => {
+    const { ensureRpgSchema } = await import('./server');
+    const { pool, calls } = fakePool((sql) => {
+      if (/information_schema/.test(sql)) return { rows: [{ ready: true }] };
+      return undefined;
+    });
+    await ensureRpgSchema(pool);
+    expect(calls.some((c) => /CREATE TABLE|ALTER TABLE/.test(c.sql))).toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('並列呼び出しを1本にまとめ、DDLの23505エラーをリトライして成功する', async () => {
+    const { ensureRpgSchema } = await import('./server');
+    let createAttempts = 0;
+    const { pool, calls } = fakePool((sql) => {
+      if (/information_schema/.test(sql)) return { rows: [{ ready: false }] };
+      if (/CREATE TABLE IF NOT EXISTS rpg_settings/.test(sql)) {
+        createAttempts += 1;
+        if (createAttempts === 1) {
+          throw Object.assign(new Error('duplicate key value violates unique constraint'), { code: '23505' });
+        }
+      }
+      return undefined;
+    });
+    await Promise.all([ensureRpgSchema(pool), ensureRpgSchema(pool), ensureRpgSchema(pool)]);
+    expect(calls.filter((c) => /information_schema/.test(c.sql))).toHaveLength(1);
+    expect(createAttempts).toBe(2);
+  });
+});

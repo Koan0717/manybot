@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { isCircleGuild } from '@/lib/circle';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { filterNavGroups, isRpgDashboardPath, type NavGroupKey } from './navFilter';
 import {
   Menu,
   X,
@@ -59,7 +60,7 @@ interface NavItem {
   path: string;
   roles: string[];
   icon: LucideIcon;
-  group: '評価鯖' | '雑談鯖' | 'マイクラ' | 'RPG' | 'その他';
+  group: NavGroupKey;
 }
 
 interface NavSection {
@@ -71,7 +72,7 @@ export default function DashboardLayout({ children, params }: { children: React.
   const pathname = usePathname();
   const guildId = params.guild_id;
 
-  const [status, setStatus] = useState<{ is_new_server: boolean; has_dedicated_db: boolean; guild_name?: string } | null>(null);
+  const [status, setStatus] = useState<{ is_new_server: boolean; has_dedicated_db: boolean; guild_name?: string; rpg_enabled?: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [userRole, setUserRole] = useState<string | null>(null);
@@ -96,7 +97,10 @@ export default function DashboardLayout({ children, params }: { children: React.
     if (typeof window !== 'undefined' && window.parent !== window) {
       setIsActivity(true);
     }
-    Promise.all([fetch(`/api/guilds/${guildId}/status`).then((res) => res.json()), fetch('/api/auth/check').then((res) => res.json())])
+    Promise.all([
+      fetch(`/api/guilds/${guildId}/status`, { cache: 'no-store' }).then((res) => res.json()),
+      fetch('/api/auth/check', { cache: 'no-store' }).then((res) => res.json()),
+    ])
       .then(([statusData, authData]) => {
         if (!statusData.error) setStatus(statusData);
         if (authData.authenticated && authData.user) {
@@ -160,7 +164,7 @@ export default function DashboardLayout({ children, params }: { children: React.
       ],
     },
     {
-      section: 'ELYSIA RPG',
+      section: 'RPGゲーム',
       items: [
         { label: 'RPG設定', path: `/dashboard/${guildId}/rpg`, roles: ['admin', 'subadmin'], icon: Sparkles, group: 'RPG' },
         { label: 'RPGキャラクター設定', path: `/dashboard/${guildId}/rpg/characters`, roles: ['admin', 'subadmin'], icon: UserRound, group: 'RPG' },
@@ -203,7 +207,7 @@ export default function DashboardLayout({ children, params }: { children: React.
     評価鯖: '評価鯖の設定',
     雑談鯖: '雑談鯖用の設定',
     マイクラ: 'マイクラ連携の設定',
-    RPG: 'RPGの設定',
+    RPG: 'RPGゲームの設定',
     その他: 'その他の設定',
   };
 
@@ -217,24 +221,14 @@ export default function DashboardLayout({ children, params }: { children: React.
       .filter((section) => section.items.length > 0),
   })).filter((g) => g.sections.length > 0);
 
-  // マイクラシステム（と RPG設定）はサーバー選択画面から入る独立した画面にする。
-  // メインのダッシュボードのメニューには出さず、マイクラの画面にいるときはマイクラのメニューだけを出す。
-  // （サーバー単位のサブアカウントはサーバー選択画面を使えないので、従来どおり全部出す）
-  const isMinecraftArea = pathname === `/dashboard/${guildId}/minecraft` || pathname.startsWith(`/dashboard/${guildId}/minecraft/`);
-  // RPG設定もマイクラと同じく、サーバー選択画面の「RPG設定」から入る独立した画面にする
-  const isRpgArea = pathname === `/dashboard/${guildId}/rpg` || pathname.startsWith(`/dashboard/${guildId}/rpg/`);
-  const separateMinecraft = !isSubAccount;
-  const areaGroup = isMinecraftArea ? 'マイクラ' : isRpgArea ? 'RPG' : null;
-
-  const filteredGroups = groupedNavGroups
-    .filter((g) => !separateMinecraft || (areaGroup ? g.group === areaGroup : g.group !== 'マイクラ' && g.group !== 'RPG'))
-    .map((g) => ({
-      ...g,
-      sections: g.sections
-        .map((section) => ({ ...section, items: userRole ? section.items.filter((item) => item.roles.includes(userRole)) : section.items }))
-        .filter((section) => section.items.length > 0),
-    }))
-    .filter((g) => g.sections.length > 0);
+  const isRpgArea = isRpgDashboardPath(pathname, guildId);
+  const filteredGroups = filterNavGroups(groupedNavGroups, {
+    pathname,
+    guildId,
+    isSubAccount,
+    userRole,
+    rpgEnabled: status?.rpg_enabled === true,
+  });
 
   if (loading) {
     return (
@@ -412,7 +406,23 @@ export default function DashboardLayout({ children, params }: { children: React.
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 p-4 md:p-8 overflow-y-auto w-full h-full">{children}</main>
+        <main className="flex-1 p-4 md:p-8 overflow-y-auto w-full h-full">
+          {isSubAccount && isRpgArea && !status?.rpg_enabled ? (
+            <div className="max-w-lg mx-auto my-12 bg-neutral-900/80 border border-zinc-800 mecha-clip p-6 text-center space-y-4">
+              <Sparkles className="w-8 h-8 text-zinc-500 mx-auto" />
+              <p className="text-sm font-bold text-white">このサーバーではRPGゲームが有効になっていません。</p>
+              <Link
+                href={`/dashboard/${guildId}`}
+                className="inline-flex items-center gap-1.5 font-tech text-xs px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 hover:text-white transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                基本・評価設定へ戻る
+              </Link>
+            </div>
+          ) : (
+            children
+          )}
+        </main>
       </div>
     </div>
   );

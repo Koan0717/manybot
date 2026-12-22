@@ -46,23 +46,25 @@ function Section({ icon: Icon, title, children }: { icon: typeof Gift; title: st
 
 const input = 'w-full bg-black/50 border border-zinc-700 focus:border-violet-500 outline-none rounded-lg px-3 py-2 text-sm text-white font-tech';
 
-/** RPG設定: ELYSIA RPG（Webのドット絵RPG）の公開・物語の文言・難易度・報酬 */
+/** RPG設定: RPGゲーム（Webのドット絵RPG）の公開・物語の文言・難易度・報酬 */
 export default function RpgSettingsPage() {
   const { guild_id: guildId } = useParams<{ guild_id: string }>();
   const [s, setS] = useState<RpgSettings>(DEFAULT_RPG_SETTINGS);
   const [currency, setCurrency] = useState('コイン');
+  const [canToggleEnabled, setCanToggleEnabled] = useState(false);
   const [roles, setRoles] = useState<GuildRole[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    fetch(`/api/guilds/${guildId}/rpg`)
+    fetch(`/api/guilds/${guildId}/rpg`, { cache: 'no-store' })
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
         setS(data.settings);
         setCurrency(data.currency_name || 'コイン');
+        setCanToggleEnabled(data.can_toggle_enabled === true);
       })
       .catch((e) => setError(`設定の取得に失敗しました: ${e.message}`))
       .finally(() => setLoading(false));
@@ -100,28 +102,30 @@ export default function RpgSettingsPage() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-16">
-      <PageHeader icon={Sparkles} title="RPG設定" subtitle="ELYSIA — エリシア魔法学院（Webで遊べるドット絵RPG）" eyebrow="RPG System // ELYSIA" tone="cyan" />
+      <PageHeader icon={Sparkles} title="RPG設定" subtitle="RPGゲーム（Webで遊べるドット絵RPG）" eyebrow="RPG System // Game" tone="cyan" />
 
       {error && <div className="bg-red-950/50 border border-red-900/60 text-red-200 rounded-lg p-4 text-sm">{error}</div>}
 
-      <Section icon={Settings2} title="公開">
-        <label className="flex items-center justify-between gap-4 cursor-pointer">
-          <div>
-            <div className="text-sm font-bold text-white">RPGを公開する</div>
-            <div className="font-tech text-xs text-zinc-500 mt-0.5">
-              ONにすると、Discordログインのメンバー画面（アクティビティ）に「RPG」タブが出て、誰でも遊べます。
+      <Section icon={Settings2} title={canToggleEnabled ? '公開' : '基本設定'}>
+        {canToggleEnabled && (
+          <label className="flex items-center justify-between gap-4 cursor-pointer">
+            <div>
+              <div className="text-sm font-bold text-white">RPGゲームを公開する</div>
+              <div className="font-tech text-xs text-zinc-500 mt-0.5">
+                ONにすると、Discordログインのメンバー画面（アクティビティ）に「RPG」タブが出て、誰でも遊べます。運営の管理ダッシュボードにもRPGゲームの設定が表示されます。
+              </div>
             </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => set('is_enabled', !s.is_enabled)}
-            className={`relative w-14 h-7 rounded-full transition-colors flex-shrink-0 ${s.is_enabled ? 'bg-violet-600' : 'bg-zinc-700'}`}
-            aria-pressed={s.is_enabled}
-          >
-            <span className={`absolute top-1 w-5 h-5 rounded-full bg-white transition-all ${s.is_enabled ? 'left-8' : 'left-1'}`} />
-          </button>
-        </label>
-        <label className="flex items-center justify-between gap-4 cursor-pointer mt-4 pt-4 border-t border-zinc-800">
+            <button
+              type="button"
+              onClick={() => set('is_enabled', !s.is_enabled)}
+              className={`relative w-14 h-7 rounded-full transition-colors flex-shrink-0 ${s.is_enabled ? 'bg-violet-600' : 'bg-zinc-700'}`}
+              aria-pressed={s.is_enabled}
+            >
+              <span className={`absolute top-1 w-5 h-5 rounded-full bg-white transition-all ${s.is_enabled ? 'left-8' : 'left-1'}`} />
+            </button>
+          </label>
+        )}
+        <label className={`flex items-center justify-between gap-4 cursor-pointer ${canToggleEnabled ? 'mt-4 pt-4 border-t border-zinc-800' : ''}`}>
           <div>
             <div className="text-sm font-bold text-white">プレイヤーが最初からやり直せる</div>
             <div className="font-tech text-xs text-zinc-500 mt-0.5">受け取り済みの報酬は、やり直しても二度は受け取れません。</div>

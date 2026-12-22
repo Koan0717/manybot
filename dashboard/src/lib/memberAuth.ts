@@ -1,6 +1,6 @@
 import * as jose from 'jose';
 import { NextResponse } from 'next/server';
-import { DiscordApiError, DiscordGuildMember, botRequest } from '@/lib/discordApi';
+import { DiscordApiError, DiscordGuildMember, fetchGuildMemberCached } from '@/lib/discordApi';
 
 /**
  * Discordログインしたメンバー用のセッション。
@@ -72,7 +72,7 @@ export async function requireGuildMember(request: Request, guildId: string): Pro
     return { ok: false, response: jsonError('サーバーIDが不正です', 400) };
   }
   try {
-    const member = await botRequest<DiscordGuildMember>(`/guilds/${guildId}/members/${session.discord_id}`);
+    const member = await fetchGuildMemberCached(guildId, session.discord_id);
     return { ok: true, session, guildId, member };
   } catch (e) {
     if (e instanceof DiscordApiError && (e.status === 404 || e.status === 403)) {

@@ -84,7 +84,7 @@ export default function RpgCharactersPage() {
       <PageHeader
         icon={UserRound}
         title="RPGキャラクター設定"
-        subtitle="ELYSIA RPG に出てくる人たちの見た目と名前を変える"
+        subtitle="RPGゲームに出てくる人たちの見た目と名前を変える"
         eyebrow="RPG System // Characters"
         tone="cyan"
       />

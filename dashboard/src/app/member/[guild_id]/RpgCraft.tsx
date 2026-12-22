@@ -22,16 +22,20 @@ interface CraftData {
  */
 export default function RpgCraft({ guildId, reloadKey, onCrafted }: { guildId: string; reloadKey?: number; onCrafted?: () => void }) {
   const [data, setData] = useState<CraftData | null>(null);
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setError('');
     try {
       const res = await memberFetch(`/api/member/guilds/${guildId}/rpg/craft`);
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
       setData(d);
     } catch (e: any) {
-      toast.error(`工房を読み込めませんでした: ${e.message}`);
+      const msg = e?.message || '通信に失敗しました';
+      setError(msg);
+      toast.error(`工房を読み込めませんでした: ${msg}`);
     }
   }, [guildId]);
 
@@ -76,7 +80,14 @@ export default function RpgCraft({ guildId, reloadKey, onCrafted }: { guildId: s
           </div>
         )}
       </div>
-      {!data ? (
+      {error && !data ? (
+        <div className="flex items-center justify-between gap-2 text-xs text-rose-300 py-2">
+          <span>読み込めませんでした: {error}</span>
+          <button type="button" onClick={load} className="shrink-0 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-bold">
+            再読み込み
+          </button>
+        </div>
+      ) : !data ? (
         <div className="flex justify-center py-4 text-zinc-500">
           <Loader2 className="w-4 h-4 animate-spin" />
         </div>

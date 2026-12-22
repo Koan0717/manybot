@@ -27,23 +27,31 @@ export default function MemberHome() {
     }
     setState(s);
     keepMemberSessionAlive();
-    // ログイン時に保存したサーバー一覧は古いことがある（後から参加したサーバーが出ない）ので取り直す
-    memberFetch('/api/member/guilds')
-      .then(async (res) => {
-        if (!res.ok) return;
-        const data = await res.json().catch(() => null);
-        if (!Array.isArray(data?.guilds)) return;
-        const current = loadMemberState() ?? s;
-        const unknown = new Set<string>(Array.isArray(data.unknown) ? data.unknown : []);
-        const kept = current.guilds.filter((g) => unknown.has(g.id) && !data.guilds.some((x: MemberGuild) => x.id === g.id));
-        const next = { ...current, guilds: [...data.guilds, ...kept] };
-        saveMemberState(next);
-        setState(next);
-      })
-      .catch(() => {});
+    const ctx = getActivityContext();
+    let alreadyAutoNav = false;
+    try {
+      alreadyAutoNav = !!sessionStorage.getItem('member_activity_autonav');
+    } catch {}
+    const willAutoNav = !!ctx && !isCircleGuild(ctx.guildId) && !alreadyAutoNav && !!ctx.guildId && s.guilds.some((g) => g.id === ctx.guildId);
+    // ログイン時に保存したサーバー一覧は古いことがある（後から参加したサーバーが出ない）ので取り直す。
+    // ただしアクティビティから即座にそのサーバーへ自動遷移する場合は、Discord API の混雑を避けるため省く。
+    if (!willAutoNav) {
+      memberFetch('/api/member/guilds')
+        .then(async (res) => {
+          if (!res.ok) return;
+          const data = await res.json().catch(() => null);
+          if (!Array.isArray(data?.guilds)) return;
+          const current = loadMemberState() ?? s;
+          const unknown = new Set<string>(Array.isArray(data.unknown) ? data.unknown : []);
+          const kept = current.guilds.filter((g) => unknown.has(g.id) && !data.guilds.some((x: MemberGuild) => x.id === g.id));
+          const next = { ...current, guilds: [...data.guilds, ...kept] };
+          saveMemberState(next);
+          setState(next);
+        })
+        .catch(() => {});
+    }
     // アクティビティで開いたとき: 招待の「アクティビティで参加」から来たならその対局へ、
     // サーバーの通話で開いたならそのサーバーの画面へそのまま進む
-    const ctx = getActivityContext();
     if (!ctx) return;
     if (isCircleGuild(ctx.guildId)) {
       setCircleGuildId(ctx.guildId);
@@ -58,8 +66,8 @@ export default function MemberHome() {
       return;
     }
     // 自動で進むのはアクティビティを開いた最初の1回だけ（「別のサーバーを選ぶ」で戻ってきたときは進まない）
+    if (alreadyAutoNav) return;
     try {
-      if (sessionStorage.getItem('member_activity_autonav')) return;
       sessionStorage.setItem('member_activity_autonav', '1');
     } catch {}
     let cancelled = false;
@@ -77,7 +85,12 @@ export default function MemberHome() {
           }
         } catch {}
       }
-      if (!cancelled && ctx.guildId && ids.includes(ctx.guildId)) router.replace(`/member/${ctx.guildId}`);
+      if (!cancelled && ctx.guildId && ids.includes(ctx.guildId)) {
+        try {
+          sessionStorage.setItem('member_join_checked', JSON.stringify({ guildId: ctx.guildId, t: Date.now() }));
+        } catch {}
+        router.replace(`/member/${ctx.guildId}`);
+      }
     })();
     return () => {
       cancelled = true;

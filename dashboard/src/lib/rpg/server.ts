@@ -30,9 +30,50 @@ import { isRpgJob, jobBonus, jobHealRate, jobOptions, resolveJob, type RpgJob } 
  */
 
 const ensured = new WeakSet<Pool>();
+const ensuring = new WeakMap<Pool, Promise<void>>();
 
-export async function ensureRpgSchema(pool: Pool): Promise<void> {
-  if (ensured.has(pool)) return;
+const RPG_TABLES = [
+  'rpg_settings',
+  'rpg_saves',
+  'rpg_rewards',
+  'rpg_characters',
+  'rpg_profiles',
+  'rpg_item_defs',
+  'rpg_inventory',
+  'rpg_events',
+  'rpg_event_grants',
+  'rpg_shop',
+  'rpg_recipes',
+  'rpg_drop_days',
+  'rpg_gathers',
+  'rpg_pvp_matches',
+  'rpg_market_listings',
+  'rpg_market_log',
+  'rpg_staff_log',
+  'rpg_market_bans',
+];
+const RPG_PROFILE_COLUMNS = ['equip_weapon', 'equip_armor', 'equip_title', 'spells', 'job', 'pvp_opt_out'];
+
+const isRetryableDdlError = (e: any) => e?.code === '23505' || e?.code === '40P01';
+const waitMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+async function isRpgSchemaReady(pool: Pool): Promise<boolean> {
+  try {
+    const r = await pool.query(
+      `SELECT
+        (SELECT COUNT(*)::int FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ANY($1::text[])) = $2
+        AND
+        (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'rpg_profiles' AND column_name = ANY($3::text[])) = $4
+      AS ready`,
+      [RPG_TABLES, RPG_TABLES.length, RPG_PROFILE_COLUMNS, RPG_PROFILE_COLUMNS.length]
+    );
+    return r.rows[0]?.ready === true;
+  } catch {
+    return false;
+  }
+}
+
+async function applyRpgSchemaDdl(pool: Pool): Promise<void> {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS rpg_settings (
       guild_id BIGINT PRIMARY KEY,
@@ -236,20 +277,69 @@ export async function ensureRpgSchema(pool: Pool): Promise<void> {
       PRIMARY KEY (guild_id, user_id)
     )
   `);
-  ensured.add(pool);
+}
+
+export async function ensureRpgSchema(pool: Pool): Promise<void> {
+  if (ensured.has(pool)) return;
+  const inflight = ensuring.get(pool);
+  if (inflight) return inflight;
+
+  const p = (async () => {
+    if (await isRpgSchemaReady(pool)) {
+      ensured.add(pool);
+      return;
+    }
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await applyRpgSchemaDdl(pool);
+        ensured.add(pool);
+        return;
+      } catch (e: any) {
+        if (isRetryableDdlError(e) && attempt < 2) {
+          await waitMs(150 * (attempt + 1));
+          continue;
+        }
+        throw e;
+      }
+    }
+  })().finally(() => {
+    ensuring.delete(pool);
+  });
+  ensuring.set(pool, p);
+  return p;
 }
 
 /** 最初から入る品物を入れる（運営が編集した内容は上書きしない）。サーバーごとに1回 */
 /** 基本の品物を入れたギルド（プールごと。DB の接続先が変わったら入れ直す） */
 const seeded = new WeakMap<object, Set<string>>();
+const seeding = new WeakMap<object, Map<string, Promise<void>>>();
 export async function seedItemDefs(q: Queryable, guildId: string) {
   const done = seeded.get(q) ?? new Set<string>();
   if (done.has(guildId)) return;
-  for (const d of BASE_ITEM_DEFS) {
-    await q.query('INSERT INTO rpg_item_defs (guild_id, id, data) VALUES ($1, $2, $3::jsonb) ON CONFLICT DO NOTHING', [guildId, d.id, JSON.stringify(d)]);
-  }
-  done.add(guildId);
-  seeded.set(q, done);
+  const inflightMap = seeding.get(q) ?? new Map<string, Promise<void>>();
+  seeding.set(q, inflightMap);
+  const existingPromise = inflightMap.get(guildId);
+  if (existingPromise) return existingPromise;
+
+  const p = (async () => {
+    const ids = BASE_ITEM_DEFS.map((d) => d.id);
+    const have = new Set<string>();
+    try {
+      const res = await q.query('SELECT id FROM rpg_item_defs WHERE guild_id = $1 AND id = ANY($2::text[])', [guildId, ids]);
+      for (const row of res.rows) have.add(String(row.id));
+    } catch {}
+    for (const d of BASE_ITEM_DEFS) {
+      if (have.has(d.id)) continue;
+      await q.query('INSERT INTO rpg_item_defs (guild_id, id, data) VALUES ($1, $2, $3::jsonb) ON CONFLICT DO NOTHING', [guildId, d.id, JSON.stringify(d)]);
+    }
+    const cur = seeded.get(q) ?? new Set<string>();
+    cur.add(guildId);
+    seeded.set(q, cur);
+  })().finally(() => {
+    inflightMap.delete(guildId);
+  });
+  inflightMap.set(guildId, p);
+  return p;
 }
 
 /** 定義が消えた持ち物の、仮の定義 */

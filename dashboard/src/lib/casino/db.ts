@@ -19,44 +19,77 @@ export function jstToday(): string {
 }
 
 const ensured = new WeakSet<Pool>();
+const ensuring = new WeakMap<Pool, Promise<void>>();
+const CASINO_TABLES = ['user_game_stats', 'web_casino_sessions'];
 
 /** Botより先にダッシュボードで遊ばれても動くよう、使うテーブルを用意する */
 export async function ensureCasinoTables(pool: Pool): Promise<void> {
   if (ensured.has(pool)) return;
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS user_game_stats (
-      guild_id BIGINT,
-      user_id BIGINT,
-      game_type TEXT,
-      plays INTEGER DEFAULT 0,
-      wins INTEGER DEFAULT 0,
-      losses INTEGER DEFAULT 0,
-      draws INTEGER DEFAULT 0,
-      total_bet BIGINT DEFAULT 0,
-      total_payout BIGINT DEFAULT 0,
-      net_profit BIGINT DEFAULT 0,
-      max_win BIGINT DEFAULT 0,
-      extra_data JSONB DEFAULT '{}'::jsonb,
-      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      PRIMARY KEY (guild_id, user_id, game_type)
-    )
-  `);
-  // 途中の状態を持つゲーム（ブラックジャック）の進行中データ。山札はここにだけ置き、ブラウザには渡さない
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS web_casino_sessions (
-      id TEXT PRIMARY KEY,
-      guild_id BIGINT NOT NULL,
-      user_id BIGINT NOT NULL,
-      game TEXT NOT NULL,
-      bet BIGINT NOT NULL,
-      play_number INTEGER NOT NULL DEFAULT 0,
-      state JSONB NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `);
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_web_casino_sessions_user ON web_casino_sessions (guild_id, user_id, game)');
-  ensured.add(pool);
+  const inflight = ensuring.get(pool);
+  if (inflight) return inflight;
+
+  const p = (async () => {
+    try {
+      const r = await pool.query(
+        'SELECT COUNT(*)::int = $2 AS ready FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ANY($1::text[])',
+        [CASINO_TABLES, CASINO_TABLES.length]
+      );
+      if (r.rows[0]?.ready === true) {
+        ensured.add(pool);
+        return;
+      }
+    } catch {}
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await pool.query(`
+          CREATE TABLE IF NOT EXISTS user_game_stats (
+            guild_id BIGINT,
+            user_id BIGINT,
+            game_type TEXT,
+            plays INTEGER DEFAULT 0,
+            wins INTEGER DEFAULT 0,
+            losses INTEGER DEFAULT 0,
+            draws INTEGER DEFAULT 0,
+            total_bet BIGINT DEFAULT 0,
+            total_payout BIGINT DEFAULT 0,
+            net_profit BIGINT DEFAULT 0,
+            max_win BIGINT DEFAULT 0,
+            extra_data JSONB DEFAULT '{}'::jsonb,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (guild_id, user_id, game_type)
+          )
+        `);
+        // 途中の状態を持つゲーム（ブラックジャック）の進行中データ。山札はここにだけ置き、ブラウザには渡さない
+        await pool.query(`
+          CREATE TABLE IF NOT EXISTS web_casino_sessions (
+            id TEXT PRIMARY KEY,
+            guild_id BIGINT NOT NULL,
+            user_id BIGINT NOT NULL,
+            game TEXT NOT NULL,
+            bet BIGINT NOT NULL,
+            play_number INTEGER NOT NULL DEFAULT 0,
+            state JSONB NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          )
+        `);
+        await pool.query('CREATE INDEX IF NOT EXISTS idx_web_casino_sessions_user ON web_casino_sessions (guild_id, user_id, game)');
+        ensured.add(pool);
+        return;
+      } catch (e: any) {
+        if ((e?.code === '23505' || e?.code === '40P01') && attempt < 2) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
+          continue;
+        }
+        throw e;
+      }
+    }
+  })().finally(() => {
+    ensuring.delete(pool);
+  });
+  ensuring.set(pool, p);
+  return p;
 }
 
 export interface PlayerStatus {
