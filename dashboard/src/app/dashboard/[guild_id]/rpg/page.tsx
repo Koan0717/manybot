@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { toast } from 'react-hot-toast';
 import {
-  Briefcase,
   ExternalLink,
   Gift,
   Hammer,
@@ -16,6 +15,7 @@ import {
   Save,
   ScrollText,
   Settings2,
+  Shield,
   Sparkles,
   Swords,
   UserRound,
@@ -23,14 +23,9 @@ import {
   Zap,
 } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
+import FactionRoles, { type GuildRole } from './FactionRoles';
 import { DEFAULT_RPG_INTRO, DEFAULT_RPG_SETTINGS, RPG_MILESTONES, RpgSettings } from '@/lib/rpg/shared';
 import { RPG_STAT_KEYS, RPG_STAT_LABELS } from '@/lib/rpg/stats';
-
-interface GuildRole {
-  id: string;
-  name: string;
-  managed?: boolean;
-}
 
 const DIFFICULTIES: { key: RpgSettings['difficulty']; label: string; desc: string }[] = [
   { key: 'easy', label: 'やさしい', desc: '敵が弱め（×0.75）' },
@@ -288,6 +283,10 @@ export default function RpgSettingsPage() {
             />
           </label>
         </div>
+      </Section>
+
+      <Section icon={Shield} title="派閥（ロール連動）">
+        <FactionRoles guildId={guildId} roles={roles} value={s.faction_roles} onChange={(v) => set('faction_roles', v)} />
       </Section>
 
       <Section icon={Store} title="市場（メンバー同士の売り買い）">
