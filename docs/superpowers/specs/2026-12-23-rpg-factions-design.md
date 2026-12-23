@@ -8,7 +8,7 @@
 
 サーバーのメンバーに今の RPG を真っ先に楽しんでほしいため、拡張企画を3つの独立したフェーズに分けて順番にリリースする。
 
-1. **第1弾（本設計）: 派閥システム（全9枠）** — 所属の仕組み・管理画面・メンバー画面（未定箇所は「準備中」枠）・2D ストーリー戦闘および闘技場（PvP）で今すぐ体感できるパッシブ＆派閥固有スキル。
+1. **第1弾（本設計）: 派閥システム（全9枠）** — 既存の「職業」システムを廃止して派閥へ一本化し、所属の仕組み・管理画面・メンバー画面（未定箇所は「準備中」枠）・2D ストーリー戦闘および闘技場（PvP）で今すぐ体感できるパッシブ＆派閥固有スキルを実装する。
 2. **第2弾（別設計）: 9つの専門店＆強化工房** — 派閥ごとの購入割引・派閥限定品・無色の庭専用交換所をここで連動させる。
 3. **第3弾（別設計）: ストーリー後のエンドコンテンツ5種**（無限迷宮・討伐戦レイド・魔導闘技場コロシアム・秘境探索・伝説武具収集）— パーティ支援・ダンジョン罠見抜き・分岐情報・追加行動・特殊報酬などをここで連動させる。
 
@@ -17,13 +17,17 @@
 ## 2. ゴール / 非ゴール / アンチゴール
 
 ### ゴール
+- 既存の **職業システム（剣士・鍛冶師・魔導士・僧侶・商人・吟遊詩人・学生）を廃止し、派閥システムへ置き換える**。
+  - 管理画面は `JobRoles` → `FactionRoles`、メンバー画面は `RpgJob` → `RpgFaction`、2D ステータス画面は職業名 → 派閥短縮名／学生。
+  - クラフト・市場・ドロップの職業ボーナス、および `story.ts` の「商人の職業なら手数料が半分！」の案内セリフを削除する。
+  - DB の既存カラム `rpg_profiles.job` はデータ安全のため `DROP` せず未使用とする。
 - 全9派閥（光・炎・氷・雷・風・土・闇・無色の庭・妖聖）と「未所属（学生）」を共通の純粋モジュール `dashboard/src/lib/rpg/factions.ts` に一元定義する。
 - 未記入の箇所（**無色の派閥の基本能力**、**妖聖の象徴・特徴・特典**）はデータ枠とUI枠を用意し、画面に「準備中」と明示して後から定義を埋めるだけで反映できる構造にする。
 - 所属は Discord ロール連動（`settings.faction_roles`）と既存の役職ランク判定（`memberRoles.ts` / `rankOf`）で自動決定する。
   - 仮メン（評価期間中）および当面の評価落ちメンバーは「未所属（学生）」。
   - 卒業後（準メン・本メン）に派閥ロールが付与されればその派閥、付かなかった／後から派閥から下された場合は自動で「無色の派閥｜無色の庭」。無色になった後でも鯖内活動で派閥ロールが付けば自動復帰する。
-- 管理画面（`/dashboard/[guild_id]/rpg`）に職業設定（`JobRoles.tsx`）と並ぶ「派閥ロール設定（`FactionRoles.tsx`）」を追加する。
-- メンバー画面（`RpgTab.tsx`）に派閥カード（`RpgFaction.tsx`）を追加し、派閥名・象徴・基本能力・特典一覧（発動中 / 第2弾予定 / 第3弾予定 / 準備中）・複数派閥ロール時の選択・闇の派閥の戦闘スタイル選択を表示する。
+- 管理画面（`/dashboard/[guild_id]/rpg`）に「派閥（ロール連動）」設定（`FactionRoles.tsx`）を配置する。
+- メンバー画面（`RpgTab.tsx`）に派閥カード（`RpgFaction.tsx`）を配置し、派閥名・象徴・基本能力・特典一覧（発動中 / 第2弾予定 / 第3弾予定 / 準備中）・複数派閥ロール時の選択・闇の派閥の戦闘スタイル選択を表示する。
 - 基本能力が定義済みの8派閥について、既存の 2D ソロ戦闘（`engine.ts`）と闘技場 PvP（`pvp.ts` / `pvpServer.ts`）の両方で動く「控えめパッシブ＋派閥固有スキル1種」を実装する。
 - 派閥から外された・変更された場合も、すでに所持しているアイテムは一切削除しない。
 
@@ -33,15 +37,16 @@
 - 評価落ちロール（`DOWNGRADE_ROLE_ID`）専用の派閥ルール確定（後で決めるため当面は未所属（学生）固定）。
 - ストーリー開始時の4属性（`RPG_ATTRS = ['fire', 'water', 'wind', 'light']`）の書き換え。派閥は開始属性とは独立して扱う。
 - 毒・麻痺などの汎用状態異常エンジン。
+- 既存 DB カラム `rpg_profiles.job` の削除（`DROP COLUMN`）。
 
 ### アンチゴール
-- 既存のセーブデータ（`rpg_saves`）・進行中の闘技場対戦（`rpg_pvp_matches`）・既存テストを壊すこと。
+- 既存のセーブデータ（`rpg_saves`）・進行中の闘技場対戦（`rpg_pvp_matches`）・既存テスト（職業廃止に伴って更新するものを除く）を壊すこと。
 - 派閥ロール未設定のサーバーでエラーになること。
 - 特定の1派閥だけが極端に強く、闘技場やストーリーのバランスを壊すこと。
 
 ## 3. 採用アプローチ（Approaches）
 
-以下の3案を比較し、ユーザーが **案1** を選択した。
+以下の3案を比較し、ユーザーが **案1** を選択した。さらに、既存コードの職業（7種）は廃止し派閥へ一本化する方針で確定した。
 
 | 案 | 概要 | トレードオフ | 採否 |
 |---|---|---|---|
@@ -97,7 +102,7 @@
 
 ### 5.3 バトル計算ルール（設計者判断を含む）
 
-- **回復倍率の合成**: 職業（僧侶 ×1.15）と派閥（光・妖聖 ×1.15）は乗算し、上限 `1.35` とする。
+- **回復倍率**: 光・妖聖は `1.15`、その他は `1.0`（既存の職業システムを廃止するため僧侶との重複乗算は不要）。
 - **[設計者判断] 2Dストーリーの敵自動スケーリング**: `faction_bonus`（HP/ATK/MAG/DEF/SPD）は `engine.ts` の `stats()` には加算するが、敵の強さを自動補正する `Game.bonus`（`enemyScales()` 入力）には含めない。含めると Lv1 付近で敵のHP/ATKが+28〜45%増えて派閥パッシブの恩恵が打ち消されるため。ステータス画面では派閥補正を分けて表示（または上乗せ表示に含めつつ `enemyScales` には渡さない）する。
 - **[設計者判断] バフ・デバフのターン減算と適用範囲**:
   - 残りターン数は行動ごとではなく、**各ターンの開始時（行動決定後・両者行動前）に既存の残りターンを1減算する**（`Math.max(0, t - 1)`）。付与時に `3` をセットすることで、先攻・後攻によらず「付与ターン残り＋次ターン＋その次のターン」で一貫して切れる（行動順による非対称バグを防ぐ）。再付与は `3` に上書きし、重複加算しない。
@@ -112,32 +117,36 @@
 
 ## 6. DB・API・モジュール変更
 
-- `dashboard/src/lib/rpg/factions.ts`（新設・純粋モジュール）: 全9派閥定義、`sanitizeFactionRoles`、`suggestFaction`、`factionOptions`、`resolveFaction`、`factionBonus`、`factionHealRate`、`factionSkill`、`sanitizeDarkStyle`。
-- `dashboard/src/lib/rpg/shared.ts`: `RpgSettings` に `faction_roles: Record<string, RpgFaction>` を追加（既定 `{}`、`normalizeRpgSettings` で検査）。
+- `dashboard/src/lib/rpg/factions.ts`（新設・純粋モジュール）: 全9派閥定義、`sanitizeFactionRoles`、`suggestFaction`、`factionOptions`、`resolveFaction`、`factionBonus`、`factionHealRate`、`factionSkill`、`sanitizeDarkStyle`、`factionEndureOnce`、`factionFirstStrikeBonus`。
+- `dashboard/src/lib/rpg/shared.ts`: `RpgSettings` から `job_roles` を削除し、`faction_roles: Record<string, RpgFaction>` に置き換え（既定 `{}`、`normalizeRpgSettings` で検査）。
 - `dashboard/src/lib/rpg/server.ts`:
-  - `RPG_PROFILE_COLUMNS` に `'faction'`, `'dark_style'` を追加し、`applyRpgSchemaDdl` に `ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS faction TEXT` / `dark_style TEXT` を追加。
-  - `RpgProfileView` に `faction`, `faction_options`, `faction_bonus` (`RpgAlloc & { spd: number }`), `faction_skill`, `dark_style`, `endure_once`, `first_strike_bonus` を追加（`heal_rate` は職業×派閥の合成値）。
-  - `loadRpgProfile(..., downgraded?: boolean)` と `saveRpgFaction(...)` を追加。
+  - `RPG_PROFILE_COLUMNS` に `'faction'`, `'dark_style'` を追加し、`applyRpgSchemaDdl` に `ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS faction TEXT` / `dark_style TEXT` を追加（既存の `job` カラム自体は `DROP` せずそのまま残す）。
+  - `RpgProfileView` から `job` / `job_options` / `job_bonus` を削除し、`faction`, `faction_options`, `faction_bonus` (`RpgAlloc & { spd: number }`), `faction_skill`, `dark_style`, `endure_once`, `first_strike_bonus` を追加（`heal_rate` は `factionHealRate(faction)`）。
+  - `loadRpgJob` / `saveRpgJob` を削除し、`loadRpgProfile(..., downgraded?: boolean)` と `saveRpgFaction(...)` を追加。
+- 職業システムの削除・クリーンアップ:
+  - 削除するファイル：`dashboard/src/lib/rpg/jobs.ts`, `dashboard/src/lib/rpg/jobs.test.ts`, `dashboard/src/app/dashboard/[guild_id]/rpg/JobRoles.tsx`, `dashboard/src/app/dashboard/[guild_id]/rpg/JobRoles.test.tsx`, `dashboard/src/app/member/[guild_id]/RpgJob.tsx`, `dashboard/src/app/member/[guild_id]/RpgJob.test.tsx`, `dashboard/src/app/api/member/guilds/[guild_id]/rpg/job/route.ts`。
+  - `market.ts` / `craftServer.ts` / `memberApi.ts` / `api/member/guilds/[guild_id]/rpg/{market,craft,drop}/route.ts` / `story.ts`（`market_guide` の「商人の職業なら手数料が半分！」文言）から職業の引数・ボーナス・案内を削除。
+  - `story.ts` 406行目の学院祭NPC名 `'吟遊詩人'` は世界観演出のNPC名のため残す。
 - `dashboard/src/lib/rpg/memberApi.ts` / `rpg/route.ts` / `pvpServer.ts`:
   - `loadRoleKinds` から `downgraded = roles.some(id => roleKinds.downgradeIds.has(id))` を計算して `loadRpgProfile` へ渡す（`downgraded` はオプショナル既定 `false` のため既存テストは壊れない）。
 - `dashboard/src/app/api/member/guilds/[guild_id]/rpg/faction/route.ts`（新設 `POST`）:
   - `{ faction?, dark_style? }` を受け取り、保有ロールに一致する派閥か・有効なスタイルかを検証して `rpg_profiles` に保存し、`{ success: true, profile }` を返す。
 - `dashboard/src/lib/rpg/battle/pvp.ts` & `pvpServer.ts`:
   - `PvpFighter` / `PvpFighterState` / `PvpSpell` / `PvpEvent` にオプショナル項目を追加（進行中の既存対戦データと100%後方互換）。
-  - `loadFighter` で `faction_bonus`（`spd` 含む）・`faction_skill`・`endure_once`・`first_strike_bonus` を反映。
+  - `loadFighter` から `job_bonus` を外し、`faction_bonus`（`spd` 含む）・`faction_skill`・`endure_once`・`first_strike_bonus` を反映。
   - 1ターン目の先制判定で `first_strike_bonus` を `spd` に乗算。
   - `chooseAiMove` でバフ・デバフ・割合・複合・小回復付き攻撃スキルも適切に選択できるようにする。
 - `dashboard/src/lib/rpg/game/engine.ts`:
-  - `stats()` に `faction_bonus`（`spd` 含む）を加算（`Game.bonus` とは分離）。
+  - `get bonus()` から `job_bonus` を削除。`stats()` に `faction_bonus`（`spd` 含む）を加算（`Game.bonus` とは分離）。
   - `mySpells()` / `spellDef()` に `profile.faction_skill`（`fac_` プレフィックス）を組み込む。
   - ソロ戦闘（`BattleState` / `playerTurn` / `enemiesTurn`）にバフ・デバフ・複合・割合・自己回復・不動の加護を追加。
   - PvP イベント演出でバフ・デバフ・自己小回復・致命傷耐えのメッセージを表示。
-  - ステータス画面に職業と並べて派閥短縮名を表示。
+  - ステータス画面の職業表示を派閥短縮名／学生に置き換える。
 
 ## 7. UI 設計（テキストスケッチ）
 
 ### 管理画面（`/dashboard/[guild_id]/rpg`）
-既存の `JobRoles.tsx` と同じ構造で `FactionRoles.tsx` を新設し、RPG 設定ページの「職業」カードの直下に配置する。
+既存の「職業」カード（`JobRoles.tsx`）を「派閥（ロール連動）」カード（`FactionRoles.tsx`）に置き換え、市場手数料ラベルから「商人は半分」を削除する。
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -153,7 +162,7 @@
 ```
 
 ### メンバー画面（`RpgTab.tsx` → `RpgFaction.tsx`）
-`RpgJob.tsx` の直下に配置する。
+既存の `RpgJob.tsx` を `RpgFaction.tsx` に置き換える。
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -173,7 +182,7 @@
 - **妖聖**: 基本能力（`ヒール＋サポ`）と第1弾効果を表示し、象徴・特徴・特典欄に `[準備中]` バッジを表示。
 - **闇の派閥**: 戦闘スタイル切替ボタン（`剛撃 ATK+4` / `深淵 MAG+4` / `影守 DEF+4・HP+15`）を表示し、選択で即保存＆反映。
 - **未所属（学生）**: 「現在は未所属（学生）です。卒業後、派閥ロールが付与されると反映されます。」を表示。
-- **複数派閥ロール所持時**: 職業と同じくプルダウンでアクティブな派閥を切り替えられる。
+- **複数派閥ロール所持時**: プルダウンでアクティブな派閥を切り替えられる。
 
 ## 8. ビルダーに任せる範囲
 - 各コンポーネントの細かな Tailwind スタイリング・アイコン選択。
