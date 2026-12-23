@@ -17,7 +17,7 @@
 - 既存の `rpg_saves`・進行中の `rpg_pvp_matches`・既存テスト（職業廃止に伴い更新するものを除く）を壊さない。
 - 既存の DB カラム `rpg_profiles.job` は `DROP` せず未使用のまま残す。
 - 派閥から外された／変更された場合も所持アイテム（`rpg_inventory`）は一切削除しない。
-- `colorless` の基本能力・スキルと `fairy` の象徴・特徴・特典は `null` とし、UI に「準備中」と明示する。
+- `colorless` の基本能力・スキルは `null` とし、UI に「準備中」と明示する（`fairy` は象徴・特典すべて確定済み）。
 - `story.ts` 406行目の学院祭NPC名 `'吟遊詩人'` は演出用NPC名のため残す。
 - `npm run build` 後に `dashboard/next-env.d.ts` が変更された場合はコミット前に `git checkout -- dashboard/next-env.d.ts` で戻す。
 - テスト実行は `cd dashboard && npm test`、型・ビルド確認は `cd dashboard && npm run build`。
@@ -80,7 +80,7 @@
   - 明示的な `colorless` ロール → `['colorless']`
 - 全9派閥の定義確認：
   - `FACTION_DEFS.colorless.roleLabel === null` かつ `skill === null` かつ `symbol === '静かに秘めたる力'` かつ `perks?.length === 4`
-  - `FACTION_DEFS.fairy.symbol === null` かつ `perks === null` かつ `roleLabel === 'ヒール＋サポ'` かつ `skill?.id === 'fac_fairy'`
+  - `FACTION_DEFS.fairy.name === 'Ⅸ. 妖聖の派閥'` かつ `symbol === '幻想・自然・精霊・調和'` かつ `roleLabel === 'ヒール＋サポ'` かつ `perks?.length === 4` かつ `skill?.id === 'fac_fairy'`
   - 各派閥の `shopDiscountCategory`（`light: 'heal'`, `fire: 'attack'`, `ice: 'defense'`, `wind: 'explore'`, `earth: 'defense'`, 他 `null`）
   - 各派閥の `factionBonus` / `factionHealRate`（`light`・`fairy` が `1.15`、その他 `1`）/ `factionEndureOnce('earth') === true` / `factionFirstStrikeBonus('thunder') === 0.2`
   - 闇の3スタイル（`offense`: `atk: 4`, `magic`: `mag: 4`, `guard`: `def: 4, hp: 15`）と不正値の既定フォールバック（`'offense'`）
@@ -351,7 +351,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement `FactionRoles.tsx` and wire into `dashboard/src/app/dashboard/[guild_id]/rpg/page.tsx`**
 
-- `FactionRoles.tsx` を Spec セクション 7 のテキストスケッチ通りに実装（仮メン・評価落ち＝未所属(学生)、卒業済みロール無し＝無色の庭、妖聖は特徴準備中・無色は基本能力準備中の旨が分かるラベル）。
+- `FactionRoles.tsx` を Spec セクション 7 のテキストスケッチ通りに実装（仮メン・評価落ち＝未所属(学生)、卒業済みロール無し＝無色の庭、妖聖は確定済み・無色の庭のみ基本能力準備中の旨が分かるラベル）。
 - `page.tsx` に `<Section icon={Shield} title="派閥（ロール連動）">` で `FactionRoles` を配置し、`value={s.faction_roles}` / `onChange={(v) => set('faction_roles', v)}` を接続する。
 
 - [ ] **Step 4: Run tests to verify pass**
@@ -384,7 +384,7 @@ git commit -m "管理ダッシュボードのRPG設定に派閥ロール設定�
 以下を検証：
 - `light` 派閥：派閥名・象徴・基本能力（バフ＋ヒール）・第1弾効果（回復+15%・導きの光）・特典4件と `第2弾予定` / `第3弾予定` バッジが表示される。
 - `colorless` 派閥：象徴と特典4件が表示され、基本能力欄に `準備中` バッジが表示される。
-- `fairy` 派閥：基本能力（ヒール＋サポ）と第1弾効果が表示され、象徴・特徴欄に `準備中` バッジが表示される。
+- `fairy` 派閥：象徴（幻想・自然・精霊・調和）・基本能力（ヒール＋サポ）・第1弾効果・専用購買特権4件（`第2弾予定` バッジ）が表示される。
 - `dark` 派閥：戦闘スタイルボタン（剛撃・深淵・影守）が表示され、クリックで `POST /api/member/guilds/[guild_id]/rpg/faction` に `{ dark_style: 'magic' }` が送られ `onChange` が呼ばれる。
 - 複数派閥ロール時（`faction_options: ['fire', 'ice']`）：プルダウンで切り替えられ、`{ faction: 'ice' }` が送信される。
 - `none`（未所属・学生）：未所属メッセージが表示される。
