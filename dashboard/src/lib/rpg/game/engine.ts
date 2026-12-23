@@ -846,7 +846,7 @@ export class Game {
   }
 
   /** 魔法の中身。魔導書の魔法（srv_）や派閥固有スキル（fac_）はサーバーの profile から */
-  spellDef(id: string): SpellDef & Partial<FactionSkillSpec> {
+  spellDef(id: string): SpellDef & Partial<Omit<FactionSkillSpec, 'target'>> {
     const fs = this.o.profile?.faction_skill;
     if (fs && fs.id === id) return fs;
     return SPELLS[id] ?? this.o.profile?.spells?.find((s) => s.id === id) ?? UNKNOWN_SPELL;
@@ -1950,6 +1950,7 @@ export class Game {
       v = r.view;
       b.pvp = { ...v.me };
       foe.hp = v.foe.hp;
+      foe.alive = v.foe.hp > 0;
     }
     if (v.over) {
       if (v.result === 'win') {
@@ -2007,6 +2008,10 @@ export class Game {
       this.sfx('hit');
       await this.bmsg(`${foe.name}に ${dmg} のダメージ！`, 800);
     };
+    const clampEndure = (by: 'a' | 'b') => {
+      if (by === 'a') foe.hp = Math.max(1, foe.hp);
+      else me.hp = Math.max(1, me.hp);
+    };
     for (const e of events) {
       if (e.t === 'guard') {
         if (e.by === 'a') me.mp += e.mp;
@@ -2020,7 +2025,10 @@ export class Game {
         await this.bmsg(`${who(e.by)}の こうげき！${e.crit ? '　会心の一撃！' : ''}`, 500);
         if (e.by === 'a') await hitFoe(e.dmg);
         else await hitMe(e.dmg);
-        if (e.endured) await this.bmsg(`${who(e.by === 'a' ? 'b' : 'a')}は 不動の加護で HP1 で踏みとどまった！`, 900);
+        if (e.endured) {
+          clampEndure(e.by);
+          await this.bmsg(`${who(e.by === 'a' ? 'b' : 'a')}は 不動の加護で HP1 で踏みとどまった！`, 900);
+        }
       } else if (e.t === 'spell') {
         if (e.by === 'a') me.mp = Math.max(0, me.mp - (me.spells.find((x) => x.id === e.spell_id)?.mp ?? 0));
         await this.bmsg(`${who(e.by)}は ${e.name}を唱えた！`, 600);
@@ -2035,7 +2043,10 @@ export class Game {
           await this.wait(350);
           if (e.by === 'a') await hitFoe(e.dmg, e.color);
           else await hitMe(e.dmg);
-          if (e.endured) await this.bmsg(`${who(e.by === 'a' ? 'b' : 'a')}は 不動の加護で HP1 で踏みとどまった！`, 900);
+          if (e.endured) {
+            clampEndure(e.by);
+            await this.bmsg(`${who(e.by === 'a' ? 'b' : 'a')}は 不動の加護で HP1 で踏みとどまった！`, 900);
+          }
         }
         if (e.self_heal) {
           if (e.by === 'a') me.hp = Math.min(me.maxhp, me.hp + e.self_heal);
@@ -3223,19 +3234,19 @@ export class Game {
           .join('・') || 'なし'
       }`,
       72,
-      340,
+      332,
       '#dcd6f0',
-      16
+      15
     );
-    text(ctx, `難しさ ★${s.challenge + 1}（最大 ★${MAX_CHALLENGE + 1}）`, 72, 372, '#f0d060', 16);
-    if (b.hp || b.atk || b.mag || b.def) text(ctx, `上乗せ 体+${b.hp} 攻+${b.atk} 魔+${b.mag} 防+${b.def}`, 300, 372, '#8fd0ff', 16);
+    text(ctx, `難しさ ★${s.challenge + 1}（最大 ★${MAX_CHALLENGE + 1}）`, 72, 358, '#f0d060', 15);
+    if (b.hp || b.atk || b.mag || b.def) text(ctx, `上乗せ 体+${b.hp} 攻+${b.atk} 魔+${b.mag} 防+${b.def}`, 300, 358, '#8fd0ff', 15);
     const fb = this.o.profile?.faction_bonus;
     if (fb && (fb.hp || fb.atk || fb.mag || fb.def || fb.spd)) {
-      text(ctx, `派閥補正 体+${fb.hp} 攻+${fb.atk} 魔+${fb.mag} 防+${fb.def} 速+${fb.spd}`, 300, 396, '#ffe58f', 14);
+      text(ctx, `派閥補正 体+${fb.hp} 攻+${fb.atk} 魔+${fb.mag} 防+${fb.def} 速+${fb.spd}`, 72, 382, '#ffe58f', 14);
     }
     const gear = [eq?.weapon?.name, eq?.armor?.name].filter(Boolean);
-    if (gear.length) text(ctx, `サーバー装備: ${gear.join('・')}`, 72, 396, '#8fd0ff', 16);
-    text(ctx, 'A/B: もどる', W - 64, H - 64, '#8a80b0', 14, 'right');
+    if (gear.length) text(ctx, `サーバー装備: ${gear.join('・')}`, 72, 404, '#8fd0ff', 14);
+    text(ctx, 'A/B: もどる', W - 64, H - 56, '#8a80b0', 14, 'right');
   }
 
   drawBonds(ctx: CanvasRenderingContext2D) {

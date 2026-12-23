@@ -224,4 +224,75 @@ describe('2D RPG 派閥統合（engine.ts）', () => {
 
     vi.restoreAllMocks();
   });
+
+  it('pvpShow で endured: true のとき HP が 1 に保たれ、相手が消えない（foe.alive === true）', async () => {
+    const g = makeGame();
+    const foe: any = {
+      key: 'pvp',
+      def: { name: '相手', hp: 50, atk: 10, def: 5, mag: 5, spd: 5, exp: 0, gold: 0 },
+      name: '相手',
+      hp: 2,
+      maxhp: 50,
+      atk: 10,
+      df: 5,
+      mag: 5,
+      spd: 5,
+      flash: 0,
+      dying: 0,
+      alive: true,
+    };
+    const b: any = {
+      enemies: [foe],
+      bg: 'hall',
+      popups: [],
+      shake: 0,
+      burst: null,
+      usedFriends: new Set<string>(),
+      target: null,
+      boss: true,
+      pvp: { user_id: 'a', name: '自分', attr: 'fire', hp: 2, maxhp: 50, mp: 20, maxmp: 20, atk: 10, def: 5, mag: 5, spd: 5, spells: [], guard: false },
+    };
+
+    await (Game.prototype as any).pvpShow.call(g, b, foe, [
+      { t: 'attack', by: 'a', dmg: 30, crit: false, endured: true },
+      { t: 'spell', by: 'b', spell_id: 'fire', name: 'ファイア', color: '#ff6a3d', dmg: 40, endured: true },
+    ]);
+
+    expect(foe.hp).toBe(1);
+    expect(foe.alive).toBe(true);
+    expect(foe.dying).toBe(0);
+    expect(b.pvp.hp).toBe(1);
+  });
+
+  it('drawStatus で派閥補正とサーバー装備の描画座標（y）が重ならない', () => {
+    const g = makeGame({ faction: 'earth', faction_bonus: { hp: 15, atk: 0, mag: 0, def: 4, spd: 0 } });
+    g.player = { sprite: { portrait: null } };
+    g.o.profile.equipment = { weapon: { name: 'とても長い武器の名前テスト' }, armor: { name: 'とても長い防具の名前テスト' }, title: null };
+    g.o.profile.bonus = { hp: 5, atk: 2, mag: 0, def: 0 };
+    g.save.name = 'テスト';
+    g.save.challenge = 0;
+    g.save.play_seconds = 60;
+    g.save.chapter = 0;
+    g.save.gold = 100;
+    g.save.exp = 0;
+
+    const drawn: { s: string; x: number; y: number }[] = [];
+    const ctx: any = {
+      fillStyle: '',
+      font: '',
+      textAlign: '',
+      textBaseline: '',
+      fillRect: () => {},
+      fillText: (s: string, x: number, y: number) => {
+        if (s.includes('派閥補正') || s.includes('サーバー装備')) drawn.push({ s, x, y });
+      },
+      drawImage: () => {},
+    };
+    (Game.prototype as any).drawStatus.call(g, ctx);
+    const facLine = drawn.find((d) => d.s.includes('派閥補正'));
+    const gearLine = drawn.find((d) => d.s.includes('サーバー装備'));
+    expect(facLine).toBeTruthy();
+    expect(gearLine).toBeTruthy();
+    expect(facLine!.y).not.toBe(gearLine!.y);
+  });
 });
