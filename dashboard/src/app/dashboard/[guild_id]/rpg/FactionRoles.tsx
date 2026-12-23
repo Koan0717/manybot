@@ -1,6 +1,6 @@
 'use client';
 
-import { RPG_JOBS, RPG_JOB_LABELS, suggestJob, type RpgJob } from '@/lib/rpg/jobs';
+import { FACTION_DEFS, RPG_FACTIONS, suggestFaction, type RpgFaction } from '@/lib/rpg/factions';
 
 export interface GuildRole {
   id: string;
@@ -9,9 +9,10 @@ export interface GuildRole {
 }
 
 /**
- * RPG 設定の「職業」: サーバーのロールごとに職業を決める。ロール名から作った案を出し、運営は違うところだけ直す。
+ * RPG 設定の「派閥（ロール連動）」: サーバーのロールごとに派閥を決める。
+ * 仮メン・評価落ちは「未所属（学生）」、卒業後（準/本メン）で派閥ロールが無い人は自動で「無色の庭」になる。
  */
-export default function JobRoles({
+export default function FactionRoles({
   guildId,
   roles,
   value,
@@ -19,22 +20,22 @@ export default function JobRoles({
 }: {
   guildId: string;
   roles: GuildRole[];
-  value: Record<string, RpgJob>;
-  onChange: (next: Record<string, RpgJob>) => void;
+  value: Record<string, RpgFaction>;
+  onChange: (next: Record<string, RpgFaction>) => void;
 }) {
   const list = roles.filter((r) => r.id !== guildId && !r.managed);
-  const pending = list.filter((r) => !value[r.id] && suggestJob(r.name));
+  const pending = list.filter((r) => !value[r.id] && suggestFaction(r.name));
 
-  const set = (id: string, job: string) => {
+  const set = (id: string, faction: string) => {
     const next = { ...value };
-    if (job) next[id] = job as RpgJob;
+    if (faction) next[id] = faction as RpgFaction;
     else delete next[id];
     onChange(next);
   };
 
   const applyAll = () => {
     const next = { ...value };
-    for (const r of pending) next[r.id] = suggestJob(r.name)!;
+    for (const r of pending) next[r.id] = suggestFaction(r.name)!;
     onChange(next);
   };
 
@@ -42,7 +43,7 @@ export default function JobRoles({
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <p className="font-tech text-xs text-zinc-500">
-          ロールごとに職業を選びます。どれにも当たらない人は「学生」です。複数の職業に当たる人は、メンバーページで1つ選べます。
+          ロールごとに派閥を選びます。仮メン・評価落ちは「未所属（学生）」、卒業後（準/本メン）で派閥ロールが無い人は自動で「無色の庭」です。複数の派閥ロールがある人は、メンバーページで1つ選べます。
         </p>
         <button
           type="button"
@@ -55,22 +56,23 @@ export default function JobRoles({
       </div>
       <ul className="max-h-80 overflow-y-auto divide-y divide-zinc-800 border border-zinc-800 rounded-lg">
         {list.map((r) => {
-          const tip = !value[r.id] ? suggestJob(r.name) : null;
+          const tip = !value[r.id] ? suggestFaction(r.name) : null;
           return (
             <li key={r.id} className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm">
               <span className="truncate">{r.name}</span>
               <span className="flex items-center gap-2 shrink-0">
-                {tip && <span className="text-[11px] text-amber-300">案: {RPG_JOB_LABELS[tip]}</span>}
+                {tip && <span className="text-[11px] text-amber-300">案: {FACTION_DEFS[tip].shortName}</span>}
                 <select
-                  aria-label={`${r.name} の職業`}
+                  aria-label={`${r.name} の派閥`}
                   value={value[r.id] ?? ''}
                   onChange={(e) => set(r.id, e.target.value)}
                   className="bg-black/50 border border-zinc-700 rounded px-2 py-1 text-xs text-white"
                 >
                   <option value="">（なし）</option>
-                  {RPG_JOBS.filter((j) => j !== 'student').map((j) => (
-                    <option key={j} value={j}>
-                      {RPG_JOB_LABELS[j]}
+                  {RPG_FACTIONS.map((f) => (
+                    <option key={f} value={f}>
+                      {FACTION_DEFS[f].name}
+                      {FACTION_DEFS[f].roleLabel === null ? '（基本能力準備中）' : ''}
                     </option>
                   ))}
                 </select>

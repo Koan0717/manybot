@@ -10,7 +10,7 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
   try {
     const c = await rpgMember(request, params.guild_id);
     if (!c.ok) return c.response;
-    const market = await listMarket(c.pool, c.guildId, c.userId, c.settings, await c.job());
+    const market = await listMarket(c.pool, c.guildId, c.userId, c.settings);
     return NextResponse.json({ success: true, ...market });
   } catch (e) {
     console.error('member rpg market list failed:', e);
@@ -24,7 +24,7 @@ export async function POST(request: Request, { params }: { params: { guild_id: s
   try {
     const c = await rpgMember(request, params.guild_id);
     if (!c.ok) return c.response;
-    const r = await createListing(c.pool, c.guildId, c.userId, body, c.settings, await c.job());
+    const r = await createListing(c.pool, c.guildId, c.userId, body, c.settings);
     if (!r.ok) return jsonError(r.error, r.status);
     return NextResponse.json({ success: true, id: r.id });
   } catch (e) {

@@ -182,4 +182,46 @@ describe('レビューの直し', () => {
     const order = calls.filter((c) => /INSERT INTO user_game_stats/.test(c.sql)).map((c) => c.params[1]);
     expect(order).toEqual(['2', '5']);
   });
+  it('startPvpMatch で派閥の固有スキル・ステータス補正・評価落ち強制解除が反映される', async () => {
+    const fSettings = normalizeRpgSettings({
+      is_enabled: true,
+      pvp_daily_per_opponent: 3,
+      faction_roles: { '111111111111111111': 'earth', '222222222222222222': 'thunder' },
+    });
+    const { pool } = world();
+    const r = await startPvpMatch(
+      pool,
+      'g',
+      '1',
+      '2',
+      fSettings,
+      { rank: 'main', roles: ['111111111111111111'] },
+      async () => ({ rank: 'main', roles: ['222222222222222222'], downgraded: false })
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.view.me.faction).toBe('earth');
+      expect(r.view.me.endure_once).toBe(true);
+      expect(r.view.me.spells.some((sp) => sp.id === 'fac_earth')).toBe(true);
+      expect(r.view.foe.faction).toBe('thunder');
+      expect(r.view.foe.first_strike_bonus).toBe(0.2);
+      expect(r.view.foe.spells.some((sp) => sp.id === 'fac_thunder')).toBe(true);
+    }
+
+    const rDown = await startPvpMatch(
+      pool,
+      'g',
+      '1',
+      '2',
+      fSettings,
+      { rank: 'none', roles: ['111111111111111111'], downgraded: true },
+      async () => ({ rank: 'main', roles: ['222222222222222222'], downgraded: false })
+    );
+    expect(rDown.ok).toBe(true);
+    if (rDown.ok) {
+      expect(rDown.view.me.faction).toBe('none');
+      expect(rDown.view.me.endure_once).toBeUndefined();
+      expect(rDown.view.me.spells.some((sp) => sp.id === 'fac_earth')).toBe(false);
+    }
+  });
 });

@@ -29,7 +29,7 @@ import type { RpgPendingReward } from '../events';
 import type { EquipSlot, RpgOwnedItem } from '../inventory';
 import { RPG_RANK_LABELS, rankAtLeast, type RpgItemDef, type RpgRank } from '../items';
 import type { RpgShopListing } from '../shop';
-import { RPG_JOB_LABELS } from '../jobs';
+import { FACTION_DEFS, type FactionSkillSpec } from '../factions';
 import type { PvpEvent, PvpFighterState, PvpMove } from '../battle/pvp';
 import type { PvpOverview, PvpView } from '../pvpServer';
 import { MAX_CHALLENGE, challengeEnemyRate, challengeRewardRate, nextChallenge, enemyScales } from '../difficulty';
@@ -498,6 +498,8 @@ interface BEnemy {
   alive: boolean;
   /** 魔物の絵の代わりに出す絵（闘技場の相手） */
   img?: HTMLCanvasElement;
+  /** 弱体デバフ残りターン */
+  debuffTurns?: number;
 }
 
 interface Popup {
@@ -519,6 +521,12 @@ interface BattleState {
   boss: boolean;
   /** 闘技場の対戦中の自分（ストーリーの HP・MP の代わりに上に出す） */
   pvp?: PvpFighterState;
+  /** 攻魔バフ残りターン */
+  pAtkBuff?: number;
+  /** 防御バフ残りターン */
+  pDefBuff?: number;
+  /** 土の不動の加護を使ったか */
+  endureUsed?: boolean;
 }
 
 // ───────────────────────── フィールドのキャラ ─────────────────────────
@@ -802,14 +810,21 @@ export class Game {
   get bonus(): RpgAlloc {
     const v = this.o.profile?.bonus ?? { hp: 0, atk: 0, mag: 0, def: 0 };
     const g = this.o.profile?.gear_bonus ?? { hp: 0, atk: 0, mag: 0, def: 0 };
-    const j = this.o.profile?.job_bonus ?? { hp: 0, atk: 0, mag: 0, def: 0 };
-    return { hp: v.hp + g.hp + j.hp, atk: v.atk + g.atk + j.atk, mag: v.mag + g.mag + j.mag, def: v.def + g.def + j.def };
+    return { hp: v.hp + g.hp, atk: v.atk + g.atk, mag: v.mag + g.mag, def: v.def + g.def };
   }
 
   stats() {
     const s = this.baseStats();
     const b = this.bonus;
-    return { ...s, maxhp: s.maxhp + b.hp, atk: s.atk + b.atk, mag: s.mag + b.mag, def: s.def + b.def };
+    const f = this.o.profile?.faction_bonus ?? { hp: 0, atk: 0, mag: 0, def: 0, spd: 0 };
+    return {
+      ...s,
+      maxhp: s.maxhp + b.hp + f.hp,
+      atk: s.atk + b.atk + f.atk,
+      mag: s.mag + b.mag + f.mag,
+      def: s.def + b.def + f.def,
+      spd: s.spd + f.spd,
+    };
   }
 
   /** 敵の強さの倍率（難易度設定 × 強さに合わせる × 挑戦度） */
@@ -821,15 +836,19 @@ export class Game {
     this.save.mp = st.maxmp;
   }
 
-  /** 使える魔法の id（ストーリーで覚えたもの＋魔導書で覚えたもの） */
+  /** 使える魔法の id（ストーリーで覚えたもの＋魔導書で覚えたもの＋派閥固有スキル） */
   spells() {
     const list = knownSpells(this.save.attr, this.save.lv, this.save.extra_spells);
     for (const sp of this.o.profile?.spells ?? []) if (!list.includes(sp.id)) list.push(sp.id);
+    const fs = this.o.profile?.faction_skill;
+    if (fs && !list.includes(fs.id)) list.push(fs.id);
     return list;
   }
 
-  /** 魔法の中身。魔導書の魔法（srv_）はサーバーの profile から */
-  spellDef(id: string): SpellDef {
+  /** 魔法の中身。魔導書の魔法（srv_）や派閥固有スキル（fac_）はサーバーの profile から */
+  spellDef(id: string): SpellDef & Partial<Omit<FactionSkillSpec, 'target'>> {
+    const fs = this.o.profile?.faction_skill;
+    if (fs && fs.id === id) return fs;
     return SPELLS[id] ?? this.o.profile?.spells?.find((s) => s.id === id) ?? UNKNOWN_SPELL;
   }
 
@@ -1931,6 +1950,7 @@ export class Game {
       v = r.view;
       b.pvp = { ...v.me };
       foe.hp = v.foe.hp;
+      foe.alive = v.foe.hp > 0;
     }
     if (v.over) {
       if (v.result === 'win') {
@@ -1988,6 +2008,10 @@ export class Game {
       this.sfx('hit');
       await this.bmsg(`${foe.name}に ${dmg} のダメージ！`, 800);
     };
+    const clampEndure = (by: 'a' | 'b') => {
+      if (by === 'a') foe.hp = Math.max(1, foe.hp);
+      else me.hp = Math.max(1, me.hp);
+    };
     for (const e of events) {
       if (e.t === 'guard') {
         if (e.by === 'a') me.mp += e.mp;
@@ -2001,6 +2025,10 @@ export class Game {
         await this.bmsg(`${who(e.by)}の こうげき！${e.crit ? '　会心の一撃！' : ''}`, 500);
         if (e.by === 'a') await hitFoe(e.dmg);
         else await hitMe(e.dmg);
+        if (e.endured) {
+          clampEndure(e.by);
+          await this.bmsg(`${who(e.by === 'a' ? 'b' : 'a')}は 不動の加護で HP1 で踏みとどまった！`, 900);
+        }
       } else if (e.t === 'spell') {
         if (e.by === 'a') me.mp = Math.max(0, me.mp - (me.spells.find((x) => x.id === e.spell_id)?.mp ?? 0));
         await this.bmsg(`${who(e.by)}は ${e.name}を唱えた！`, 600);
@@ -2015,7 +2043,20 @@ export class Game {
           await this.wait(350);
           if (e.by === 'a') await hitFoe(e.dmg, e.color);
           else await hitMe(e.dmg);
+          if (e.endured) {
+            clampEndure(e.by);
+            await this.bmsg(`${who(e.by === 'a' ? 'b' : 'a')}は 不動の加護で HP1 で踏みとどまった！`, 900);
+          }
         }
+        if (e.self_heal) {
+          if (e.by === 'a') me.hp = Math.min(me.maxhp, me.hp + e.self_heal);
+          else foe.hp = Math.min(foe.maxhp, foe.hp + e.self_heal);
+          this.sfx('heal');
+          await this.bmsg(`${who(e.by)}の HPが ${e.self_heal} 回復した！`, 800);
+        }
+        if (e.buff === 'atk') await this.bmsg(`${who(e.by)}の 攻魔が上がった！`, 700);
+        else if (e.buff === 'def') await this.bmsg(`${who(e.by)}の 防御が上がった！`, 700);
+        if (e.debuff) await this.bmsg(`${who(e.by === 'a' ? 'b' : 'a')}は 弱体化した！`, 700);
       } else if (e.t === 'timeout') {
         await this.bmsg('時間切れ！ 残りの HP の多さで勝負が決まる。', 1100);
       }
@@ -2191,6 +2232,10 @@ export class Game {
       const act = await this.chooseAction(b, !!(opts.boss || opts.noEscape));
       if (!act) continue;
       turns++;
+      // ターン開始時に既存バフ・デバフの残りターンを1減算（行動順による非対称を防ぐ）
+      b.pAtkBuff = Math.max(0, (b.pAtkBuff ?? 0) - 1);
+      b.pDefBuff = Math.max(0, (b.pDefBuff ?? 0) - 1);
+      for (const e of b.enemies) e.debuffTurns = Math.max(0, (e.debuffTurns ?? 0) - 1);
       if (act.kind === 'escape') {
         const st = this.stats();
         const maxSpd = Math.max(...alive.map((e) => e.spd));
@@ -2204,9 +2249,11 @@ export class Game {
         await this.enemiesTurn(b);
         continue;
       }
-      // 素早さで先攻を決める
+      // 素早さで先攻を決める（1ターン目は雷派閥の先制補正を加える）
       const st = this.stats();
-      const enemyFirst = alive.some((e) => e.spd * (0.8 + Math.random() * 0.4) > st.spd * (0.8 + Math.random() * 0.4) * 1.15);
+      const firstStrike = turns === 1 ? 1 + (this.o.profile?.first_strike_bonus ?? 0) : 1;
+      const mySpd = st.spd * firstStrike;
+      const enemyFirst = alive.some((e) => e.spd * (0.8 + Math.random() * 0.4) > mySpd * (0.8 + Math.random() * 0.4) * 1.15);
       if (enemyFirst && act.kind !== 'item') {
         await this.enemiesTurn(b);
         if (this.save.hp <= 0) continue;
@@ -2398,13 +2445,15 @@ export class Game {
   private async playerTurn(b: BattleState, act: { kind: string; id?: string; target?: number }) {
     const st = this.stats();
     const firstAlive = () => b.enemies.find((e) => e.alive);
+    const pAtkMult = (b.pAtkBuff ?? 0) > 0 ? 1.2 : 1;
     if (act.kind === 'item') return;
     if (act.kind === 'attack') {
       let e = b.enemies[act.target ?? 0];
       if (!e?.alive) e = firstAlive()!;
       await this.bmsg(`${this.name}の こうげき！`, 450);
       const crit = Math.random() < 0.07;
-      const dmg = Math.max(1, Math.round((st.atk - e.df * 0.5) * (0.85 + Math.random() * 0.3) * (crit ? 1.8 : 1)));
+      const eDebMult = (e.debuffTurns ?? 0) > 0 ? 1.15 : 1;
+      const dmg = Math.max(1, Math.round((st.atk - e.df * 0.5) * (0.85 + Math.random() * 0.3) * (crit ? 1.8 : 1) * pAtkMult * eDebMult));
       this.sfx('hit');
       this.hitEnemy(b, e, dmg);
       await this.bmsg(crit ? `会心の一撃！ ${e.name}に ${dmg} のダメージ！` : `${e.name}に ${dmg} のダメージ！`, 800);
@@ -2417,9 +2466,17 @@ export class Game {
       await this.bmsg(`${this.name}は ${sp.name}を唱えた！`, 600);
       if (sp.kind === 'heal') {
         const before = this.save.hp;
+        // 回復魔法には攻魔バフを乗せない
         this.save.hp = Math.min(st.maxhp, this.save.hp + Math.round((sp.power + st.mag * 0.8) * (this.o.profile?.heal_rate ?? 1)));
         this.sfx('heal');
         await this.bmsg(`HPが ${this.save.hp - before} 回復した！`, 900);
+        if (sp.self_buff === 'atk') {
+          b.pAtkBuff = 3;
+          await this.bmsg(`${this.name}の 攻魔が上がった！`, 700);
+        } else if (sp.self_buff === 'def') {
+          b.pDefBuff = 3;
+          await this.bmsg(`${this.name}の 防御が上がった！`, 700);
+        }
         return;
       }
       this.sfx('magic');
@@ -2427,12 +2484,41 @@ export class Game {
       const ti = sp.target === 'all' ? -1 : b.enemies.indexOf(targets[0]);
       b.burst = { color: sp.color, t: 500, x: ti < 0 ? W / 2 : this.enemyX(ti, b.enemies.length), y: FLOOR - 80, all: sp.target === 'all' };
       await this.wait(350);
+      const hasBase = !(sp.pct_hp && !sp.hybrid && sp.power <= 0 && !sp.atk_scale && !sp.mag_scale);
       for (const e of targets) {
-        const dmg = Math.max(1, Math.round((sp.power + st.mag * 1.1 - e.df * 0.25) * (0.9 + Math.random() * 0.2)));
+        const eDebMult = (e.debuffTurns ?? 0) > 0 ? 1.15 : 1;
+        const baseRaw = hasBase
+          ? (sp.power + st.atk * (sp.atk_scale ?? 0) + st.mag * (sp.mag_scale ?? 1.1) - e.df * (sp.def_scale ?? 0.25)) *
+            (0.9 + Math.random() * 0.2) *
+            pAtkMult *
+            eDebMult
+          : 0;
+        const baseDmg = hasBase ? Math.max(1, Math.round(baseRaw)) : 0;
+        const pctRate = b.boss ? 0.08 : 0.2;
+        const pctCap = Math.max(1, Math.floor(e.maxhp * pctRate));
+        const pctDmg = sp.pct_hp ? Math.max(1, Math.min(pctCap, Math.round(e.hp * sp.pct_hp))) : 0;
+        const dmg = Math.max(1, baseDmg + pctDmg);
         this.hitEnemy(b, e, dmg, sp.color);
+        if (sp.debuff && e.hp > 0) {
+          e.debuffTurns = 3;
+        }
       }
       if (targets.length === 1) await this.bmsg(`${targets[0].name}に ${b.popups[b.popups.length - 1]?.text} のダメージ！`, 800);
       else await this.bmsg(`敵全体に ダメージを与えた！`, 800);
+      if (sp.debuff && targets.some((e) => e.hp > 0)) await this.bmsg(`${targets[0].name}は 弱体化した！`, 700);
+      if (sp.self_heal_pct) {
+        const before = this.save.hp;
+        this.save.hp = Math.min(st.maxhp, this.save.hp + Math.round(st.maxhp * sp.self_heal_pct));
+        this.sfx('heal');
+        await this.bmsg(`HPが ${this.save.hp - before} 回復した！`, 800);
+      }
+      if (sp.self_buff === 'atk') {
+        b.pAtkBuff = 3;
+        await this.bmsg(`${this.name}の 攻魔が上がった！`, 700);
+      } else if (sp.self_buff === 'def') {
+        b.pDefBuff = 3;
+        await this.bmsg(`${this.name}の 防御が上がった！`, 700);
+      }
       await this.defeatCheck(b);
       return;
     }
@@ -2479,6 +2565,7 @@ export class Game {
 
   private async enemiesTurn(b: BattleState) {
     const st = this.stats();
+    const pDefMult = (b.pDefBuff ?? 0) > 0 ? 0.8 : 1;
     for (const e of b.enemies) {
       if (!e.alive || this.save.hp <= 0) continue;
       const skills = e.def.skills ?? [];
@@ -2491,12 +2578,18 @@ export class Game {
         await this.bmsg(`${e.name}の ${sk.name}！\n${e.name}の傷がふさがっていく……`, 1000);
         continue;
       }
+      const eAtkMult = (e.debuffTurns ?? 0) > 0 ? 0.85 : 1;
       let dmg: number;
       if (sk?.kind === 'magic') {
         await this.bmsg(`${e.name}の ${sk.name}！`, 600);
         dmg = Math.max(
           1,
-          Math.round((sk.power * DIFFICULTY_RATE[this.settings.difficulty] * this.enemyScale.atk + e.mag * 0.6 - st.def * 0.3) * (0.9 + Math.random() * 0.2))
+          Math.round(
+            (sk.power * DIFFICULTY_RATE[this.settings.difficulty] * this.enemyScale.atk + e.mag * 0.6 - st.def * 0.3) *
+              (0.9 + Math.random() * 0.2) *
+              eAtkMult *
+              pDefMult
+          )
         );
       } else {
         await this.bmsg(sk ? `${e.name}の ${sk.name}！` : `${e.name}の こうげき！`, 500);
@@ -2505,12 +2598,19 @@ export class Game {
           await this.bmsg(`${this.name}は ひらりと身をかわした！`, 700);
           continue;
         }
-        dmg = Math.max(1, Math.round((e.atk * (sk?.power ?? 1) - st.def * 0.5) * (0.85 + Math.random() * 0.3)));
+        dmg = Math.max(1, Math.round((e.atk * (sk?.power ?? 1) - st.def * 0.5) * (0.85 + Math.random() * 0.3) * eAtkMult * pDefMult));
       }
-      this.save.hp = Math.max(0, this.save.hp - dmg);
+      const canEndure = !!this.o.profile?.endure_once && !b.endureUsed && this.save.hp >= 2 && dmg >= this.save.hp;
+      if (canEndure) {
+        this.save.hp = 1;
+        b.endureUsed = true;
+      } else {
+        this.save.hp = Math.max(0, this.save.hp - dmg);
+      }
       b.shake = 300;
       this.sfx('damage');
       await this.bmsg(`${this.name}は ${dmg} のダメージを受けた！`, 800);
+      if (canEndure) await this.bmsg('不動の加護が発動し、HP1で踏みとどまった！', 900);
     }
   }
 
@@ -3089,9 +3189,11 @@ export class Game {
     const spr = this.player?.sprite ?? this.playerSprite(s.attr);
     if (spr.portrait) ctx.drawImage(spr.portrait, 60, 44, 80, 80);
     text(ctx, s.name, 150, 56, '#ffffff', 26);
+    const fac = this.o.profile?.faction;
+    const facLabel = fac && fac !== 'none' ? FACTION_DEFS[fac].shortName : '学生';
     text(
       ctx,
-      `${ATTRS[s.attr].name}の属性　Lv ${s.lv}${this.o.profile?.job ? `　${RPG_JOB_LABELS[this.o.profile.job]}` : ''}`,
+      `${ATTRS[s.attr].name}の属性　Lv ${s.lv}　${facLabel}`,
       150,
       92,
       ATTRS[s.attr].color,
@@ -3132,15 +3234,19 @@ export class Game {
           .join('・') || 'なし'
       }`,
       72,
-      340,
+      332,
       '#dcd6f0',
-      16
+      15
     );
-    text(ctx, `難しさ ★${s.challenge + 1}（最大 ★${MAX_CHALLENGE + 1}）`, 72, 372, '#f0d060', 16);
-    if (b.hp || b.atk || b.mag || b.def) text(ctx, `上乗せ 体+${b.hp} 攻+${b.atk} 魔+${b.mag} 防+${b.def}`, 300, 372, '#8fd0ff', 16);
+    text(ctx, `難しさ ★${s.challenge + 1}（最大 ★${MAX_CHALLENGE + 1}）`, 72, 358, '#f0d060', 15);
+    if (b.hp || b.atk || b.mag || b.def) text(ctx, `上乗せ 体+${b.hp} 攻+${b.atk} 魔+${b.mag} 防+${b.def}`, 300, 358, '#8fd0ff', 15);
+    const fb = this.o.profile?.faction_bonus;
+    if (fb && (fb.hp || fb.atk || fb.mag || fb.def || fb.spd)) {
+      text(ctx, `派閥補正 体+${fb.hp} 攻+${fb.atk} 魔+${fb.mag} 防+${fb.def} 速+${fb.spd}`, 72, 382, '#ffe58f', 14);
+    }
     const gear = [eq?.weapon?.name, eq?.armor?.name].filter(Boolean);
-    if (gear.length) text(ctx, `サーバー装備: ${gear.join('・')}`, 72, 396, '#8fd0ff', 16);
-    text(ctx, 'A/B: もどる', W - 64, H - 64, '#8a80b0', 14, 'right');
+    if (gear.length) text(ctx, `サーバー装備: ${gear.join('・')}`, 72, 404, '#8fd0ff', 14);
+    text(ctx, 'A/B: もどる', W - 64, H - 56, '#8a80b0', 14, 'right');
   }
 
   drawBonds(ctx: CanvasRenderingContext2D) {

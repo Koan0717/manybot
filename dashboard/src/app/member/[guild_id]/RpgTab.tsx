@@ -11,7 +11,7 @@ import RpgItems from './RpgItems';
 import RpgShop from './RpgShop';
 import RpgCraft from './RpgCraft';
 import RpgArena from './RpgArena';
-import RpgJob from './RpgJob';
+import RpgFaction from './RpgFaction';
 import RpgMarket from './RpgMarket';
 import { CHAPTER_LABELS, RPG_MILESTONES } from '@/lib/rpg/shared';
 import type { RpgCharacter, RpgSave, RpgSettings } from '@/lib/rpg/shared';
@@ -132,7 +132,7 @@ export default function RpgTab({ guildId, info, onProfile }: { guildId: string; 
         </div>
       )}
 
-      {info.profile && <RpgJob guildId={guildId} profile={info.profile} onChange={onProfile} />}
+      {info.profile && <RpgFaction guildId={guildId} profile={info.profile} onChange={onProfile} />}
 
       {info.profile && <RpgStats guildId={guildId} settings={s} currencyName={info.currency_name} profile={info.profile} onChange={onProfile} />}
 

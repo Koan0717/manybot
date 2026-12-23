@@ -25,8 +25,10 @@ export async function PUT(request: Request, { params }: { params: { guild_id: st
     if (!settings.is_enabled) return jsonError('RPGは現在遊べません', 403);
     // max_cost: 払ってよい上限（ゲームからは 0 = 足すだけ）。無ければ上限なし
     const maxCost = typeof body?.max_cost === 'number' && body.max_cost >= 0 ? body.max_cost : undefined;
-    const rank = rankOf(member.roles, await loadRoleKinds(pool, guildId));
-    const r = await saveRpgAlloc(pool, guildId, session.discord_id, alloc, settings, rank, { maxCost, roles: member.roles });
+    const roleKinds = await loadRoleKinds(pool, guildId);
+    const rank = rankOf(member.roles, roleKinds);
+    const downgraded = member.roles.some((id) => roleKinds.downgradeIds.has(id));
+    const r = await saveRpgAlloc(pool, guildId, session.discord_id, alloc, settings, rank, { maxCost, roles: member.roles, downgraded });
     if (!r.ok) return jsonError(r.error, r.status);
     return NextResponse.json({ success: true, profile: r.profile, cost: r.cost, balance: r.balance });
   } catch (e) {

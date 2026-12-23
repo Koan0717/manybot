@@ -18,7 +18,7 @@ const DAY_TZ = 'Asia/Tokyo';
 const ID_RE = /^\d{1,20}$/;
 
 /** その人の今のランクとロール。サーバーにいなければ null */
-export type RankOf = (userId: string) => Promise<{ rank: RpgRank; roles: string[] } | null>;
+export type RankOf = (userId: string) => Promise<{ rank: RpgRank; roles: string[]; downgraded?: boolean } | null>;
 
 export interface PvpView {
   match_id: string;
@@ -177,19 +177,31 @@ export async function setPvpOptOut(pool: Pool, guildId: string, me: string, valu
   );
 }
 
-/** 闘技場で使う強さ（VC 振り分け ＋ 装備 ＋ 魔導書の魔法） */
+/** 闘技場で使う強さ（VC 振り分け ＋ 装備 ＋ 派閥 ＋ 魔導書の魔法） */
 async function loadFighter(
   pool: Pool,
   guildId: string,
   userId: string,
   info: { name: string; attr: RpgAttr },
   settings: RpgSettings,
-  who: { rank: RpgRank; roles: string[] }
+  who: { rank: RpgRank; roles: string[]; downgraded?: boolean }
 ): Promise<PvpFighter> {
-  const p = await loadRpgProfile(pool, guildId, userId, settings, who.rank, who.roles);
-  const add = (k: 'hp' | 'atk' | 'mag' | 'def') => p.bonus[k] + p.gear_bonus[k] + p.job_bonus[k];
+  const p = await loadRpgProfile(pool, guildId, userId, settings, who.rank, who.roles, who.downgraded ?? false);
+  const add = (k: 'hp' | 'atk' | 'mag' | 'def') => p.bonus[k] + p.gear_bonus[k] + p.faction_bonus[k];
   const bonus = { hp: add('hp'), atk: add('atk'), mag: add('mag'), def: add('def') };
-  return buildFighter({ user_id: userId, name: info.name, attr: info.attr, bonus, learned: p.spells, heal_rate: p.heal_rate });
+  return buildFighter({
+    user_id: userId,
+    name: info.name,
+    attr: info.attr,
+    bonus,
+    learned: p.spells,
+    heal_rate: p.heal_rate,
+    spd_bonus: p.faction_bonus.spd,
+    faction: p.faction,
+    faction_skill: p.faction_skill,
+    endure_once: p.endure_once,
+    first_strike_bonus: p.first_strike_bonus,
+  });
 }
 
 /** 終わっていない自分の対戦を負けにする（途中で抜けて負けを消せないように） */
@@ -214,7 +226,7 @@ export async function startPvpMatch(
   me: string,
   opponentId: unknown,
   settings: RpgSettings,
-  me_: { rank: RpgRank; roles: string[] },
+  me_: { rank: RpgRank; roles: string[]; downgraded?: boolean },
   rankOf: RankOf
 ): Promise<StartResult> {
   const notFound: Fail = { ok: false, error: '挑める相手ではありません', status: 404 };

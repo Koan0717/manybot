@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakePool } from './fakePool';
-import { loadRpgProfile, saveRpgAlloc, saveRpgJob, seedItemDefs } from './server';
+import { loadRpgProfile, saveRpgAlloc, saveRpgFaction, seedItemDefs } from './server';
 import { normalizeRpgSettings } from './shared';
 import { EMPTY_ALLOC } from './stats';
 
@@ -81,37 +81,81 @@ describe('基本の品物の投入', () => {
   });
 });
 
-describe('職業（サーバー）', () => {
-  const s = normalizeRpgSettings({ is_enabled: true, job_roles: { '111111111111111111': 'swordsman', '222222222222222222': 'priest' } });
-  it('ロールから職業が決まり、選んだものが一覧にあればそれ', async () => {
-    const { pool } = fakePool((sql) => {
-      if (/SELECT job FROM rpg_profiles/.test(sql)) return { rows: [{ job: 'priest' }] };
-    });
-    const p = await loadRpgProfile(pool, '1', '2', s, 'none', ['111111111111111111', '222222222222222222']);
-    expect(p.job).toBe('priest');
-    expect(p.job_options).toEqual(['swordsman', 'priest']);
-    expect(p.heal_rate).toBe(1.15);
-    expect(p.job_bonus).toEqual(EMPTY_ALLOC);
+describe('派閥（サーバー）', () => {
+  const s = normalizeRpgSettings({
+    is_enabled: true,
+    faction_roles: { '111111111111111111': 'fire', '222222222222222222': 'light', '333333333333333333': 'dark' },
   });
-  it('剣士は攻撃+3、ロールが無ければ学生', async () => {
+
+  it('卒業済み（main）で派閥ロール無しなら colorless、仮メン（new）なら none', async () => {
     const { pool } = fakePool(() => undefined);
-    const p = await loadRpgProfile(pool, '1', '2', s, 'none', ['111111111111111111']);
-    expect(p.job).toBe('swordsman');
-    expect(p.job_bonus.atk).toBe(3);
-    expect((await loadRpgProfile(pool, '1', '2', s, 'none')).job).toBe('student');
+    const grad = await loadRpgProfile(pool, '1', '2', s, 'main', []);
+    expect(grad.faction).toBe('colorless');
+    expect(grad.faction_options).toEqual(['colorless']);
+    expect(grad.faction_skill).toBeNull();
+    const novice = await loadRpgProfile(pool, '1', '2', s, 'new', []);
+    expect(novice.faction).toBe('none');
+    expect(novice.faction_options).toEqual(['none']);
   });
-  it('一覧に無い職業は選べない', async () => {
+
+  it('評価落ち（downgraded: true）は派閥ロール所持でも none に強制される', async () => {
+    const { pool } = fakePool(() => undefined);
+    const p = await loadRpgProfile(pool, '1', '2', s, 'none', ['111111111111111111', '222222222222222222'], true);
+    expect(p.faction).toBe('none');
+    expect(p.faction_options).toEqual(['none']);
+    expect(p.faction_skill).toBeNull();
+  });
+
+  it('光・妖聖は heal_rate が 1.15、その他は 1', async () => {
+    const { pool } = fakePool((sql) => {
+      if (/SELECT faction/.test(sql)) return { rows: [{ faction: 'light', dark_style: null }] };
+    });
+    const light = await loadRpgProfile(pool, '1', '2', s, 'main', ['111111111111111111', '222222222222222222']);
+    expect(light.faction).toBe('light');
+    expect(light.faction_options).toEqual(['fire', 'light']);
+    expect(light.heal_rate).toBe(1.15);
+
+    const { pool: p2 } = fakePool(() => undefined);
+    const fire = await loadRpgProfile(p2, '1', '2', s, 'main', ['111111111111111111']);
+    expect(fire.heal_rate).toBe(1);
+    expect(fire.faction_bonus.atk).toBe(3);
+  });
+
+  it('複数派閥ロール時は一覧内の派閥を保存でき、一覧外は 400 で拒否する', async () => {
     const { pool, calls } = fakePool(() => undefined);
-    expect(await saveRpgJob(pool, '1', '2', 'mage', s, 'none', ['111111111111111111'])).toMatchObject({ ok: false, status: 400 });
-    expect(calls.some((c) => /SET job/.test(c.sql))).toBe(false);
-    const ok = await saveRpgJob(pool, '1', '2', 'swordsman', s, 'none', ['111111111111111111']);
+    expect(
+      await saveRpgFaction(pool, '1', '2', { faction: 'wind' }, s, 'main', ['111111111111111111', '222222222222222222'])
+    ).toMatchObject({ ok: false, status: 400 });
+    expect(calls.some((c) => /SET faction/.test(c.sql))).toBe(false);
+
+    const ok = await saveRpgFaction(pool, '1', '2', { faction: 'light' }, s, 'main', ['111111111111111111', '222222222222222222']);
     expect(ok.ok).toBe(true);
-    expect(calls.some((c) => /job = \$3/.test(c.sql) && c.params.includes('swordsman'))).toBe(true);
+    expect(calls.some((c) => /faction = /.test(c.sql) && c.params.includes('light'))).toBe(true);
   });
-  it('設定: 市場の手数料（既定5・0〜50）と期限（既定7・1〜30）', () => {
-    expect(normalizeRpgSettings({})).toMatchObject({ market_fee_pct: 5, market_days: 7, job_roles: {} });
+
+  it('闇派閥は dark_style を保存でき、他派閥や空指定は 400 で拒否する', async () => {
+    const { pool } = fakePool((sql) => {
+      if (/SELECT faction/.test(sql)) return { rows: [{ faction: 'dark', dark_style: 'magic' }] };
+    });
+    const ok = await saveRpgFaction(pool, '1', '2', { dark_style: 'magic' }, s, 'main', ['333333333333333333']);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.profile.faction_bonus.mag).toBe(4);
+
+    expect(await saveRpgFaction(pool, '1', '2', { dark_style: 'magic' }, s, 'main', ['111111111111111111'])).toMatchObject({
+      ok: false,
+      status: 400,
+    });
+    expect(await saveRpgFaction(pool, '1', '2', {}, s, 'main', ['333333333333333333'])).toMatchObject({
+      ok: false,
+      status: 400,
+    });
+  });
+
+  it('設定: faction_roles を持ち、job_roles を持たない', () => {
+    const def = normalizeRpgSettings({});
+    expect(def).toMatchObject({ market_fee_pct: 5, market_days: 7, faction_roles: {} });
+    expect('job_roles' in def).toBe(false);
     expect(normalizeRpgSettings({ market_fee_pct: 99, market_days: 0 })).toMatchObject({ market_fee_pct: 50, market_days: 1 });
-    expect(s.job_roles).toEqual({ '111111111111111111': 'swordsman', '222222222222222222': 'priest' });
   });
 });
 
@@ -125,6 +169,7 @@ describe('ensureRpgSchema', () => {
     await ensureRpgSchema(pool);
     expect(calls.some((c) => /CREATE TABLE|ALTER TABLE/.test(c.sql))).toBe(false);
     expect(calls).toHaveLength(1);
+    expect(calls[0].params[2]).toEqual(expect.arrayContaining(['faction', 'dark_style']));
   });
 
   it('並列呼び出しを1本にまとめ、DDLの23505エラーをリトライして成功する', async () => {

@@ -48,24 +48,24 @@ const listing = (extra: any = {}) => ({
 describe('出品', () => {
   it('装備の順番待ちを取ってから装備中かを確かめる', async () => {
     const { pool, calls } = world({ inv: { id: '1', item_id: 'iron_sword', qty: 1 } });
-    expect((await createListing(pool, 'g', '2', { inv_id: '1', qty: 1, price: 500 }, settings, 'student')).ok).toBe(true);
+    expect((await createListing(pool, 'g', '2', { inv_id: '1', qty: 1, price: 500 }, settings)).ok).toBe(true);
     const lock = calls.findIndex((c) => /pg_advisory_xact_lock/.test(c.sql) && c.params.includes('equip:g:2'));
     expect(lock).toBeGreaterThan(-1);
     expect(lock).toBeLessThan(calls.findIndex((c) => /SELECT equip_weapon/.test(c.sql)));
   });
   it('素材は持っている数まで。出したぶんだけ持ち物から減らし、手数料率と期限を固定して記録する', async () => {
     const { pool, calls } = world({ inv: { id: '1', item_id: 'herb', qty: 5 } });
-    const r = await createListing(pool, 'g', '2', { inv_id: '1', qty: 3, price: 500 }, settings, 'merchant');
+    const r = await createListing(pool, 'g', '2', { inv_id: '1', qty: 3, price: 500 }, settings);
     expect(r).toMatchObject({ ok: true, id: '30' });
     expect(calls.some((c) => /UPDATE rpg_inventory SET qty = qty - \$1/.test(c.sql) && c.params[0] === 3)).toBe(true);
     const ins = calls.find((c) => /INSERT INTO rpg_market_listings/.test(c.sql))!;
-    expect(ins.params).toEqual(['g', '2', 'herb', 3, 500, 2, 7]);
+    expect(ins.params).toEqual(['g', '2', 'herb', 3, 500, 5, 7]);
     expect(calls.some((c) => /INSERT INTO rpg_market_log/.test(c.sql) && c.params.includes('list'))).toBe(true);
     expect(has(calls, /COMMIT/)).toBe(true);
   });
   it('全部出したら行を消す', async () => {
     const { pool, calls } = world({ inv: { id: '1', item_id: 'herb', qty: 3 } });
-    expect((await createListing(pool, 'g', '2', { inv_id: '1', qty: 3, price: 500 }, settings, 'student')).ok).toBe(true);
+    expect((await createListing(pool, 'g', '2', { inv_id: '1', qty: 3, price: 500 }, settings)).ok).toBe(true);
     expect(calls.some((c) => /DELETE FROM rpg_inventory/.test(c.sql) && c.params.includes('1'))).toBe(true);
   });
   it('足りない数・称号・装備中・武器を2個・おかしな値段は断り、何も動かさない', async () => {
@@ -82,7 +82,7 @@ describe('出品', () => {
     ];
     for (const [w, body, status] of cases) {
       const { pool, calls } = world(w);
-      const r = await createListing(pool, 'g', '2', body, settings, 'student');
+      const r = await createListing(pool, 'g', '2', body, settings);
       expect(r, JSON.stringify(body)).toMatchObject({ ok: false, status });
       expect(has(calls, /INSERT INTO rpg_market_listings|DELETE FROM rpg_inventory|UPDATE rpg_inventory/)).toBe(false);
     }
@@ -154,7 +154,7 @@ describe('取り下げ・期限切れ', () => {
   });
   it('一覧を開くと期限切れを先に片づける', async () => {
     const { pool, calls } = world();
-    const r = await listMarket(pool, 'g', '2', settings, 'student');
+    const r = await listMarket(pool, 'g', '2', settings);
     expect(r).toMatchObject({ banned: false, fee_pct: 5, days: 7 });
     expect(has(calls, /SKIP LOCKED/)).toBe(true);
   });
@@ -187,7 +187,7 @@ describe('後回しにした問題', () => {
     });
     expect(await buyMarketListing(pool, 'g', '9', '30')).toMatchObject({ ok: false, status: 409 });
     expect(has(calls, /UPDATE users|INSERT INTO rpg_inventory|UPDATE rpg_inventory|UPDATE rpg_market_listings/)).toBe(false);
-    await listMarket(pool, 'g', '9', settings, 'student');
+    await listMarket(pool, 'g', '9', settings);
     const q = calls.find((c) => /FROM rpg_market_listings l/.test(c.sql))!;
     expect(q.sql).toMatch(/rpg_market_bans/);
   });
