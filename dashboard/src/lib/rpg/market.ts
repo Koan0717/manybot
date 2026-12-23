@@ -7,7 +7,6 @@ import type { Pool } from 'pg';
 import { withTransaction } from '@/lib/casino/db';
 import { MAX_MATERIAL, addItems, itemDefMap } from './inventory';
 import { sanitizeItemDef, type RpgItemDef } from './items';
-import { jobFeePct, type RpgJob } from './jobs';
 import { ensureRpgSchema, lockEquip, missingItemDef, readEquipIds, type Queryable } from './server';
 import { MAX_RPG_REWARD, type RpgSettings } from './shared';
 
@@ -172,7 +171,7 @@ export interface MarketOverview {
 }
 
 /** 市場の一覧（期限切れを先に片づける） */
-export async function listMarket(pool: Pool, guildId: string, me: string, settings: RpgSettings, job: RpgJob): Promise<MarketOverview> {
+export async function listMarket(pool: Pool, guildId: string, me: string, settings: RpgSettings): Promise<MarketOverview> {
   await expireListings(pool, guildId);
   const defs = await itemDefMap(pool, guildId);
   const [r, banned] = await Promise.all([
@@ -192,7 +191,7 @@ export async function listMarket(pool: Pool, guildId: string, me: string, settin
     listings: all.filter((l) => l.seller_id !== me),
     mine: all.filter((l) => l.seller_id === me),
     banned,
-    fee_pct: jobFeePct(settings.market_fee_pct, job),
+    fee_pct: settings.market_fee_pct,
     days: settings.market_days,
   };
 }
@@ -202,7 +201,7 @@ const isInt = (v: unknown, min: number, max: number): v is number => typeof v ==
 export type CreateResult = { ok: true; id: string } | Fail;
 
 /** 出品する。持ち物から取り出して預かる（称号・装備中は不可） */
-export async function createListing(pool: Pool, guildId: string, me: string, raw: unknown, settings: RpgSettings, job: RpgJob): Promise<CreateResult> {
+export async function createListing(pool: Pool, guildId: string, me: string, raw: unknown, settings: RpgSettings): Promise<CreateResult> {
   const b = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const invId = b.inv_id;
   if (typeof invId !== 'string' || !ID_RE.test(invId)) return { ok: false, error: '持っていない品物です', status: 404 };
@@ -242,7 +241,7 @@ export async function createListing(pool: Pool, guildId: string, me: string, raw
     const ins = await client.query(
       `INSERT INTO rpg_market_listings (guild_id, seller_id, item_id, qty, price, fee_pct, expires_at)
        VALUES ($1, $2, $3, $4, $5, $6, NOW() + make_interval(days => $7::int)) RETURNING id::text AS id`,
-      [guildId, me, d.id, qty, price, jobFeePct(settings.market_fee_pct, job), settings.market_days]
+      [guildId, me, d.id, qty, price, settings.market_fee_pct, settings.market_days]
     );
     const id = String(ins.rows[0].id);
     await logMarket(client, guildId, id, 'list', me, { item_id: d.id, qty, price });

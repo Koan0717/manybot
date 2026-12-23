@@ -4,7 +4,6 @@
  */
 import type { RpgAlloc } from './stats';
 import { MAX_CHALLENGE } from './difficulty';
-import { sanitizeJobRoles, type RpgJob } from './jobs';
 import { sanitizeFactionRoles, type RpgFaction } from './factions';
 
 export type RpgDifficulty = 'easy' | 'normal' | 'hard';
@@ -58,8 +57,6 @@ export interface RpgSettings {
   gather_cooldown_min: number;
   /** 闘技場: 同じ相手に1日に挑める回数 */
   pvp_daily_per_opponent: number;
-  /** 職業: ロールID → 職業 */
-  job_roles: Record<string, RpgJob>;
   /** 派閥: ロールID → 派閥 */
   faction_roles: Record<string, RpgFaction>;
   /** 市場の手数料（%） */
@@ -88,7 +85,6 @@ export const DEFAULT_RPG_SETTINGS: RpgSettings = {
   drop_daily_limit: 30,
   gather_cooldown_min: 60,
   pvp_daily_per_opponent: 3,
-  job_roles: {},
   faction_roles: {},
   market_fee_pct: 5,
   market_days: 7,
@@ -131,7 +127,6 @@ export function normalizeRpgSettings(raw: any): RpgSettings {
     drop_daily_limit: int(r.drop_daily_limit, d.drop_daily_limit, 0, 200),
     gather_cooldown_min: int(r.gather_cooldown_min, d.gather_cooldown_min, 5, 1440),
     pvp_daily_per_opponent: int(r.pvp_daily_per_opponent, d.pvp_daily_per_opponent, 1, 20),
-    job_roles: sanitizeJobRoles(r.job_roles),
     faction_roles: sanitizeFactionRoles(r.faction_roles),
     market_fee_pct: int(r.market_fee_pct, d.market_fee_pct, 0, 50),
     market_days: int(r.market_days, d.market_days, 1, 30),

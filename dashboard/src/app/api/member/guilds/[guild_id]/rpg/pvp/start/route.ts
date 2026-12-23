@@ -17,7 +17,7 @@ export async function POST(request: Request, { params }: { params: { guild_id: s
       c.userId,
       body?.opponent_id,
       c.settings,
-      { rank: await c.rank(), roles: c.roles },
+      { rank: await c.rank(), roles: c.roles, downgraded: await c.downgraded() },
       rankOfMember(c.pool, c.guildId)
     );
     if (!r.ok) return jsonError(r.error, r.status);

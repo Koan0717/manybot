@@ -29,7 +29,6 @@ import type { RpgPendingReward } from '../events';
 import type { EquipSlot, RpgOwnedItem } from '../inventory';
 import { RPG_RANK_LABELS, rankAtLeast, type RpgItemDef, type RpgRank } from '../items';
 import type { RpgShopListing } from '../shop';
-import { RPG_JOB_LABELS } from '../jobs';
 import type { PvpEvent, PvpFighterState, PvpMove } from '../battle/pvp';
 import type { PvpOverview, PvpView } from '../pvpServer';
 import { MAX_CHALLENGE, challengeEnemyRate, challengeRewardRate, nextChallenge, enemyScales } from '../difficulty';
@@ -802,8 +801,7 @@ export class Game {
   get bonus(): RpgAlloc {
     const v = this.o.profile?.bonus ?? { hp: 0, atk: 0, mag: 0, def: 0 };
     const g = this.o.profile?.gear_bonus ?? { hp: 0, atk: 0, mag: 0, def: 0 };
-    const j = this.o.profile?.job_bonus ?? { hp: 0, atk: 0, mag: 0, def: 0 };
-    return { hp: v.hp + g.hp + j.hp, atk: v.atk + g.atk + j.atk, mag: v.mag + g.mag + j.mag, def: v.def + g.def + j.def };
+    return { hp: v.hp + g.hp, atk: v.atk + g.atk, mag: v.mag + g.mag, def: v.def + g.def };
   }
 
   stats() {
@@ -3091,7 +3089,7 @@ export class Game {
     text(ctx, s.name, 150, 56, '#ffffff', 26);
     text(
       ctx,
-      `${ATTRS[s.attr].name}の属性　Lv ${s.lv}${this.o.profile?.job ? `　${RPG_JOB_LABELS[this.o.profile.job]}` : ''}`,
+      `${ATTRS[s.attr].name}の属性　Lv ${s.lv}`,
       150,
       92,
       ATTRS[s.attr].color,

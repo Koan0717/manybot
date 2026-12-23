@@ -187,7 +187,7 @@ async function loadFighter(
   who: { rank: RpgRank; roles: string[] }
 ): Promise<PvpFighter> {
   const p = await loadRpgProfile(pool, guildId, userId, settings, who.rank, who.roles);
-  const add = (k: 'hp' | 'atk' | 'mag' | 'def') => p.bonus[k] + p.gear_bonus[k] + p.job_bonus[k];
+  const add = (k: 'hp' | 'atk' | 'mag' | 'def') => p.bonus[k] + p.gear_bonus[k];
   const bonus = { hp: add('hp'), atk: add('atk'), mag: add('mag'), def: add('def') };
   return buildFighter({ user_id: userId, name: info.name, attr: info.attr, bonus, learned: p.spells, heal_rate: p.heal_rate });
 }

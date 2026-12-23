@@ -38,13 +38,14 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
     ]);
     if (!settings.is_enabled) return NextResponse.json({ enabled: false });
     const rank = rankOf(member.roles, roleKinds);
+    const downgraded = member.roles.some((id) => roleKinds.downgradeIds.has(id));
     const [save, claimed, casino, npcs, avatar, profile, pending_rewards, staff_role] = await Promise.all([
       loadRpgSave(pool, guildId, session.discord_id),
       claimedMilestones(pool, guildId, session.discord_id),
       loadCasinoSettings(pool, guildId).catch(() => null),
       loadNpcCharacters(pool, guildId),
       settings.allow_custom_avatar ? loadPlayerCharacter(pool, guildId, session.discord_id) : null,
-      loadRpgProfile(pool, guildId, session.discord_id, settings, rank, member.roles),
+      loadRpgProfile(pool, guildId, session.discord_id, settings, rank, member.roles, downgraded),
       pendingRewards(pool, guildId, session.discord_id),
       staffRole(pool, guildId, member.roles).catch(() => null),
     ]);

@@ -13,7 +13,22 @@ import {
 } from './shared';
 import { BASE_ITEM_DEFS, gearBonus, rankAtLeast, sanitizeItemDef, serverSpellId, type RpgItemDef, type RpgRank, type RpgSpellSpec } from './items';
 import { EMPTY_ALLOC, allocBonus, allocTotal, availablePoints, planAllocChange, sanitizeAlloc, type RpgAlloc } from './stats';
-import { isRpgJob, jobBonus, jobHealRate, jobOptions, resolveJob, type RpgJob } from './jobs';
+import {
+  DARK_STYLES,
+  factionBonus,
+  factionEndureOnce,
+  factionFirstStrikeBonus,
+  factionHealRate,
+  factionOptions,
+  factionSkill,
+  isRpgFaction,
+  resolveFaction,
+  sanitizeDarkStyle,
+  type DarkStyle,
+  type FactionBonus,
+  type FactionSkillSpec,
+  type RpgFactionState,
+} from './factions';
 
 /**
  * ELYSIA RPG のDB処理。サーバーごとのDB（getPool(guildId)）に置く。
@@ -52,7 +67,7 @@ const RPG_TABLES = [
   'rpg_staff_log',
   'rpg_market_bans',
 ];
-const RPG_PROFILE_COLUMNS = ['equip_weapon', 'equip_armor', 'equip_title', 'spells', 'job', 'pvp_opt_out'];
+const RPG_PROFILE_COLUMNS = ['equip_weapon', 'equip_armor', 'equip_title', 'spells', 'job', 'faction', 'dark_style', 'pvp_opt_out'];
 
 const isRetryableDdlError = (e: any) => e?.code === '23505' || e?.code === '40P01';
 const waitMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -128,8 +143,11 @@ async function applyRpgSchemaDdl(pool: Pool): Promise<void> {
   await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS equip_title BIGINT');
   // 魔導書で覚えた魔法（魔導書の item_id の配列）
   await pool.query("ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS spells JSONB NOT NULL DEFAULT '[]'::jsonb");
-  // 本人が選んだ職業（当たる職業が複数あるとき）
+  // 本人が選んだ職業（旧仕様・データ安全のためカラムは残し未使用）
   await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS job TEXT');
+  // 本人が選んだ派閥（複数ロール時）と闇の派閥の戦闘スタイル
+  await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS faction TEXT');
+  await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS dark_style TEXT');
   await pool.query(`
     CREATE TABLE IF NOT EXISTS rpg_item_defs (
       guild_id BIGINT NOT NULL,
@@ -547,13 +565,21 @@ export interface RpgProfileView {
   gear_blocked: ('weapon' | 'armor' | 'title')[];
   /** 魔導書で覚えた魔法（id は srv_<魔導書の item_id>） */
   spells: RpgLearnedSpell[];
-  /** 職業（ロールから決まる） */
-  job: RpgJob;
-  /** 選べる職業（ロールが複数の職業に当たるとき2つ以上） */
-  job_options: RpgJob[];
-  /** 職業による上乗せ（剣士の攻撃 +3） */
-  job_bonus: RpgAlloc;
-  /** 回復魔法の倍率（僧侶 1.15） */
+  /** 派閥（ロールと役職ランクから決まる） */
+  faction: RpgFactionState;
+  /** 選べる派閥（複数ロール時2つ以上） */
+  faction_options: RpgFactionState[];
+  /** 派閥による能力の上乗せ（HP・攻撃・魔力・防御・素早さ） */
+  faction_bonus: FactionBonus;
+  /** 派閥の固有スキル（未定・未所属なら null） */
+  faction_skill: FactionSkillSpec | null;
+  /** 闇の派閥の戦闘スタイル */
+  dark_style: DarkStyle;
+  /** 致命傷を1回耐える加護（土の派閥） */
+  endure_once: boolean;
+  /** 1ターン目の先制補正（雷の派閥 0.2） */
+  first_strike_bonus: number;
+  /** 回復魔法の倍率（光・妖聖 1.15） */
   heal_rate: number;
 }
 
@@ -579,17 +605,30 @@ interface EquipState {
   blocked: RpgProfileView['gear_blocked'];
 }
 
-interface JobState {
-  job: RpgJob;
-  options: RpgJob[];
+interface FactionState {
+  faction: RpgFactionState;
+  options: RpgFactionState[];
+  darkStyle: DarkStyle;
 }
 
-/** ロールと本人の選択から職業を決める */
-async function readJob(q: Queryable, guildId: string, userId: string, settings: RpgSettings, roles: string[]): Promise<JobState> {
-  const options = jobOptions(roles, settings.job_roles);
-  if (options.length < 2) return { job: options[0], options };
-  const r = await q.query('SELECT job FROM rpg_profiles WHERE guild_id = $1 AND user_id = $2', [guildId, userId]);
-  return { job: resolveJob(options, r.rows[0]?.job), options };
+/** ロール・役職ランク・本人の選択から派閥と闇スタイルを決める */
+async function readFaction(
+  q: Queryable,
+  guildId: string,
+  userId: string,
+  settings: RpgSettings,
+  rank: RpgRank,
+  roles: string[],
+  downgraded: boolean
+): Promise<FactionState> {
+  const options = factionOptions(roles, settings.faction_roles, rank, downgraded);
+  const r = await q.query('SELECT faction, dark_style FROM rpg_profiles WHERE guild_id = $1 AND user_id = $2', [guildId, userId]);
+  const row = r.rows[0];
+  return {
+    faction: resolveFaction(options, row?.faction),
+    options,
+    darkStyle: sanitizeDarkStyle(row?.dark_style),
+  };
 }
 
 const profileView = (
@@ -599,7 +638,7 @@ const profileView = (
   reset: boolean,
   eq: EquipState,
   spells: RpgLearnedSpell[],
-  js: JobState
+  fs: FactionState
 ): RpgProfileView => ({
   vc_level: vcLevel,
   available: availablePoints(vcLevel, settings.points_per_level),
@@ -610,10 +649,14 @@ const profileView = (
   gear_bonus: gearBonus([eq.equipment.weapon, eq.equipment.armor]),
   gear_blocked: eq.blocked,
   spells,
-  job: js.job,
-  job_options: js.options,
-  job_bonus: jobBonus(js.job),
-  heal_rate: jobHealRate(js.job),
+  faction: fs.faction,
+  faction_options: fs.options,
+  faction_bonus: factionBonus(fs.faction, fs.darkStyle),
+  faction_skill: factionSkill(fs.faction),
+  dark_style: fs.darkStyle,
+  endure_once: factionEndureOnce(fs.faction),
+  first_strike_bonus: factionFirstStrikeBonus(fs.faction),
+  heal_rate: factionHealRate(fs.faction),
 });
 
 /** 覚えた魔導書の item_id の一覧 */
@@ -713,24 +756,25 @@ export async function loadRpgProfile(
   userId: string,
   settings: RpgSettings,
   rank: RpgRank,
-  roles: string[] = []
+  roles: string[] = [],
+  downgraded = false
 ): Promise<RpgProfileView> {
   await ensureRpgSchema(pool);
-  const [{ vcLevel }, alloc, ids, js, spellIds] = await Promise.all([
+  const [{ vcLevel }, alloc, ids, fs, spellIds] = await Promise.all([
     readVcLevel(pool, guildId, userId),
     readAlloc(pool, guildId, userId),
     readEquipIds(pool, guildId, userId),
-    readJob(pool, guildId, userId, settings, roles),
+    readFaction(pool, guildId, userId, settings, rank, roles, downgraded),
     readSpellIds(pool, guildId, userId),
   ]);
   const [eq, spells] = await Promise.all([
     readEquipment(pool, guildId, userId, ids, rank),
     readLearnedSpellsByIds(pool, guildId, spellIds),
   ]);
-  const view = profileView(vcLevel, alloc, settings, false, eq, spells, js);
+  const view = profileView(vcLevel, alloc, settings, false, eq, spells, fs);
   if (allocTotal(alloc) > view.available) {
     await writeAlloc(pool, guildId, userId, { ...EMPTY_ALLOC });
-    return profileView(vcLevel, { ...EMPTY_ALLOC }, settings, true, eq, spells, js);
+    return profileView(vcLevel, { ...EMPTY_ALLOC }, settings, true, eq, spells, fs);
   }
   return view;
 }
@@ -745,7 +789,7 @@ export async function saveRpgAlloc(
   next: RpgAlloc,
   settings: RpgSettings,
   rank: RpgRank,
-  opts: { maxCost?: number; roles?: string[] } = {}
+  opts: { maxCost?: number; roles?: string[]; downgraded?: boolean } = {}
 ): Promise<SaveAllocResult> {
   await ensureRpgSchema(pool);
   return withTransaction(pool, async (client) => {
@@ -773,36 +817,60 @@ export async function saveRpgAlloc(
     await writeAlloc(client, guildId, userId, next);
     const eq = await readEquipment(client, guildId, userId, await readEquipIds(client, guildId, userId), rank);
     const spells = await readLearnedSpells(client, guildId, userId);
-    const js = await readJob(client, guildId, userId, settings, opts.roles ?? []);
-    return { ok: true, profile: profileView(vcLevel, next, settings, false, eq, spells, js), cost: plan.cost, balance } as const;
+    const fs = await readFaction(client, guildId, userId, settings, rank, opts.roles ?? [], opts.downgraded ?? false);
+    return { ok: true, profile: profileView(vcLevel, next, settings, false, eq, spells, fs), cost: plan.cost, balance } as const;
   });
 }
 
-/** その人の職業だけ */
-export async function loadRpgJob(pool: Pool, guildId: string, userId: string, settings: RpgSettings, roles: string[]): Promise<RpgJob> {
-  await ensureRpgSchema(pool);
-  return (await readJob(pool, guildId, userId, settings, roles)).job;
-}
+export type SaveFactionResult = { ok: true; profile: RpgProfileView } | { ok: false; error: string; status: number };
 
-export type SaveJobResult = { ok: true; profile: RpgProfileView } | { ok: false; error: string; status: number };
-
-/** 職業を選ぶ（ロールが当たる職業の中からだけ） */
-export async function saveRpgJob(
+/** 派閥の選択または闇の派閥の戦闘スタイルを保存する */
+export async function saveRpgFaction(
   pool: Pool,
   guildId: string,
   userId: string,
-  job: unknown,
+  input: { faction?: unknown; dark_style?: unknown },
   settings: RpgSettings,
   rank: RpgRank,
-  roles: string[]
-): Promise<SaveJobResult> {
-  const options = jobOptions(roles, settings.job_roles);
-  if (!isRpgJob(job) || !options.includes(job)) return { ok: false, error: 'その職業は選べません', status: 400 };
+  roles: string[],
+  downgraded = false
+): Promise<SaveFactionResult> {
+  const hasFaction = input?.faction !== undefined;
+  const hasStyle = input?.dark_style !== undefined;
+  if (!hasFaction && !hasStyle) return { ok: false, error: '変更する項目がありません', status: 400 };
+  const options = factionOptions(roles, settings.faction_roles, rank, downgraded);
+  if (hasFaction && (!isRpgFaction(input.faction) || !options.includes(input.faction))) {
+    return { ok: false, error: 'その派閥は選べません', status: 400 };
+  }
   await ensureRpgSchema(pool);
-  await pool.query(
-    `INSERT INTO rpg_profiles (guild_id, user_id, job, updated_at) VALUES ($1, $2, $3, NOW())
-     ON CONFLICT (guild_id, user_id) DO UPDATE SET job = $3, updated_at = NOW()`,
-    [guildId, userId, job]
-  );
-  return { ok: true, profile: await loadRpgProfile(pool, guildId, userId, settings, rank, roles) };
+  const current = await readFaction(pool, guildId, userId, settings, rank, roles, downgraded);
+  const nextFaction = hasFaction ? (input.faction as RpgFactionState) : current.faction;
+  if (hasStyle) {
+    if (typeof input.dark_style !== 'string' || !(DARK_STYLES as readonly string[]).includes(input.dark_style)) {
+      return { ok: false, error: 'その戦闘スタイルは選べません', status: 400 };
+    }
+    if (nextFaction !== 'dark') {
+      return { ok: false, error: '闇の派閥に所属しているときだけ選べます', status: 400 };
+    }
+  }
+  if (hasFaction && hasStyle) {
+    await pool.query(
+      `INSERT INTO rpg_profiles (guild_id, user_id, faction, dark_style, updated_at) VALUES ($1, $2, $3, $4, NOW())
+       ON CONFLICT (guild_id, user_id) DO UPDATE SET faction = $3, dark_style = $4, updated_at = NOW()`,
+      [guildId, userId, input.faction, input.dark_style]
+    );
+  } else if (hasFaction) {
+    await pool.query(
+      `INSERT INTO rpg_profiles (guild_id, user_id, faction, updated_at) VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (guild_id, user_id) DO UPDATE SET faction = $3, updated_at = NOW()`,
+      [guildId, userId, input.faction]
+    );
+  } else {
+    await pool.query(
+      `INSERT INTO rpg_profiles (guild_id, user_id, dark_style, updated_at) VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (guild_id, user_id) DO UPDATE SET dark_style = $3, updated_at = NOW()`,
+      [guildId, userId, input.dark_style]
+    );
+  }
+  return { ok: true, profile: await loadRpgProfile(pool, guildId, userId, settings, rank, roles, downgraded) };
 }

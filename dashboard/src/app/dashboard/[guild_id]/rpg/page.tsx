@@ -23,9 +23,14 @@ import {
   Zap,
 } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
-import JobRoles, { type GuildRole } from './JobRoles';
 import { DEFAULT_RPG_INTRO, DEFAULT_RPG_SETTINGS, RPG_MILESTONES, RpgSettings } from '@/lib/rpg/shared';
 import { RPG_STAT_KEYS, RPG_STAT_LABELS } from '@/lib/rpg/stats';
+
+interface GuildRole {
+  id: string;
+  name: string;
+  managed?: boolean;
+}
 
 const DIFFICULTIES: { key: RpgSettings['difficulty']; label: string; desc: string }[] = [
   { key: 'easy', label: 'やさしい', desc: '敵が弱め（×0.75）' },
@@ -285,14 +290,10 @@ export default function RpgSettingsPage() {
         </div>
       </Section>
 
-      <Section icon={Briefcase} title="職業">
-        <JobRoles guildId={guildId} roles={roles} value={s.job_roles} onChange={(v) => set('job_roles', v)} />
-      </Section>
-
       <Section icon={Store} title="市場（メンバー同士の売り買い）">
         <div className="grid sm:grid-cols-2 gap-4">
           <label className="block">
-            <span className="font-tech text-xs text-zinc-400">手数料（%、0〜50。商人は半分）</span>
+            <span className="font-tech text-xs text-zinc-400">手数料（%、0〜50）</span>
             <input type="number" min={0} max={50} className={input} value={s.market_fee_pct} onChange={(e) => set('market_fee_pct', Number(e.target.value))} />
           </label>
           <label className="block">

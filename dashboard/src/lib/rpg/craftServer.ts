@@ -9,7 +9,6 @@ import { addItems, itemDefMap } from './inventory';
 import { ITEM_ID_RE, RPG_RANK_LABELS, rankAtLeast, sanitizeItemDef, serverSpellId, type RpgItemDef, type RpgRank } from './items';
 import { ensureRpgSchema, readSpellIds, type Queryable, type RpgLearnedSpell } from './server';
 import type { RpgSettings } from './shared';
-import { jobRecipeInputs, type RpgJob } from './jobs';
 
 type Fail = { ok: false; error: string; status: number };
 
@@ -82,14 +81,14 @@ export type CraftResult = { ok: true; item: RpgItemDef; qty: number; balance: nu
  * レシピで作る。素材の行を FOR UPDATE で読んでから、通貨を払い、素材を減らし（0 の行は消す）、品物を足す。
  * 素材や通貨が足りなければ何も変えない。
  */
-export async function craft(pool: Pool, guildId: string, userId: string, recipeId: string, rank: RpgRank, job: RpgJob = 'student'): Promise<CraftResult> {
+export async function craft(pool: Pool, guildId: string, userId: string, recipeId: string, rank: RpgRank): Promise<CraftResult> {
   if (typeof recipeId !== 'string' || !ITEM_ID_RE.test(recipeId)) return { ok: false, error: 'レシピが見つかりません', status: 404 };
   const defs = await itemDefMap(pool, guildId);
   const recipe = (await listRecipes(pool, guildId, { defs })).find((r) => r.id === recipeId);
   if (!recipe) return { ok: false, error: 'レシピが見つかりません', status: 404 };
   if (!rankAtLeast(rank, recipe.min_rank)) return { ok: false, error: `${RPG_RANK_LABELS[recipe.min_rank]}以上で作れます`, status: 403 };
   const item = defs.get(recipe.output.item_id)!;
-  const inputs = jobRecipeInputs(recipe, item.type, job);
+  const inputs = recipe.inputs;
   return withTransaction(pool, async (client): Promise<CraftResult> => {
     const ids = inputs.map((i) => i.item_id);
     const r = await client.query(
