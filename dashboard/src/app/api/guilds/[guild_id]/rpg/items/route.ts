@@ -14,7 +14,7 @@ const fail = (e: any, where: string) => {
 export async function GET(request: Request, { params }: { params: { guild_id: string } }) {
   try {
     const pool = await getPool(params.guild_id);
-    const access = await requireRpgAdminAccess(request, pool, params.guild_id);
+    const access = await requireRpgAdminAccess(request, pool, params.guild_id, { allowRoles: ['shop'] });
     if (!access.ok) return access.response;
     return NextResponse.json({ items: await listItemDefs(pool, params.guild_id, { includeHidden: true }) });
   } catch (e) {

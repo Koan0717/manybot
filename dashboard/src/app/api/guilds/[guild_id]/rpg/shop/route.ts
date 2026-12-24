@@ -14,7 +14,7 @@ const fail = (e: any, where: string) => {
 export async function GET(request: Request, { params }: { params: { guild_id: string } }) {
   try {
     const pool = await getPool(params.guild_id);
-    const access = await requireRpgAdminAccess(request, pool, params.guild_id);
+    const access = await requireRpgAdminAccess(request, pool, params.guild_id, { allowRoles: ['shop'] });
     if (!access.ok) return access.response;
     return NextResponse.json({ listings: await listShop(pool, params.guild_id, { includeHidden: true }) });
   } catch (e) {
@@ -26,7 +26,7 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
 export async function PUT(request: Request, { params }: { params: { guild_id: string } }) {
   try {
     const pool = await getPool(params.guild_id);
-    const access = await requireRpgAdminAccess(request, pool, params.guild_id);
+    const access = await requireRpgAdminAccess(request, pool, params.guild_id, { allowRoles: ['shop'] });
     if (!access.ok) return access.response;
     const body = await request.json().catch(() => null);
     const id = typeof body?.id === 'string' && body.id ? body.id : null;
@@ -42,7 +42,7 @@ export async function PUT(request: Request, { params }: { params: { guild_id: st
 export async function DELETE(request: Request, { params }: { params: { guild_id: string } }) {
   try {
     const pool = await getPool(params.guild_id);
-    const access = await requireRpgAdminAccess(request, pool, params.guild_id);
+    const access = await requireRpgAdminAccess(request, pool, params.guild_id, { allowRoles: ['shop'] });
     if (!access.ok) return access.response;
     const id = new URL(request.url).searchParams.get('id') ?? '';
     await deleteListing(pool, params.guild_id, id);
