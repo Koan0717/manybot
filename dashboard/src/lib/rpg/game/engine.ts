@@ -560,6 +560,12 @@ type Mode = 'loading' | 'title' | 'create' | 'field' | 'battle' | 'ending';
 
 // ───────────────────────── 本体 ─────────────────────────
 
+/** 難易度とダッシュボードの敵の強さ倍率（%）を合わせた係数 */
+function calcEnemyRate(settings: Pick<RpgSettings, 'difficulty' | 'enemy_rate'>): number {
+  const custom = Number.isFinite(settings.enemy_rate) ? settings.enemy_rate : 100;
+  return DIFFICULTY_RATE[settings.difficulty] * (Math.min(300, Math.max(30, custom)) / 100);
+}
+
 export class Game {
   ctx: CanvasRenderingContext2D;
   input = new Input();
@@ -2273,7 +2279,7 @@ export class Game {
     const sc = enemyScales(this.baseStats(), this.bonus);
     const ch = challengeEnemyRate(this.save.challenge);
     this.enemyScale = { hp: sc.hp * ch, atk: sc.atk * ch };
-    const rate = DIFFICULTY_RATE[this.settings.difficulty] * (opts.scale ?? 1);
+    const rate = calcEnemyRate(this.settings) * (opts.scale ?? 1);
     const grow = (v: number) => v * (0.5 + rate * 0.5);
     const enemies: BEnemy[] = group.map((key) => {
       const d = ENEMIES[key];
@@ -2808,7 +2814,7 @@ export class Game {
       let sk = skills.find((s) => Math.random() < s.rate) ?? null;
       if (sk?.kind === 'heal' && e.hp > e.maxhp * 0.6) sk = null;
       if (sk?.kind === 'heal') {
-        const amt = Math.round(sk.power * DIFFICULTY_RATE[this.settings.difficulty] * this.enemyScale.hp);
+        const amt = Math.round(sk.power * calcEnemyRate(this.settings) * this.enemyScale.hp);
         e.hp = Math.min(e.maxhp, e.hp + amt);
         this.sfx('heal');
         await this.bmsg(`${e.name}の ${sk.name}！\n${e.name}の傷がふさがっていく……`, 1000);
@@ -2821,7 +2827,7 @@ export class Game {
         dmg = Math.max(
           1,
           Math.round(
-            (sk.power * DIFFICULTY_RATE[this.settings.difficulty] * this.enemyScale.atk + e.mag * 0.6 - st.def * 0.3) *
+            (sk.power * calcEnemyRate(this.settings) * this.enemyScale.atk + e.mag * 0.6 - st.def * 0.3) *
               (0.9 + Math.random() * 0.2) *
               eAtkMult *
               pDefMult
