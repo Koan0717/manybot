@@ -20,7 +20,7 @@ import type { RpgProfileView } from '@/lib/rpg/server';
 const PHASE_BADGE: Record<1 | 2 | 3, { label: string; cls: string }> = {
   1: { label: '発動中', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' },
   2: { label: '発動中', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' },
-  3: { label: '第3弾予定', cls: 'bg-violet-500/15 text-violet-300 border-violet-500/30' },
+  3: { label: '発動中', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' },
 };
 
 /**

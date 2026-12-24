@@ -509,7 +509,7 @@ export async function runSign(g: Game, id: string) {
     const s = g.save;
     const goal =
       s.chapter >= 3
-        ? '【掲示板】学院祭は大成功！ 時計塔を救った英雄に感謝を。\n（仲間と話して絆を深めよう）'
+        ? '【掲示板】学院祭は大成功！ 時計塔を救った英雄に感謝を。\n（仲間との絆＆メンバー画面「エンドコンテンツ5種」が解放されました！）'
         : s.chapter === 2
           ? s.flags.includes('tower_open')
             ? '【掲示板】時計塔に異変あり！ 生徒は近づかないこと。\n（北東の時計塔へ向かおう）'
