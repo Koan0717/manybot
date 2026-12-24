@@ -62,4 +62,27 @@ describe('RPG設定画面', () => {
     expect(screen.queryByText('RPGゲームを公開する')).toBeNull();
     expect(screen.getByText('プレイヤーが最初からやり直せる')).toBeTruthy();
   });
+
+  it('敵の強さの倍率(%)を変更して保存できる', async () => {
+    const calls = mockFetch({
+      'GET /api/guilds/55/rpg': () => ({
+        json: { settings: { ...DEFAULT_RPG_SETTINGS, enemy_rate: 100 }, currency_name: 'コイン', can_toggle_enabled: false },
+      }),
+      'GET /api/guilds/55/roles': () => ({ json: [] }),
+      'POST /api/guilds/55/rpg': (body) => ({ json: { success: true, settings: body } }),
+    });
+
+    await renderSettings();
+    const input = screen.getByLabelText(/敵の強さの倍率/) as HTMLInputElement;
+    expect(input.value).toBe('100');
+
+    await act(async () => {
+      fireEvent.change(input, { target: { value: '85' } });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /保存する/ }));
+    });
+    const post = calls.find((c) => c.method === 'POST' && c.url === '/api/guilds/55/rpg');
+    expect(post?.body.enemy_rate).toBe(85);
+  });
 });
