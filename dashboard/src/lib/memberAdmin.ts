@@ -1,6 +1,17 @@
+import type { Pool } from 'pg';
 import { getPool } from '@/lib/db';
 import type { DiscordGuildMember } from '@/lib/discordApi';
 import { idsFrom } from '@/lib/webAccess';
+
+async function readSetting(pool: Pool, guildId: string, sql: string, params: unknown[]): Promise<any | null> {
+  try {
+    const res = await pool.query(sql, params);
+    return res.rows[0] ?? null;
+  } catch (e: any) {
+    if (e?.code === '42P01') return null;
+    throw e;
+  }
+}
 
 /**
  * Discordログインしたメンバーが、そのサーバーの運営か。
@@ -8,14 +19,47 @@ import { idsFrom } from '@/lib/webAccess';
  * 未設定なら誰も当てはまらない。
  */
 export async function isGuildAdmin(guildId: string, member: DiscordGuildMember): Promise<boolean> {
-  let raw: unknown = null;
-  try {
-    const pool = await getPool(guildId);
-    const res = await pool.query("SELECT setting_value FROM bot_settings WHERE guild_id = $1 AND setting_key = 'ADMIN_ROLE_IDS'", [guildId]);
-    raw = res.rows[0]?.setting_value ?? null;
-  } catch (e: any) {
-    if (e?.code !== '42P01') throw e;
-  }
-  const ids = idsFrom(raw);
-  return ids.some((id) => member.roles.includes(id));
+  const pool = await getPool(guildId);
+  const row = await readSetting(
+    pool,
+    guildId,
+    "SELECT setting_value FROM bot_settings WHERE guild_id = $1 AND setting_key = 'ADMIN_ROLE_IDS'",
+    [guildId]
+  );
+  return idsFrom(row?.setting_value ?? null).some((id) => member.roles.includes(id));
+}
+
+/**
+ * ショップ統括ロール（shop_settings.manager_role_id）または賭博統括ロール（GAMBLE_MANAGER_ROLE_IDS）を持っているか。
+ */
+export async function getGuildManagerFlags(
+  pool: Pool,
+  guildId: string,
+  member: DiscordGuildMember
+): Promise<{ isShopManager: boolean; isGambleManager: boolean }> {
+  const [shopRow, gambleRow] = await Promise.all([
+    readSetting(pool, guildId, 'SELECT manager_role_id::text AS manager_role_id FROM shop_settings WHERE guild_id = $1', [guildId]),
+    readSetting(
+      pool,
+      guildId,
+      "SELECT setting_value FROM bot_settings WHERE guild_id = $1 AND setting_key = 'GAMBLE_MANAGER_ROLE_IDS'",
+      [guildId]
+    ),
+  ]);
+  const shopMgrId = shopRow?.manager_role_id ? String(shopRow.manager_role_id) : '';
+  const isShopManager = shopMgrId !== '' && member.roles.includes(shopMgrId);
+  const isGambleManager = idsFrom(gambleRow?.setting_value ?? null).some((id) => member.roles.includes(id));
+  return { isShopManager, isGambleManager };
+}
+
+export async function isGuildShopManager(guildId: string, member: DiscordGuildMember): Promise<boolean> {
+  const pool = await getPool(guildId);
+  const { isShopManager } = await getGuildManagerFlags(pool, guildId, member);
+  return isShopManager;
+}
+
+export async function isGuildGambleManager(guildId: string, member: DiscordGuildMember): Promise<boolean> {
+  const pool = await getPool(guildId);
+  const { isGambleManager } = await getGuildManagerFlags(pool, guildId, member);
+  return isGambleManager;
 }

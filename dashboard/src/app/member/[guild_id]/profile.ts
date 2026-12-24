@@ -8,6 +8,8 @@ export interface Profile {
   stats: { balance: number; event_points: number; tc: LevelStat; vc: LevelStat };
   roles: MemberRole[];
   role_settings?: { new: RoleTag[]; sub: RoleTag[]; main: RoleTag[] };
+  can_manage_shop?: boolean;
+  can_manage_gambling?: boolean;
 }
 export type RoleKind = 'new' | 'sub' | 'main' | 'downgrade' | 'violator';
 export interface MemberRole {
