@@ -3,9 +3,19 @@
  * お金や品物が動く処理は、呼ぶ側か ここで withTransaction の中で行う。
  */
 import type { Pool } from 'pg';
-import { ITEM_ID_RE, RPG_RANK_LABELS, rankAtLeast, sanitizeItemDef, type RpgItemDef, type RpgRank } from './items';
-import { ensureRpgSchema, lockEquip, missingItemDef, readEquipIds, seedItemDefs, type Queryable } from './server';
 import { withTransaction } from '@/lib/casino/db';
+import { isEnchantId } from './enchant';
+import {
+  ITEM_ID_RE,
+  RPG_RANK_LABELS,
+  isBattleOnlyEffect,
+  isStackableType,
+  rankAtLeast,
+  sanitizeItemDef,
+  type RpgItemDef,
+  type RpgRank,
+} from './items';
+import { ensureRpgSchema, lockEquip, missingItemDef, readEquipIds, seedItemDefs, type Queryable } from './server';
 
 /** 品物の定義の一覧（最初の1回は基本の品物を入れる） */
 export async function listItemDefs(q: Pool, guildId: string, opts: { includeHidden?: boolean } = {}): Promise<RpgItemDef[]> {
@@ -40,11 +50,11 @@ export async function hideItemDef(pool: Pool, guildId: string, id: string): Prom
   await pool.query(`UPDATE rpg_item_defs SET data = jsonb_set(data, '{is_active}', 'false'::jsonb) WHERE guild_id = $1 AND id = $2`, [guildId, id]);
 }
 
-/** 素材を1つの行に持てる数 */
+/** 素材・消耗品を1つの行に持てる数 */
 export const MAX_MATERIAL = 9999;
 
 /**
- * 持ち物を増やす。素材は同じ品物の行に足し、武器・防具・称号は1個ずつ行を作る。
+ * 持ち物を増やす。素材・消耗品は同じ品物の行に足し、武器・防具・魔装具・魔導書・称号は1個ずつ行を作る。
  * 定義の無い品物は飛ばす。トランザクションの中で呼ぶ前提。
  */
 export async function addItems(
@@ -60,8 +70,8 @@ export async function addItems(
   for (const { item_id, qty } of items) {
     const d = defs.get(item_id);
     if (!d || qty <= 0) continue;
-    if (d.type === 'material') {
-      // 同じ人・同じ素材を同時に足しても行が2つに分かれないよう、トランザクションの終わりまで順番待ちにする
+    if (isStackableType(d.type)) {
+      // 同じ人・同じ品物を同時に足しても行が2つに分かれないよう、トランザクションの終わりまで順番待ちにする
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1 || ':' || $2 || ':' || $3))", [guildId, userId, item_id]);
       const up = await client.query(
         `UPDATE rpg_inventory SET qty = ${opts.uncapped ? 'qty + $4' : `GREATEST(qty, LEAST(${MAX_MATERIAL}, qty + $4))`}
@@ -95,6 +105,8 @@ export interface RpgOwnedItem {
   item: RpgItemDef;
   qty: number;
   equipped: boolean;
+  enhance_lv?: number;
+  enchant_id?: string | null;
 }
 
 /** 自分の持ち物。非表示になった品物も出す（定義が無いものは仮の名前） */
@@ -103,25 +115,36 @@ export async function loadInventory(pool: Pool, guildId: string, userId: string)
   await seedItemDefs(pool, guildId);
   const [r, eq] = await Promise.all([
     pool.query(
-      `SELECT i.id::text AS inv_id, i.item_id, i.qty, d.data FROM rpg_inventory i
+      `SELECT i.id::text AS inv_id, i.item_id, i.qty, i.enhance_lv, i.enchant_id, d.data FROM rpg_inventory i
          LEFT JOIN rpg_item_defs d ON d.guild_id = i.guild_id AND d.id = i.item_id
         WHERE i.guild_id = $1 AND i.user_id = $2 ORDER BY i.id`,
       [guildId, userId]
     ),
     readEquipIds(pool, guildId, userId),
   ]);
-  const equipped = new Set([eq.weapon, eq.armor, eq.title].filter(Boolean));
-  return r.rows.map((row: any) => ({
-    inv_id: String(row.inv_id),
-    item: sanitizeItemDef(row.data) ?? missingItemDef(String(row.item_id)),
-    qty: Number(row.qty),
-    equipped: equipped.has(String(row.inv_id)),
-  }));
+  const equipped = new Set([eq.weapon, eq.armor, eq.accessory, eq.title].filter(Boolean));
+  return r.rows.map((row: any) => {
+    const enhance_lv = Math.max(0, Math.floor(Number(row.enhance_lv) || 0));
+    const enchant_id = isEnchantId(row.enchant_id) ? row.enchant_id : null;
+    return {
+      inv_id: String(row.inv_id),
+      item: sanitizeItemDef(row.data) ?? missingItemDef(String(row.item_id)),
+      qty: Number(row.qty),
+      equipped: equipped.has(String(row.inv_id)),
+      ...(enhance_lv > 0 ? { enhance_lv } : {}),
+      ...(enchant_id ? { enchant_id } : {}),
+    };
+  });
 }
 
-export type EquipSlot = 'weapon' | 'armor' | 'title';
-export const EQUIP_SLOTS: EquipSlot[] = ['weapon', 'armor', 'title'];
-const SLOT_COLUMN: Record<EquipSlot, string> = { weapon: 'equip_weapon', armor: 'equip_armor', title: 'equip_title' };
+export type EquipSlot = 'weapon' | 'armor' | 'accessory' | 'title';
+export const EQUIP_SLOTS: EquipSlot[] = ['weapon', 'armor', 'accessory', 'title'];
+const SLOT_COLUMN: Record<EquipSlot, string> = {
+  weapon: 'equip_weapon',
+  armor: 'equip_armor',
+  accessory: 'equip_accessory',
+  title: 'equip_title',
+};
 
 export type EquipResult = { ok: true } | { ok: false; error: string; status: number };
 
@@ -152,5 +175,55 @@ export async function equipItem(pool: Pool, guildId: string, userId: string, slo
       [guildId, userId, invId]
     );
     return { ok: true };
+  });
+}
+
+export type UseConsumableResult =
+  | { ok: true; item: RpgItemDef; remaining_qty: number }
+  | { ok: false; error: string; status: number };
+
+/** 消耗品を1個使う（サーバーで所持・使用条件を検証して消費する） */
+export async function useConsumable(
+  pool: Pool,
+  guildId: string,
+  userId: string,
+  invId: unknown,
+  opts: { inBattle: boolean; isBoss: boolean }
+): Promise<UseConsumableResult> {
+  if (typeof invId !== 'string' || !/^\d{1,19}$/.test(invId)) {
+    return { ok: false, error: '持っていない消耗品です', status: 404 };
+  }
+  await ensureRpgSchema(pool);
+  return withTransaction(pool, async (client): Promise<UseConsumableResult> => {
+    const r = await client.query(
+      `SELECT i.id::text AS id, i.qty, d.data FROM rpg_inventory i
+         LEFT JOIN rpg_item_defs d ON d.guild_id = i.guild_id AND d.id = i.item_id
+        WHERE i.id = $1 AND i.guild_id = $2 AND i.user_id = $3 FOR UPDATE OF i`,
+      [invId, guildId, userId]
+    );
+    const row = r.rows[0];
+    if (!row) return { ok: false, error: '持っていない消耗品です', status: 404 };
+    const item = sanitizeItemDef(row.data);
+    if (!item || item.type !== 'consumable' || !item.effect) {
+      return { ok: false, error: 'この品物は道具として使えません', status: 400 };
+    }
+    if (item.effect.boss_only && (!opts.inBattle || !opts.isBoss)) {
+      return { ok: false, error: 'ボス戦でのみ使用できます', status: 400 };
+    }
+    if (!opts.inBattle && isBattleOnlyEffect(item.effect)) {
+      return { ok: false, error: '戦闘中のみ使用できます', status: 400 };
+    }
+    if (item.effect.escape && opts.isBoss) {
+      return { ok: false, error: 'ボス戦からは逃げられません', status: 400 };
+    }
+    const have = Number(row.qty);
+    if (have <= 0) return { ok: false, error: '残りがありません', status: 400 };
+    const nextQty = have - 1;
+    if (nextQty <= 0) {
+      await client.query('DELETE FROM rpg_inventory WHERE id = $1', [invId]);
+    } else {
+      await client.query('UPDATE rpg_inventory SET qty = qty - 1 WHERE id = $1', [invId]);
+    }
+    return { ok: true, item, remaining_qty: nextQty };
   });
 }
