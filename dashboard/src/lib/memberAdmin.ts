@@ -30,14 +30,21 @@ export async function isGuildAdmin(guildId: string, member: DiscordGuildMember):
 }
 
 /**
- * ショップ統括ロール（shop_settings.manager_role_id）または賭博統括ロール（GAMBLE_MANAGER_ROLE_IDS）を持っているか。
+ * 運営管理者ロール（ADMIN_ROLE_IDS）、ショップ統括ロール（shop_settings.manager_role_id）、
+ * 賭博統括ロール（GAMBLE_MANAGER_ROLE_IDS）を持っているか。
  */
 export async function getGuildManagerFlags(
   pool: Pool,
   guildId: string,
   member: DiscordGuildMember
-): Promise<{ isShopManager: boolean; isGambleManager: boolean }> {
-  const [shopRow, gambleRow] = await Promise.all([
+): Promise<{ isAdmin: boolean; isShopManager: boolean; isGambleManager: boolean }> {
+  const [adminRow, shopRow, gambleRow] = await Promise.all([
+    readSetting(
+      pool,
+      guildId,
+      "SELECT setting_value FROM bot_settings WHERE guild_id = $1 AND setting_key = 'ADMIN_ROLE_IDS'",
+      [guildId]
+    ),
     readSetting(pool, guildId, 'SELECT manager_role_id::text AS manager_role_id FROM shop_settings WHERE guild_id = $1', [guildId]),
     readSetting(
       pool,
@@ -46,10 +53,11 @@ export async function getGuildManagerFlags(
       [guildId]
     ),
   ]);
+  const isAdmin = idsFrom(adminRow?.setting_value ?? null).some((id) => member.roles.includes(id));
   const shopMgrId = shopRow?.manager_role_id ? String(shopRow.manager_role_id) : '';
   const isShopManager = shopMgrId !== '' && member.roles.includes(shopMgrId);
   const isGambleManager = idsFrom(gambleRow?.setting_value ?? null).some((id) => member.roles.includes(id));
-  return { isShopManager, isGambleManager };
+  return { isAdmin, isShopManager, isGambleManager };
 }
 
 export async function isGuildShopManager(guildId: string, member: DiscordGuildMember): Promise<boolean> {

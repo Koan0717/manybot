@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Coins, Dices, Loader2, ShoppingBag } from 'lucide-react';
+import { Coins, Dices, Loader2, Shield, ShoppingBag } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { memberFetch } from '@/lib/memberClient';
 import MinecraftLink from './Minecraft';
@@ -41,12 +41,17 @@ export default function ProfileTab({
   rpg?: RpgInfo | null;
   onRpgProfile?: (p: RpgProfileView) => void;
 }) {
-  const [entering, setEntering] = useState<'shop' | 'gambling' | null>(null);
+  const [entering, setEntering] = useState<'admin' | 'shop' | 'gambling' | null>(null);
 
-  const openManagerDashboard = async (target: 'shop' | 'gambling') => {
+  const openManagerDashboard = async (target: 'admin' | 'shop' | 'gambling') => {
     setEntering(target);
-    const endpoint = target === 'shop' ? 'shop-admin' : 'gambling-admin';
-    const failMessage = target === 'shop' ? 'ショップ設定に入れませんでした' : 'カジノ設定に入れませんでした';
+    const endpoint = target === 'admin' ? 'admin' : target === 'shop' ? 'shop-admin' : 'gambling-admin';
+    const failMessage =
+      target === 'admin'
+        ? '管理ダッシュボードに入れませんでした'
+        : target === 'shop'
+          ? 'ショップ設定に入れませんでした'
+          : 'カジノ設定に入れませんでした';
     try {
       const res = await memberFetch(`/api/member/guilds/${guildId}/${endpoint}`, { method: 'POST' });
       const data = await res.json().catch(() => ({}));
@@ -58,7 +63,8 @@ export default function ProfileTab({
       try {
         localStorage.setItem('dashboard_session', data.token);
       } catch {}
-      const url = new URL(data.redirect || `/dashboard/${guildId}/${target}`, window.location.href);
+      const defaultPath = target === 'admin' ? `/dashboard/${guildId}` : `/dashboard/${guildId}/${target}`;
+      const url = new URL(data.redirect || defaultPath, window.location.href);
       url.searchParams.set('session_token', data.token);
       window.location.href = url.pathname + url.search;
     } catch {
@@ -67,8 +73,10 @@ export default function ProfileTab({
     }
   };
 
+  const canManageAdmin = profile.can_manage_admin === true;
   const canManageShop = profile.can_manage_shop === true;
   const canManageGambling = profile.can_manage_gambling === true;
+  const managerCount = (canManageAdmin ? 1 : 0) + (canManageShop ? 1 : 0) + (canManageGambling ? 1 : 0);
 
   return (
     <div className="space-y-4">
@@ -80,8 +88,19 @@ export default function ProfileTab({
         </div>
       </div>
 
-      {(canManageShop || canManageGambling) && (
-        <div className={`grid gap-2 ${canManageShop && canManageGambling ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
+      {managerCount > 0 && (
+        <div className={`grid gap-2 ${managerCount >= 3 ? 'grid-cols-1 sm:grid-cols-3' : managerCount === 2 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
+          {canManageAdmin && (
+            <button
+              type="button"
+              onClick={() => openManagerDashboard('admin')}
+              disabled={entering !== null}
+              className="flex items-center justify-center gap-2 py-3 px-4 rounded-2xl font-bold text-sm bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 disabled:opacity-50 transition-colors"
+            >
+              {entering === 'admin' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Shield className="w-4 h-4" />}
+              管理ダッシュボード
+            </button>
+          )}
           {canManageShop && (
             <button
               type="button"
