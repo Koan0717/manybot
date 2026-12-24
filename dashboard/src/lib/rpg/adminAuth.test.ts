@@ -67,11 +67,18 @@ describe('requireRpgAdminAccess', () => {
     if (!res.ok) expect(res.response.status).toBe(401);
   });
 
-  it('shop ロールは 403', async () => {
+  it('shop ロールは allowRoles なしなら 403、ありなら RPG ON の自サーバーのみ ok', async () => {
     authMock.getRequestSession.mockResolvedValue({ username: 's', role: 'shop', guild_id: '55' });
-    const res = await requireRpgAdminAccess(req(), poolWithEnabled(true), '55');
-    expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.response.status).toBe(403);
+    const denied = await requireRpgAdminAccess(req(), poolWithEnabled(true), '55');
+    expect(denied.ok).toBe(false);
+    if (!denied.ok) expect(denied.response.status).toBe(403);
+
+    const ok = await requireRpgAdminAccess(req(), poolWithEnabled(true), '55', { allowRoles: ['shop'] });
+    expect(ok.ok).toBe(true);
+
+    const off = await requireRpgAdminAccess(req(), poolWithEnabled(false), '55', { allowRoles: ['shop'] });
+    expect(off.ok).toBe(false);
+    if (!off.ok) expect(off.response.status).toBe(403);
   });
 
   it('他サーバーの subadmin は 403', async () => {

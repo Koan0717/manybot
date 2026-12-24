@@ -3,6 +3,7 @@ import { getPool } from '@/lib/db';
 import { DiscordRole, fetchGuildRolesCached, fetchGuildSummaryCached, memberAvatarUrl, memberDisplayName } from '@/lib/discordApi';
 import { requireGuildMember } from '@/lib/memberAuth';
 import { isBotTransferAllowed } from '@/lib/memberSettings';
+import { getGuildManagerFlags } from '@/lib/memberAdmin';
 import { getRoleGrantDates, getShopRoleSources, loadRoleKinds, roleKind } from '@/lib/memberRoles';
 
 export const dynamic = 'force-dynamic';
@@ -32,12 +33,16 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
 
   try {
     const pool = await getPool(guildId);
-    const [userRes, currencyRes, guild, roles, allowBotTransfer] = await Promise.all([
+    const [userRes, currencyRes, guild, roles, allowBotTransfer, managerFlags] = await Promise.all([
       pool.query('SELECT * FROM users WHERE guild_id = $1 AND user_id = $2', [guildId, session.discord_id]),
       pool.query("SELECT setting_value FROM bot_settings WHERE guild_id = $1 AND setting_key = 'CURRENCY_NAME'", [guildId]),
       fetchGuildSummaryCached(guildId),
       fetchGuildRolesCached(guildId),
       isBotTransferAllowed(pool, guildId),
+      getGuildManagerFlags(pool, guildId, member).catch((e) => {
+        console.error('getGuildManagerFlags failed:', e);
+        return { isShopManager: false, isGambleManager: false };
+      }),
     ]);
 
     const row = userRes.rows[0] ?? {};
@@ -95,6 +100,8 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
       roles: memberRoles,
       // 昇格の表示（「@仮メンのロール → @準メンのロール」）に使う、基本・評価設定のロール
       role_settings: { new: tagsOf(kinds?.newIds), sub: tagsOf(kinds?.subIds), main: tagsOf(kinds?.mainIds) },
+      can_manage_shop: managerFlags.isShopManager,
+      can_manage_gambling: managerFlags.isGambleManager,
     });
   } catch (error) {
     console.error('member profile error:', error);

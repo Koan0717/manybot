@@ -1,11 +1,12 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { toast } from 'react-hot-toast';
-import { ShoppingBag, Plus, Trash2, Edit3, Send } from 'lucide-react';
+import { ShoppingBag, Plus, Trash2, Edit3, Send, Store } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import ChannelSelect from '@/components/ChannelSelect';
 import RoleSelect from '@/components/RoleSelect';
 import { useSyncStatus, SyncStatusCards } from '@/lib/useSyncStatus';
+import RpgShopManager from '../rpg/shop/RpgShopManager';
 
 export default function ShopSettingsPage({ params }: { params: { guild_id: string } }) {
   const guildId = params.guild_id;
@@ -16,6 +17,8 @@ export default function ShopSettingsPage({ params }: { params: { guild_id: strin
   const [channels, setChannels] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [rpgEnabled, setRpgEnabled] = useState(false);
+  const [activeTab, setActiveTab] = useState<'shop' | 'rpg'>('shop');
   
   // Panel state
   const [selectedChannelId, setSelectedChannelId] = useState<string>('');
@@ -40,9 +43,11 @@ export default function ShopSettingsPage({ params }: { params: { guild_id: strin
     Promise.all([
       fetch(`/api/guilds/${guildId}/shop`).then(res => res.ok ? res.json() : []),
       fetch(`/api/guilds/${guildId}/roles`).then(res => res.ok ? res.json() : []),
-      fetch(`/api/guilds/${guildId}/channels`).then(res => res.ok ? res.json() : [])
-    ]).then(([itemsData, rolesData, channelsData]: [any, any, any]) => {
+      fetch(`/api/guilds/${guildId}/channels`).then(res => res.ok ? res.json() : []),
+      fetch(`/api/guilds/${guildId}/status`, { cache: 'no-store' }).then(res => res.ok ? res.json() : null)
+    ]).then(([itemsData, rolesData, channelsData, statusData]: [any, any, any, any]) => {
       setItems(Array.isArray(itemsData) ? itemsData : []);
+      if (statusData?.rpg_enabled === true) setRpgEnabled(true);
       if (!rolesData.error) {
         setRoles(rolesData.filter((r: any) => r.id !== guildId)); // exclude @everyone
       }
@@ -176,15 +181,54 @@ export default function ShopSettingsPage({ params }: { params: { guild_id: strin
   return (
     <div className="max-w-5xl mx-auto pb-24 space-y-6">
       <div className="flex justify-between items-center gap-4 flex-wrap mb-2">
-        <PageHeader icon={ShoppingBag} title="ショップ設定" subtitle="コインで交換できるアイテムを管理します" guildId={guildId} healthKey="shop" />
-        <button 
-          onClick={() => openModal()}
-          className="mecha-btn-sheen font-mecha bg-gradient-to-r from-red-600 to-red-800 hover:from-red-500 hover:to-red-700 text-white px-5 py-2.5 rounded-lg font-bold shadow-lg shadow-red-900/20 transition-all hover:-translate-y-0.5 -mt-8 flex items-center gap-1.5"
-        >
-          <Plus className="w-4 h-4" /> 新規アイテム追加
-        </button>
+        <PageHeader
+          icon={ShoppingBag}
+          title="ショップ設定"
+          subtitle={rpgEnabled ? 'コインで交換できるアイテムと RPG サーバーショップを管理します' : 'コインで交換できるアイテムを管理します'}
+          guildId={guildId}
+          healthKey="shop"
+        />
+        {activeTab === 'shop' && (
+          <button
+            onClick={() => openModal()}
+            className="mecha-btn-sheen font-mecha bg-gradient-to-r from-red-600 to-red-800 hover:from-red-500 hover:to-red-700 text-white px-5 py-2.5 rounded-lg font-bold shadow-lg shadow-red-900/20 transition-all hover:-translate-y-0.5 -mt-8 flex items-center gap-1.5"
+          >
+            <Plus className="w-4 h-4" /> 新規アイテム追加
+          </button>
+        )}
       </div>
 
+      {rpgEnabled && (
+        <div className="flex gap-2 border-b border-zinc-800 pb-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('shop')}
+            className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors ${
+              activeTab === 'shop'
+                ? 'bg-red-600/20 border border-red-500/60 text-white'
+                : 'bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white'
+            }`}
+          >
+            <ShoppingBag className="w-4 h-4" /> ショップ設定
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('rpg')}
+            className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors ${
+              activeTab === 'rpg'
+                ? 'bg-cyan-600/20 border border-cyan-500/60 text-white'
+                : 'bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white'
+            }`}
+          >
+            <Store className="w-4 h-4" /> RPGサーバーショップ
+          </button>
+        </div>
+      )}
+
+      {activeTab === 'rpg' && rpgEnabled ? (
+        <RpgShopManager guildId={guildId} />
+      ) : (
+      <>
       <SyncStatusCards sync={sync} />
 
       {error && (
@@ -450,6 +494,8 @@ export default function ShopSettingsPage({ params }: { params: { guild_id: strin
             </div>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

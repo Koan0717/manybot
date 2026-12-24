@@ -37,7 +37,7 @@ const GROUPS: GroupedNavGroup[] = [
           { label: 'RPGキャラクター設定', path: '/dashboard/55/rpg/characters', roles: ['admin', 'subadmin'] },
           { label: 'RPGプレイヤー一覧', path: '/dashboard/55/rpg/players', roles: ['admin', 'subadmin'] },
           { label: 'RPG品物', path: '/dashboard/55/rpg/items', roles: ['admin', 'subadmin'] },
-          { label: 'RPGサーバーショップ', path: '/dashboard/55/rpg/shop', roles: ['admin', 'subadmin'] },
+          { label: 'RPGサーバーショップ', path: '/dashboard/55/rpg/shop', roles: ['admin', 'shop', 'subadmin'] },
           { label: 'RPGイベント報酬', path: '/dashboard/55/rpg/events', roles: ['admin', 'subadmin'] },
           { label: 'RPG工房レシピ', path: '/dashboard/55/rpg/recipes', roles: ['admin', 'subadmin'] },
           { label: 'RPG市場と従業員の記録', path: '/dashboard/55/rpg/market', roles: ['admin', 'subadmin'] },
@@ -135,14 +135,34 @@ describe('navFilter', () => {
     expect(labelsOf(res)).not.toContain('RPG設定');
   });
 
-  it.each(['shop', 'gambling'])('%s ロールはRPGがONでもRPGゲームを出さない', (userRole) => {
+  it('gambling ロールはRPGがONでもRPGゲームを出さない', () => {
     const res = filterNavGroups(GROUPS, {
       pathname: '/dashboard/55',
       guildId: '55',
       isSubAccount: true,
-      userRole,
+      userRole: 'gambling',
       rpgEnabled: true,
     });
     expect(res.some((g) => g.group === 'RPG')).toBe(false);
+  });
+
+  it('shop ロールはRPGがONのときだけ RPGサーバーショップ を出す', () => {
+    const on = filterNavGroups(GROUPS, {
+      pathname: '/dashboard/55/shop',
+      guildId: '55',
+      isSubAccount: true,
+      userRole: 'shop',
+      rpgEnabled: true,
+    });
+    expect(labelsOf(on)).toEqual(['ショップ設定', 'RPGサーバーショップ']);
+
+    const off = filterNavGroups(GROUPS, {
+      pathname: '/dashboard/55/shop',
+      guildId: '55',
+      isSubAccount: true,
+      userRole: 'shop',
+      rpgEnabled: false,
+    });
+    expect(labelsOf(off)).toEqual(['ショップ設定']);
   });
 });

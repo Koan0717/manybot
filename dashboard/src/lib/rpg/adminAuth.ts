@@ -17,7 +17,8 @@ export type RpgAdminAccessResult =
 export async function requireRpgAdminAccess(
   request: Request,
   pool: Pool,
-  guildId: string
+  guildId: string,
+  options?: { allowRoles?: string[] }
 ): Promise<RpgAdminAccessResult> {
   const session = await getRequestSession(request);
   if (!session) {
@@ -29,7 +30,8 @@ export async function requireRpgAdminAccess(
 
   const isSuperAdmin = isSuperAdminSession(session);
   if (!isSuperAdmin) {
-    if (session.role !== 'subadmin' || (session.guild_id && session.guild_id !== guildId)) {
+    const allowedRoles = ['subadmin', ...(options?.allowRoles ?? [])];
+    if (!allowedRoles.includes(session.role) || (session.guild_id && session.guild_id !== guildId)) {
       return {
         ok: false,
         response: NextResponse.json({ error: 'RPGゲーム設定を操作する権限がありません' }, { status: 403 }),
