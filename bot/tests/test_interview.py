@@ -120,7 +120,7 @@ def test_panel_button_id_and_commands():
     assert [i.custom_id for i in view.children] == ["persistent_interview_btn"]
     group = interview.InterviewerGroup(FakeBot())
     assert group.name == "面接官"
-    assert [c.name for c in group.commands] == ["help", "チャット削除", "入界パネル", "告知パネル", "入界許可実行"]
+    assert [c.name for c in group.commands] == ["help", "練習", "チャット削除", "入界パネル", "告知パネル", "入界許可実行"]
 
 
 def test_cog_registers_panel_and_group_and_removes_group():
@@ -617,7 +617,8 @@ def test_help_lists_commands():
     run(_command(group, "help").callback(group, inter))
     embed = inter.response.sent[0][1]["embed"]
     assert [f.name for f in embed.fields] == ["1. /面接官 入界許可実行", "2. /面接官 チャット削除 <件数>",
-                                              "3. /面接官 入界パネル", "4. /面接官 告知パネル"]
+                                              "3. /面接官 入界パネル", "4. /面接官 告知パネル",
+                                              "5. /面接官 練習 <コマンド>"]
 
 
 class ExecChannel(HistChannel):
@@ -683,3 +684,42 @@ def test_execute_interview_outcomes(exec_env):
         "⚠️ チャンネル履歴（直近50件）から「入界待機」ロールを持ち")
     exec_env.waiting.roles = [PENDING, NEW]
     assert _exec(exec_env, msgs).followup.sent[0][0] == "ℹ️ 待機中 は既に 「住民」 が付与されており、手続き完了済みです。"
+
+
+@pytest.mark.parametrize("cmd_name,expect_view", [
+    ("入界許可実行", "PracticeExecuteRoleplayView"),
+    ("チャット削除", "PracticeClearChatView"),
+    ("入界パネル", "PracticeEntryPanelView"),
+    ("告知パネル", "PracticeAnnouncePanelView"),
+    ("help", None),
+])
+def test_practice_command(monkeypatch, cmd_name, expect_view):
+    from discord import app_commands
+    bot = FakeBot({GID: {"CURRENCY_NAME": "ゴールド", "INTERVIEW_SELF_APPLY_ENABLED": True}})
+    group = interview.InterviewerGroup(bot)
+    cmd = _command(group, "練習")
+    _globals(monkeypatch, cmd.callback, has_interview_staff_role=lambda bot, user: True)
+    inter = _inter(bot, Guild(), Member(99))
+    run(cmd.callback(group, inter, app_commands.Choice(name=cmd_name, value=cmd_name)))
+    _content, kw = inter.response.sent[0]
+    assert kw["ephemeral"] is True
+    assert len(kw["embeds"]) == 2
+    if expect_view is None:
+        assert "view" not in kw
+    else:
+        assert type(kw["view"]).__name__ == expect_view
+    # チャンネルへの送信・副作用は一切なし
+    assert inter.channel.sent == []
+
+
+def test_practice_permission_denied(monkeypatch):
+    from discord import app_commands
+    bot = FakeBot()
+    group = interview.InterviewerGroup(bot)
+    cmd = _command(group, "練習")
+    _globals(monkeypatch, cmd.callback, has_interview_staff_role=lambda bot, user: False)
+    inter = _inter(bot, Guild(), Member(99))
+    run(cmd.callback(group, inter, app_commands.Choice(name="help", value="help")))
+    content, kw = inter.response.sent[0]
+    assert "権限がありません" in content
+    assert kw["ephemeral"] is True
