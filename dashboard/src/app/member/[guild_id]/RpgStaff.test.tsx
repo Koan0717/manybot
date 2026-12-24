@@ -125,6 +125,62 @@ describe('ショップ管理タブ', () => {
     expect(posts).toContainEqual({ action: 'shop_delete', id: '9' });
   });
 
+  it('追加するボタンからマス目で複数選び、まとめて追加できる', async () => {
+    const sword = { id: 'iron_sword', name: '鉄の剣', type: 'weapon', rank: 'common', stats: { hp: 0, atk: 5, mag: 0, def: 0 }, desc: '', is_active: true };
+    view.items = [herb, sword];
+    await act(async () => {
+      render(<RpgStaff guildId="1" currencyName="コイン" />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /追加する/ }));
+    });
+    const modal = screen.getByText('運営ショップにアイテムを追加').closest('div.max-w-lg') as HTMLElement;
+    expect(modal.textContent).toContain('鉄の剣');
+    expect(modal.textContent).toContain('薬草');
+
+    // 鉄の剣を選んで個数3・値段240で選択リストに入れる
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /鉄の剣/ }));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('足す品物の値段'), { target: { value: '240' } });
+      fireEvent.click(screen.getByLabelText('無制限'));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('足す品物の個数'), { target: { value: '3' } });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /選択リストに入れる/ }));
+    });
+
+    // 続けて薬草も無制限・値段80で選択リストに入れる
+    await act(async () => {
+      fireEvent.click(modal.querySelector('button:has(> span:nth-of-type(1))') ? screen.getAllByRole('button', { name: /薬草/ })[0] : screen.getByRole('button', { name: /薬草/ }));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('足す品物の値段'), { target: { value: '80' } });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /選択リストに入れる/ }));
+    });
+
+    // 2件まとめて追加
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /追加する（2 件）/ }));
+    });
+
+    expect(posts).toContainEqual({
+      action: 'shop_save',
+      id: null,
+      listing: { item_id: 'iron_sword', shop_id: 'arms_forge', faction_only: null, price: 240, stock: 3, min_rank: 'none', sort: 0, is_active: true },
+    });
+    expect(posts).toContainEqual({
+      action: 'shop_save',
+      id: null,
+      listing: { item_id: 'herb', shop_id: 'crystal_vein', faction_only: null, price: 80, stock: null, min_rank: 'none', sort: 0, is_active: true },
+    });
+  });
+
   it('従業員でなければ断りの文言', async () => {
     status = 403;
     await act(async () => {

@@ -99,22 +99,29 @@ describe('市場カード', () => {
     expect(onChanged).toHaveBeenCalled();
   });
 
-  it('出品は持ち物から選ぶ（称号・装備中は出ない）', async () => {
+  it('出品モーダルでマス目から選ぶ（称号・装備中は出ない）', async () => {
     await act(async () => {
       render(<RpgMarket guildId="1" currencyName="コイン" />);
     });
-    const sel = screen.getByLabelText('出品する品物') as HTMLSelectElement;
-    const labels = Array.from(sel.options).map((o) => o.textContent);
-    expect(labels.some((l) => l?.includes('薬草'))).toBe(true);
-    expect(labels.some((l) => l?.includes('銅の剣'))).toBe(false);
-    expect(labels.some((l) => l?.includes('勇者'))).toBe(false);
-    await act(async () => {
-      fireEvent.change(sel, { target: { value: '5' } });
-      fireEvent.change(screen.getByLabelText('数'), { target: { value: '2' } });
-      fireEvent.change(screen.getByLabelText('値段'), { target: { value: '300' } });
-    });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /出品する/ }));
+    });
+    const modal = screen.getByText('出品するアイテムを選ぶ').closest('div.max-w-lg') as HTMLElement;
+    expect(modal.textContent).toContain('薬草');
+    expect(modal.textContent).not.toContain('銅の剣');
+    expect(modal.textContent).not.toContain('勇者');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /薬草/ }));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('出品する個数'), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText('出品する値段'), { target: { value: '300' } });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /選択リストに入れる/ }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /出品する（1 件）/ }));
     });
     expect(calls.find((c) => c.path.endsWith('/rpg/market') && c.method === 'POST')?.body).toEqual({ inv_id: '5', qty: 2, price: 300 });
   });
