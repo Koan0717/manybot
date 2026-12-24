@@ -103,6 +103,9 @@ describe('ショップ管理タブ', () => {
       render(<RpgStaff guildId="1" currencyName="コイン" />);
     });
     await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '編集' }));
+    });
+    await act(async () => {
       fireEvent.change(screen.getByLabelText('薬草 の値段'), { target: { value: '25' } });
     });
     await act(async () => {
@@ -112,6 +115,9 @@ describe('ショップ管理タブ', () => {
       action: 'shop_save',
       id: '9',
       listing: { item_id: 'herb', shop_id: 'crystal_vein', faction_only: null, price: 25, stock: null, min_rank: 'none', sort: 0, is_active: true },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '編集' }));
     });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'やめる' }));

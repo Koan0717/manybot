@@ -50,7 +50,7 @@ describe('運営ショップで買う', () => {
     });
     const r = await buyListing(pool, '1', '2', '7', 'none');
     expect(r).toMatchObject({ ok: true, balance: 700, item: { id: 'iron_sword' } });
-    expect(has(calls, /UPDATE rpg_shop SET stock = stock - 1/)).toBe(true);
+    expect(calls.some((c) => /UPDATE rpg_shop SET stock = stock - \$3/.test(c.sql) && c.params[2] === 1)).toBe(true);
     expect(calls.some((c) => /INSERT INTO rpg_inventory/.test(c.sql) && c.params.includes('iron_sword'))).toBe(true);
     expect(calls.some((c) => /FROM rpg_shop/.test(c.sql) && /FOR UPDATE/.test(c.sql))).toBe(true);
   });

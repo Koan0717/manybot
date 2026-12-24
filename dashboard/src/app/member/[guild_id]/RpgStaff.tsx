@@ -2,13 +2,16 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Ban, ClipboardList, Loader2, Store, Wrench } from 'lucide-react';
+import { Ban, ChevronLeft, ChevronRight, ClipboardList, LayoutGrid, List, Loader2, Pencil, Store, Trash2, Wrench, X } from 'lucide-react';
+import RpgItemIcon from '@/components/RpgItemIcon';
 import { memberFetch } from '@/lib/memberClient';
 import { FACTION_DEFS } from '@/lib/rpg/factions';
+import { RPG_ITEM_TYPE_LABELS } from '@/lib/rpg/items';
 import type { RpgShopListing } from '@/lib/rpg/shop';
 import { PURCHASE_SHOP_IDS, SHOP_DEFS, defaultShopIdForItemType, type RpgShopId } from '@/lib/rpg/shops';
 import type { StaffView } from '@/lib/rpg/staff';
 
+const PAGE_SIZE = 12;
 const yen = (n: number) => n.toLocaleString('ja-JP');
 const when = (iso: string) => new Date(iso).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -30,54 +33,12 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 const card = 'rounded-2xl bg-zinc-900/80 border border-zinc-800 p-4 space-y-3';
-const input = 'bg-black/50 border border-zinc-700 rounded-lg px-2 py-1 text-sm text-white';
-const btn = 'px-2 py-1 rounded-lg text-xs font-bold disabled:opacity-50';
-
-/** 運営ショップの1行（値段・在庫・並べるかを直して保存） */
-function ShopRow({ l, busy, onSave, onDelete }: { l: RpgShopListing; busy: boolean; onSave: (l: RpgShopListing) => void; onDelete: () => void }) {
-  const [price, setPrice] = useState(String(l.price));
-  const [stock, setStock] = useState(l.stock === null ? '' : String(l.stock));
-  const [active, setActive] = useState(l.is_active);
-  return (
-    <li className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="font-bold text-white min-w-[6rem]">{l.item.name}</span>
-      {l.shop_id && SHOP_DEFS[l.shop_id] && (
-        <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 text-[10px]">{SHOP_DEFS[l.shop_id].name}</span>
-      )}
-      {l.faction_only && (
-        <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 text-[10px]">{FACTION_DEFS[l.faction_only].shortName}限定</span>
-      )}
-      <input aria-label={`${l.item.name} の値段`} type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} className={`${input} w-24`} />
-      <input
-        aria-label={`${l.item.name} の在庫`}
-        type="number"
-        min={0}
-        placeholder="無制限"
-        value={stock}
-        onChange={(e) => setStock(e.target.value)}
-        className={`${input} w-20`}
-      />
-      <label className="flex items-center gap-1 text-xs text-zinc-300">
-        <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> 並べる
-      </label>
-      <button
-        disabled={busy}
-        onClick={() => onSave({ ...l, price: Number(price), stock: stock === '' ? null : Number(stock), is_active: active })}
-        className={`${btn} bg-emerald-600 hover:bg-emerald-500`}
-      >
-        保存
-      </button>
-      <button disabled={busy} onClick={onDelete} className={`${btn} bg-zinc-700 hover:bg-zinc-600`}>
-        やめる
-      </button>
-    </li>
-  );
-}
+const input = 'bg-black/50 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-sm text-white';
+const btn = 'px-2.5 py-1.5 rounded-lg text-xs font-bold disabled:opacity-50';
 
 /**
  * メンバーページの「ショップ管理」タブ（ショップ従業員・統括だけ）。
- * 従業員: 運営ショップの出品の追加・編集・やめる、市場の記録、出品の取り下げ。統括: さらに取引の取り消しと市場の利用停止。
- * できるかどうかはサーバーが毎回ロールで確かめる（ここで隠すのは見た目だけ）。
+ * マス目表示と行表示を切り替え、各アイテムの「編集」からモーダルで編集・削除できる。
  */
 export default function RpgStaff({ guildId, currencyName }: { guildId: string; currencyName: string }) {
   const [view, setView] = useState<StaffView | null>(null);
@@ -89,6 +50,14 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
   const [newItem, setNewItem] = useState('');
   const [newPrice, setNewPrice] = useState('');
   const [newShopId, setNewShopId] = useState<RpgShopId>('arms_forge');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [page, setPage] = useState(0);
+
+  // 編集モーダル
+  const [editing, setEditing] = useState<RpgShopListing | null>(null);
+  const [editPrice, setEditPrice] = useState('');
+  const [editStock, setEditStock] = useState('');
+  const [editActive, setEditActive] = useState(true);
 
   const load = useCallback(async () => {
     setError('');
@@ -130,6 +99,13 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
     }
   };
 
+  const openEdit = (l: RpgShopListing) => {
+    setEditing(l);
+    setEditPrice(String(l.price));
+    setEditStock(l.stock === null ? '' : String(l.stock));
+    setEditActive(l.is_active);
+  };
+
   if (denied) return <div className={`${card} text-sm text-zinc-400`}>{denied}</div>;
   if (error && !view) {
     return (
@@ -143,15 +119,19 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
   }
   if (!view) return <Loader2 className="w-5 h-5 animate-spin text-zinc-500 mx-auto" />;
   const manager = view.role === 'manager';
-  const listingBody = (l: RpgShopListing) => ({
+  const totalPages = Math.max(1, Math.ceil(view.shop.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pageShop = view.shop.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+
+  const listingBody = (l: RpgShopListing, overrides?: { price?: number; stock?: number | null; is_active?: boolean }) => ({
     item_id: l.item.id,
     shop_id: l.shop_id ?? defaultShopIdForItemType(l.item.type),
     faction_only: l.faction_only ?? null,
-    price: l.price,
-    stock: l.stock,
+    price: overrides?.price ?? l.price,
+    stock: overrides?.stock !== undefined ? overrides.stock : l.stock,
     min_rank: l.min_rank,
     sort: l.sort,
-    is_active: l.is_active,
+    is_active: overrides?.is_active ?? l.is_active,
   });
 
   return (
@@ -178,24 +158,137 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
       </div>
 
       <div className={card}>
-        <div className="flex items-center gap-1.5 text-sm font-bold">
-          <Store className="w-4 h-4 text-amber-300" /> 運営ショップ
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 text-sm font-bold">
+            <Store className="w-4 h-4 text-amber-300" /> 運営ショップ
+          </div>
+          <div className="inline-flex rounded-xl bg-zinc-950 border border-zinc-800 p-0.5">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition ${
+                viewMode === 'list' ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" /> 行表示
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition ${
+                viewMode === 'grid' ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" /> マス目表示
+            </button>
+          </div>
         </div>
+
         {view.shop.length ? (
-          <ul className="space-y-2">
-            {view.shop.map((l) => (
-              <ShopRow
-                key={l.id}
-                l={l}
-                busy={!!busy}
-                onSave={(next) => act(`s${l.id}`, { action: 'shop_save', id: l.id, listing: listingBody(next) }, `${l.item.name} を保存しました`)}
-                onDelete={() => act(`d${l.id}`, { action: 'shop_delete', id: l.id }, `${l.item.name} をやめました`)}
-              />
-            ))}
-          </ul>
+          viewMode === 'grid' ? (
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 gap-2.5">
+                {pageShop.map((l) => (
+                  <div
+                    key={l.id}
+                    className={`flex flex-col items-center gap-1.5 p-2.5 rounded-2xl border text-center ${
+                      l.is_active ? 'bg-zinc-950/80 border-zinc-700/80' : 'bg-zinc-950/40 border-zinc-800 opacity-55'
+                    }`}
+                  >
+                    <RpgItemIcon item={l.item} size="md" />
+                    <span className="text-xs font-bold text-white leading-tight line-clamp-2 min-h-[2rem] flex items-center">
+                      {l.item.name}
+                    </span>
+                    <span className="text-[11px] font-bold text-amber-300">
+                      {yen(l.price)} {currencyName}
+                    </span>
+                    <span className="text-[10px] text-zinc-500">
+                      {!l.is_active ? '非表示' : l.stock === null ? '無制限' : `残り${l.stock}`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openEdit(l)}
+                      className="mt-0.5 w-full inline-flex items-center justify-center gap-1 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-bold text-white"
+                    >
+                      <Pencil className="w-3 h-3" /> 編集
+                    </button>
+                  </div>
+                ))}
+              </div>
+              {totalPages > 1 && (
+                <div className="flex items-center justify-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => Math.max(0, p - 1))}
+                    disabled={safePage === 0}
+                    className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-xs font-bold text-white border border-zinc-700"
+                  >
+                    <ChevronLeft className="w-4 h-4" /> 前のページ
+                  </button>
+                  <span className="text-xs font-bold text-zinc-400">
+                    {safePage + 1} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+                    disabled={safePage >= totalPages - 1}
+                    className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-xs font-bold text-white border border-zinc-700"
+                  >
+                    次のページ <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <ul className="divide-y divide-zinc-800">
+              {view.shop.map((l) => (
+                <li key={l.id} className={`flex items-center justify-between gap-2 py-2 ${l.is_active ? '' : 'opacity-55'}`}>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <RpgItemIcon item={l.item} size="sm" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-bold text-sm text-white truncate">{l.item.name}</span>
+                        {l.shop_id && SHOP_DEFS[l.shop_id] && (
+                          <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 text-[10px]">{SHOP_DEFS[l.shop_id].name}</span>
+                        )}
+                        {l.faction_only && (
+                          <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 text-[10px]">{FACTION_DEFS[l.faction_only].shortName}限定</span>
+                        )}
+                        {!l.is_active && <span className="text-[10px] text-zinc-400">非表示</span>}
+                      </div>
+                      <div className="text-xs text-zinc-400">
+                        <span className="text-amber-300 font-bold">{yen(l.price)} {currencyName}</span> ・{' '}
+                        {l.stock === null ? '在庫 無制限' : `在庫 ${l.stock}`}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(l)}
+                      disabled={!!busy}
+                      className={`${btn} inline-flex items-center gap-1 bg-zinc-800 hover:bg-zinc-700 text-white`}
+                    >
+                      <Pencil className="w-3 h-3" /> 編集
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!!busy}
+                      onClick={() => act(`d${l.id}`, { action: 'shop_delete', id: l.id }, `${l.item.name} をやめました`)}
+                      className={`${btn} bg-zinc-800 hover:bg-rose-800 text-zinc-300 hover:text-white`}
+                      title="やめる"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )
         ) : (
           <p className="text-xs text-zinc-500">まだ何も並んでいません。</p>
         )}
+
         <div className="flex flex-wrap items-center gap-2 border-t border-zinc-800 pt-3">
           <select
             aria-label="足す品物"
@@ -248,12 +341,116 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
                 setNewPrice('');
               }
             }}
-            className={`${btn} bg-emerald-600 hover:bg-emerald-500`}
+            className={`${btn} bg-emerald-600 hover:bg-emerald-500 text-white`}
           >
             足す
           </button>
         </div>
       </div>
+
+      {/* 編集モーダル */}
+      {editing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" onClick={() => setEditing(null)}>
+          <div
+            className="w-full max-w-sm rounded-3xl bg-zinc-900 border border-zinc-700 p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="relative flex flex-col items-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditing(null)}
+                className="absolute top-0 right-0 p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
+                aria-label="閉じる"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <RpgItemIcon item={editing.item} size="lg" />
+              <div className="text-lg font-black text-white text-center">{editing.item.name}</div>
+              <div className="flex flex-wrap justify-center gap-1.5">
+                <span className="px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300 text-[10px] font-bold">
+                  {RPG_ITEM_TYPE_LABELS[editing.item.type]}
+                </span>
+                {editing.shop_id && SHOP_DEFS[editing.shop_id] && (
+                  <span className="px-2 py-0.5 rounded-full bg-cyan-950/80 text-cyan-300 text-[10px] font-bold">
+                    {SHOP_DEFS[editing.shop_id].name}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-zinc-950/80 border border-zinc-800 p-3 text-xs text-zinc-300 leading-relaxed">
+              {editing.item.desc || '説明はありません。'}
+            </div>
+
+            <div className="space-y-2.5">
+              <label className="flex items-center justify-between gap-2 text-xs text-zinc-300">
+                <span>値段（{currencyName}）</span>
+                <input
+                  aria-label={`${editing.item.name} の値段`}
+                  type="number"
+                  min={1}
+                  value={editPrice}
+                  onChange={(e) => setEditPrice(e.target.value)}
+                  className={`${input} w-32 text-right`}
+                />
+              </label>
+              <label className="flex items-center justify-between gap-2 text-xs text-zinc-300">
+                <span>在庫（空欄で無制限）</span>
+                <input
+                  aria-label={`${editing.item.name} の在庫`}
+                  type="number"
+                  min={0}
+                  placeholder="無制限"
+                  value={editStock}
+                  onChange={(e) => setEditStock(e.target.value)}
+                  className={`${input} w-32 text-right`}
+                />
+              </label>
+              <label className="flex items-center justify-between gap-2 text-xs text-zinc-300">
+                <span>ショップに並べる</span>
+                <input type="checkbox" checked={editActive} onChange={(e) => setEditActive(e.target.checked)} />
+              </label>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                disabled={!!busy}
+                onClick={async () => {
+                  const ok = await act(
+                    `s${editing.id}`,
+                    {
+                      action: 'shop_save',
+                      id: editing.id,
+                      listing: listingBody(editing, {
+                        price: Number(editPrice),
+                        stock: editStock === '' ? null : Number(editStock),
+                        is_active: editActive,
+                      }),
+                    },
+                    `${editing.item.name} を保存しました`
+                  );
+                  if (ok) setEditing(null);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-black text-white"
+              >
+                保存
+              </button>
+              <button
+                type="button"
+                disabled={!!busy}
+                onClick={async () => {
+                  const ok = await act(`d${editing.id}`, { action: 'shop_delete', id: editing.id }, `${editing.item.name} をやめました`);
+                  if (ok) setEditing(null);
+                }}
+                className="px-4 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-600 disabled:opacity-50 text-xs font-black text-white"
+              >
+                やめる
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className={card}>
         <div className="flex items-center gap-1.5 text-sm font-bold">
@@ -279,7 +476,7 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
                   <button
                     disabled={!!busy}
                     onClick={() => act(`r${l.id}`, { action: 'market_remove', id: l.id, reason }, '取り下げました（品物は持ち主に戻りました）')}
-                    className={`${btn} bg-zinc-700 hover:bg-zinc-600`}
+                    className={`${btn} bg-zinc-700 hover:bg-zinc-600 text-white`}
                   >
                     取り下げ
                   </button>
@@ -291,7 +488,7 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
                       if (!confirm(`#${l.id}（${l.item_name}）の取引を取り消しますか？\n品物は売った人に、代金は買った人に戻ります。`)) return;
                       act(`v${l.id}`, { action: 'market_revert', id: l.id, reason }, '取引を取り消しました');
                     }}
-                    className={`${btn} bg-rose-700 hover:bg-rose-600`}
+                    className={`${btn} bg-rose-700 hover:bg-rose-600 text-white`}
                   >
                     取り消し
                   </button>
@@ -322,7 +519,7 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
                   <button
                     disabled={!!busy}
                     onClick={() => act(`u${b.user_id}`, { action: 'unban', user_id: b.user_id }, '利用停止を解除しました')}
-                    className={`${btn} bg-zinc-700`}
+                    className={`${btn} bg-zinc-700 text-white`}
                   >
                     解除
                   </button>
@@ -345,7 +542,7 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
               onClick={async () => {
                 if (await act('ban', { action: 'ban', user_id: banUser.trim(), reason }, '市場の利用を止めました')) setBanUser('');
               }}
-              className={`${btn} bg-rose-700 hover:bg-rose-600`}
+              className={`${btn} bg-rose-700 hover:bg-rose-600 text-white`}
             >
               利用を止める
             </button>
