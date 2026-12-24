@@ -142,6 +142,10 @@ describe('RPG の設定・セーブデータ', () => {
     expect(s.rewards.tower_clear).toBe(200);
     expect(s.rewards.forest_clear).toBe(DEFAULT_RPG_SETTINGS.rewards.forest_clear);
     expect(s.difficulty).toBe('normal');
+    expect(s.enemy_rate).toBe(100);
+    expect(normalizeRpgSettings({ enemy_rate: 10 }).enemy_rate).toBe(30);
+    expect(normalizeRpgSettings({ enemy_rate: 999 }).enemy_rate).toBe(300);
+    expect(normalizeRpgSettings({ enemy_rate: 85 }).enemy_rate).toBe(85);
     expect(s.title).toBe('ELYSIA');
   });
 

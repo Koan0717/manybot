@@ -40,9 +40,10 @@ export interface RpgSettings {
   /** 学院長の名前（ストーリーに出てくる） */
   headmaster_name: string;
   difficulty: RpgDifficulty;
-  /** 経験値・ゲーム内ゴールドの倍率（%） */
+  /** 経験値・ゲーム内ゴールド・敵の強さの倍率（%） */
   exp_rate: number;
   gold_rate: number;
+  enemy_rate: number;
   /** 節目ごとの鯖内通貨の報酬（0 なら出さない） */
   rewards: Record<RpgMilestone, number>;
   /** プレイヤーが自分でデータを消して最初からやり直せるか */
@@ -82,6 +83,7 @@ export const DEFAULT_RPG_SETTINGS: RpgSettings = {
   difficulty: 'normal',
   exp_rate: 100,
   gold_rate: 100,
+  enemy_rate: 100,
   rewards: { exam_pass: 500, forest_clear: 1000, tower_clear: 3000, bonds_max: 1000 },
   allow_restart: true,
   allow_custom_avatar: true,
@@ -126,6 +128,7 @@ export function normalizeRpgSettings(raw: any): RpgSettings {
     difficulty: r.difficulty === 'easy' || r.difficulty === 'hard' ? r.difficulty : 'normal',
     exp_rate: int(r.exp_rate, d.exp_rate, 10, 1000),
     gold_rate: int(r.gold_rate, d.gold_rate, 10, 1000),
+    enemy_rate: int(r.enemy_rate, d.enemy_rate, 30, 300),
     rewards,
     allow_restart: typeof r.allow_restart === 'boolean' ? r.allow_restart : d.allow_restart,
     allow_custom_avatar: typeof r.allow_custom_avatar === 'boolean' ? r.allow_custom_avatar : d.allow_custom_avatar,

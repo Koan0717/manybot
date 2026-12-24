@@ -281,7 +281,11 @@ export default function RpgSettingsPage() {
             </button>
           ))}
         </div>
-        <div className="grid md:grid-cols-2 gap-4">
+        <div className="grid md:grid-cols-3 gap-4">
+          <label className="block">
+            <span className="font-tech text-xs text-zinc-400">敵の強さの倍率（%）</span>
+            <input type="number" min={30} max={300} step={5} className={input} value={s.enemy_rate} onChange={(e) => set('enemy_rate', Number(e.target.value))} />
+          </label>
           <label className="block">
             <span className="font-tech text-xs text-zinc-400">経験値の倍率（%）</span>
             <input type="number" min={10} max={1000} className={input} value={s.exp_rate} onChange={(e) => set('exp_rate', Number(e.target.value))} />
@@ -291,7 +295,9 @@ export default function RpgSettingsPage() {
             <input type="number" min={10} max={1000} className={input} value={s.gold_rate} onChange={(e) => set('gold_rate', Number(e.target.value))} />
           </label>
         </div>
-        <p className="font-tech text-[11px] text-zinc-500 mt-2">ゲーム内ゴールド（G）はRPGの中だけのお金です。サーバーの通貨とは別です。</p>
+        <p className="font-tech text-[11px] text-zinc-500 mt-2">
+          敵の強さは難易度（やさしい／ふつう／むずかしい）に掛け合わされます（30〜300%、100% が標準。80% にすると少し弱くなります）。ゲーム内ゴールド（G）はRPGの中だけのお金です。サーバーの通貨とは別です。
+        </p>
       </Section>
 
       <Section icon={Hammer} title="素材集め（工房）">
