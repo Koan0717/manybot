@@ -170,7 +170,7 @@ export default function DashboardLayout({ children, params }: { children: React.
         { label: 'RPGキャラクター設定', path: `/dashboard/${guildId}/rpg/characters`, roles: ['admin', 'subadmin'], icon: UserRound, group: 'RPG' },
         { label: 'RPGプレイヤー一覧', path: `/dashboard/${guildId}/rpg/players`, roles: ['admin', 'subadmin'], icon: Users, group: 'RPG' },
         { label: 'RPG品物', path: `/dashboard/${guildId}/rpg/items`, roles: ['admin', 'subadmin'], icon: Package, group: 'RPG' },
-        { label: 'RPGサーバーショップ', path: `/dashboard/${guildId}/rpg/shop`, roles: ['admin', 'subadmin'], icon: Store, group: 'RPG' },
+        { label: 'RPGサーバーショップ', path: `/dashboard/${guildId}/rpg/shop`, roles: ['admin', 'shop', 'subadmin'], icon: Store, group: 'RPG' },
         { label: 'RPGイベント報酬', path: `/dashboard/${guildId}/rpg/events`, roles: ['admin', 'subadmin'], icon: Gift, group: 'RPG' },
         { label: 'RPG工房レシピ', path: `/dashboard/${guildId}/rpg/recipes`, roles: ['admin', 'subadmin'], icon: Hammer, group: 'RPG' },
         { label: 'RPG市場と従業員の記録', path: `/dashboard/${guildId}/rpg/market`, roles: ['admin', 'subadmin'], icon: ClipboardList, group: 'RPG' },
