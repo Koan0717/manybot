@@ -7,6 +7,36 @@ import config
 from discord.ext import commands
 
 
+def _is_auto_or_non_standard_invite(invite) -> bool:
+    """アクティビティ・画面共有・システム自動生成・既存リンク再通知など、
+    通常の招待URL新規作成ではないイベントを除外する。"""
+    guild = getattr(invite, "guild", None)
+    if getattr(invite, "inviter", None) is None:
+        return True
+
+    target_type = getattr(invite, "target_type", None)
+    unknown_target = getattr(getattr(discord, "InviteTarget", None), "unknown", None)
+    if (
+        (target_type is not None and target_type != unknown_target)
+        or getattr(invite, "target_application", None) is not None
+        or getattr(invite, "target_user", None) is not None
+    ):
+        return True
+
+    if guild and getattr(guild, "vanity_url_code", None) and invite.code == guild.vanity_url_code:
+        return True
+
+    created_at = getattr(invite, "created_at", None)
+    if created_at is not None:
+        now_utc = datetime.datetime.now(datetime.timezone.utc)
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=datetime.timezone.utc)
+        if (now_utc - created_at).total_seconds() > 60:
+            return True
+
+    return False
+
+
 class InviteTracking:
     """招待リンクのキャッシュと、どの招待で参加したかの特定・招待作成のログ。"""
 
@@ -90,9 +120,16 @@ class InviteTracking:
     @commands.Cog.listener()
     async def on_invite_create(self, invite):
         guild = invite.guild
-        if guild.id not in self.bot.invite_cache:
-            self.bot.invite_cache[guild.id] = {}
-        self.bot.invite_cache[guild.id][invite.code] = invite.uses
+        if not isinstance(guild, discord.Guild):
+            return
+        cache = self.bot.invite_cache.setdefault(guild.id, {})
+        already_known = invite.code in cache
+        uses = invite.uses or 0
+        cache[invite.code] = uses
+
+        # 既存コードの再通知や既に使用済みの招待は新規作成ログを出さない
+        if already_known or uses > 0:
+            return
 
         try:
             await self.send_invite_create_log(invite)
@@ -103,6 +140,8 @@ class InviteTracking:
         """招待リンクが作成されたときに、作成者と設定内容をログに送る"""
         guild = invite.guild
         if not isinstance(guild, discord.Guild):
+            return
+        if _is_auto_or_non_standard_invite(invite):
             return
 
         creator_val = "不明"

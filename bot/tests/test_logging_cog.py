@@ -89,3 +89,52 @@ def test_format_absolute_and_footer_time():
     assert cog.format_footer_time(now) == f"今日 {now.strftime('%H:%M')}"
     yesterday = now - datetime.timedelta(days=1)
     assert cog.format_footer_time(yesterday) == f"昨日 {yesterday.strftime('%H:%M')}"
+
+
+def test_on_invite_create_skips_duplicate_and_auto_invites(monkeypatch):
+    from types import SimpleNamespace
+    import cogs.logging_cog.invites as invites_mod
+
+    class DummyGuild:
+        def __init__(self, gid=1, vanity=None):
+            self.id = gid
+            self.name = "TestGuild"
+            self.vanity_url_code = vanity
+
+    monkeypatch.setattr(invites_mod.discord, "Guild", DummyGuild)
+
+    bot = FakeBot()
+    bot.invite_cache = {1: {"EXISTING": 0}}
+    cog = logging_cog.Logging(bot)
+    sent = []
+
+    async def fake_send(invite):
+        if invites_mod._is_auto_or_non_standard_invite(invite):
+            return
+        sent.append(invite.code)
+
+    monkeypatch.setattr(cog, "send_invite_create_log", fake_send)
+
+    guild = DummyGuild(1, vanity="vanity-code")
+    user = SimpleNamespace(id=10, name="tester", mention="<@10>")
+    now = datetime.datetime.now(datetime.timezone.utc)
+    unknown = invites_mod.discord.InviteTarget.unknown
+    embedded = invites_mod.discord.InviteTarget.embedded_application
+
+    # 既存コードの再通知はスキップ
+    run(cog.on_invite_create(SimpleNamespace(guild=guild, code="EXISTING", uses=0, inviter=user, target_type=unknown, created_at=now)))
+    # 既に使用済みの招待はスキップ
+    run(cog.on_invite_create(SimpleNamespace(guild=guild, code="USED1", uses=2, inviter=user, target_type=unknown, created_at=now)))
+    # アクティビティ用の自動招待はスキップ
+    run(cog.on_invite_create(SimpleNamespace(guild=guild, code="ACT1", uses=0, inviter=user, target_type=embedded, created_at=now)))
+    # 作成者不明（システム自動生成）はスキップ
+    run(cog.on_invite_create(SimpleNamespace(guild=guild, code="SYS1", uses=0, inviter=None, target_type=unknown, created_at=now)))
+    # 過去に作られた招待の再通知はスキップ
+    old_dt = now - datetime.timedelta(minutes=5)
+    run(cog.on_invite_create(SimpleNamespace(guild=guild, code="OLD1", uses=0, inviter=user, target_type=unknown, created_at=old_dt)))
+    # バニティURLと同一コードはスキップ
+    run(cog.on_invite_create(SimpleNamespace(guild=guild, code="vanity-code", uses=0, inviter=user, target_type=unknown, created_at=now)))
+    # 通常の新規招待はログ送信される
+    run(cog.on_invite_create(SimpleNamespace(guild=guild, code="FRESH1", uses=0, inviter=user, target_type=unknown, created_at=now)))
+
+    assert sent == ["FRESH1"]
