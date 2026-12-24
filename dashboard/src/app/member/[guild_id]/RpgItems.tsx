@@ -4,26 +4,34 @@ import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Backpack, Loader2 } from 'lucide-react';
 import { memberFetch } from '@/lib/memberClient';
+import { ENCHANT_DEFS, isEnchantId, totalGearBonus } from '@/lib/rpg/enchant';
 import type { RpgOwnedItem, EquipSlot } from '@/lib/rpg/inventory';
-import { RPG_ITEM_TYPES, RPG_ITEM_TYPE_LABELS, RPG_RANK_LABELS, type RpgItemDef } from '@/lib/rpg/items';
+import { RPG_ITEM_TYPES, RPG_ITEM_TYPE_LABELS, RPG_RANK_LABELS, consumableSummary, isGearType, isStackableType } from '@/lib/rpg/items';
 import type { RpgProfileView } from '@/lib/rpg/server';
 
-const statText = (it: RpgItemDef) =>
-  (
+const itemStatText = (o: RpgOwnedItem) => {
+  const it = o.item;
+  if (it.type === 'consumable' && it.effect) return consumableSummary(it.effect);
+  const b = isGearType(it.type)
+    ? totalGearBonus([{ ...it, enhance_lv: o.enhance_lv ?? 0, enchant_id: o.enchant_id ?? null }])
+    : { stats: it.stats, spd: it.spd ?? 0, heal_rate: 0 };
+  return (
     [
-      ['体', it.stats.hp],
-      ['攻', it.stats.atk],
-      ['魔', it.stats.mag],
-      ['防', it.stats.def],
+      ['体', b.stats.hp],
+      ['攻', b.stats.atk],
+      ['魔', b.stats.mag],
+      ['防', b.stats.def],
+      ['速', b.spd],
     ] as [string, number][]
   )
     .filter(([, v]) => v)
     .map(([k, v]) => `${k}${v > 0 ? '+' : ''}${v}`)
     .join(' ');
+};
 
 /**
- * RPG の「持ち物」。サーバー側の品物（武器・防具・素材・称号）の一覧と、装備する／はずす。
- * reloadKey が変わったら読み直す（ショップで買った・報酬を受け取ったとき）。
+ * RPG の「持ち物」。サーバー側の品物（武器・防具・魔装具・消耗品・素材・魔導書・称号）の一覧と、装備する／はずす。
+ * reloadKey が変わったら読み直す（ショップで買った・強化した・報酬を受け取ったとき）。
  */
 export default function RpgItems({ guildId, reloadKey, onProfile }: { guildId: string; reloadKey?: number; onProfile?: (p: RpgProfileView) => void }) {
   const [items, setItems] = useState<RpgOwnedItem[] | null>(null);
@@ -94,16 +102,18 @@ export default function RpgItems({ guildId, reloadKey, onProfile }: { guildId: s
   };
 
   const g = profile?.gear_bonus;
+  const gSpd = profile?.gear_spd ?? 0;
   const learned = profile?.spells ?? [];
   return (
     <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-4 space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1.5 text-sm font-bold">
           <Backpack className="w-4 h-4 text-amber-300" /> 持ち物（サーバー）
         </div>
-        {g && (g.hp || g.atk || g.mag || g.def) ? (
+        {(g && (g.hp || g.atk || g.mag || g.def)) || gSpd ? (
           <div className="text-[11px] text-sky-300">
-            装備の上乗せ 体+{g.hp} 攻+{g.atk} 魔+{g.mag} 防+{g.def}
+            装備の上乗せ 体+{g?.hp ?? 0} 攻+{g?.atk ?? 0} 魔+{g?.mag ?? 0} 防+{g?.def ?? 0}
+            {gSpd ? ` 速+${gSpd}` : ''}
           </div>
         ) : null}
       </div>
@@ -124,18 +134,26 @@ export default function RpgItems({ guildId, reloadKey, onProfile }: { guildId: s
         RPG_ITEM_TYPES.map((type) => {
           const list = items.filter((o) => o.item.type === type);
           if (!list.length) return null;
-          const slot = type === 'material' || type === 'tome' ? null : (type as EquipSlot);
+          const slot = type === 'material' || type === 'tome' || type === 'consumable' ? null : (type as EquipSlot);
           return (
             <div key={type}>
               <div className="text-[11px] text-zinc-500 mb-1">{RPG_ITEM_TYPE_LABELS[type]}</div>
               <ul className="space-y-1">
                 {list.map((o) => (
                   <li key={o.inv_id} className="flex items-center justify-between gap-2 text-sm">
-                    <span className="flex items-center gap-2 min-w-0">
+                    <span className="flex items-center gap-1.5 min-w-0 flex-wrap">
                       <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: o.item.color }} />
                       <span className={`truncate ${o.item.is_active ? '' : 'text-zinc-500'}`}>{o.item.name}</span>
-                      {type === 'material' && <span className="text-xs text-zinc-400">×{o.qty}</span>}
-                      <span className="text-[11px] text-sky-300">{statText(o.item)}</span>
+                      {o.enhance_lv ? (
+                        <span className="px-1 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[10px] font-bold">+{o.enhance_lv}</span>
+                      ) : null}
+                      {isEnchantId(o.enchant_id) && (
+                        <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 text-[10px]">
+                          {ENCHANT_DEFS[o.enchant_id].name}
+                        </span>
+                      )}
+                      {isStackableType(type) && <span className="text-xs text-zinc-400">×{o.qty}</span>}
+                      <span className="text-[11px] text-sky-300">{itemStatText(o)}</span>
                       {o.item.min_rank !== 'none' && <span className="text-[10px] text-zinc-500">{RPG_RANK_LABELS[o.item.min_rank]}以上</span>}
                       {o.equipped && slot && profile?.gear_blocked?.includes(slot) && <span className="text-[10px] text-red-300">ランク不足で無効</span>}
                     </span>
