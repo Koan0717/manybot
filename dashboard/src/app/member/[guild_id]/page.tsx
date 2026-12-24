@@ -213,9 +213,9 @@ export default function MemberGuildPage() {
   };
 
   return (
-    <main className="min-h-screen bg-zinc-950 text-white p-4 md:p-8">
+    <main className="min-h-screen bg-zinc-950 text-white px-4 pb-4 pt-[max(3rem,calc(env(safe-area-inset-top,0px)+1rem))] md:p-8">
       <div className="max-w-2xl mx-auto">
-        <button onClick={() => router.push('/member')} className="flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white mb-5 transition-colors">
+        <button onClick={() => router.push('/member')} className="inline-flex items-center gap-1.5 min-h-[44px] py-2 pl-1 pr-3 -ml-1 rounded-lg text-sm text-zinc-400 hover:text-white active:bg-zinc-800/70 mb-4 transition-colors">
           <ArrowLeft className="w-4 h-4" /> 別のサーバーを選ぶ
         </button>
 
