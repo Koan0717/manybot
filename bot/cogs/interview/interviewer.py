@@ -15,6 +15,7 @@ from helpers import (
 from .names import find_name_conflict, is_self_apply_enabled
 from .procedure import _entry_locks, _entry_remove_roles, _role_preflight_error, complete_entry
 from .panel import post_interview_entry_panel
+from .practice import build_help_embed, build_practice_response
 
 
 class InterviewerGroup(app_commands.Group):
@@ -24,16 +25,28 @@ class InterviewerGroup(app_commands.Group):
 
     @app_commands.command(name="help", description="面接官コマンドの使い方を表示します")
     async def show_help(self, interaction: discord.Interaction):
-        embed = discord.Embed(
-            title="🎤 面接官用コマンドの使い方",
-            description="新規メンバーの入界手続きの処理を行うことができます。",
-            color=discord.Color.blue()
-        )
-        embed.add_field(name="1. /面接官 入界許可実行", value="このチャンネルに名前を書き込んだ待機メンバーの入界手続き（仮ロール付与、初期通貨付与、ログ出力など）を完了します。出戻りの人には初期通貨を配りません。", inline=False)
-        embed.add_field(name="2. /面接官 チャット削除 <件数>", value="チャンネル内のメッセージを指定された件数分、一括削除します。", inline=False)
-        embed.add_field(name="3. /面接官 入界パネル", value="入界待機者が自分で名前・よみかたを入力して入界できるパネルを、このチャンネルに設置します（運営・面接官・面接官統括が設置できます。パネルは自己申告型がONのときだけ使えます）。", inline=False)
-        embed.add_field(name="4. /面接官 告知パネル", value="時刻のボタンで入店の儀などの告知を送信できるパネルを、このチャンネルに設置します。", inline=False)
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        await interaction.response.send_message(embed=build_help_embed(), ephemeral=True)
+
+    @app_commands.command(name="練習", description="【運営・面接官・面接官統括】指定した面接官コマンドの説明と表示プレビューで安全に練習します")
+    @app_commands.describe(command="練習したい面接官コマンドを選んでください")
+    @app_commands.choices(command=[
+        app_commands.Choice(name="入界許可実行", value="入界許可実行"),
+        app_commands.Choice(name="チャット削除", value="チャット削除"),
+        app_commands.Choice(name="入界パネル", value="入界パネル"),
+        app_commands.Choice(name="告知パネル", value="告知パネル"),
+        app_commands.Choice(name="help", value="help"),
+    ])
+    async def practice(self, interaction: discord.Interaction, command: app_commands.Choice[str]):
+        if not interaction.guild or not has_interview_staff_role(self.bot, interaction.user):
+            return await interaction.response.send_message(
+                "このコマンドを実行する権限がありません（運営・面接官・面接官統括のいずれかのロールが必要です）。",
+                ephemeral=True,
+            )
+        embeds, view = build_practice_response(self.bot, interaction.guild, command.value)
+        kwargs = {"embeds": embeds, "ephemeral": True}
+        if view is not None:
+            kwargs["view"] = view
+        await interaction.response.send_message(**kwargs)
 
     @app_commands.command(name="チャット削除", description="【面接官専用】チャンネル内のメッセージを指定された件数分、一括削除します")
     @app_commands.describe(count="削除するメッセージの件数")
