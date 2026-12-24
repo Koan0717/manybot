@@ -27,9 +27,10 @@ import { GATHER_POINTS, type RpgRecipe } from '../crafting';
 import { RPG_STAT_KEYS, RPG_STAT_LABELS, allocTotal, type RpgAlloc } from '../stats';
 import type { RpgPendingReward } from '../events';
 import type { EquipSlot, RpgOwnedItem } from '../inventory';
-import { RPG_RANK_LABELS, rankAtLeast, type RpgItemDef, type RpgRank } from '../items';
+import { RPG_RANK_LABELS, consumableSummary, isBattleOnlyEffect, rankAtLeast, type RpgConsumableEffect, type RpgItemDef, type RpgRank } from '../items';
 import type { RpgShopListing } from '../shop';
-import { FACTION_DEFS, type FactionSkillSpec } from '../factions';
+import { PURCHASE_SHOP_IDS, SHOP_DEFS } from '../shops';
+import { FACTION_DEFS, type FactionSkillSpec, type RpgFactionState } from '../factions';
 import type { PvpEvent, PvpFighterState, PvpMove } from '../battle/pvp';
 import type { PvpOverview, PvpView } from '../pvpServer';
 import { MAX_CHALLENGE, challengeEnemyRate, challengeRewardRate, nextChallenge, enemyScales } from '../difficulty';
@@ -82,8 +83,10 @@ export interface GameOptions {
 export interface RpgServerApi {
   inventory(): Promise<RpgOwnedItem[] | string>;
   equip(slot: EquipSlot, invId: string | null): Promise<RpgProfileView | string>;
-  shop(): Promise<{ listings: RpgShopListing[]; balance: number; rank: RpgRank } | string>;
-  buy(listingId: string): Promise<{ balance: number; item: RpgItemDef } | string>;
+  shop(): Promise<{ listings: RpgShopListing[]; balance: number; rank: RpgRank; faction?: RpgFactionState } | string>;
+  buy(listingId: string): Promise<{ balance: number; item: RpgItemDef; paid?: number } | string>;
+  /** サーバー側の消耗品を使う（2Dフィールド・戦闘） */
+  useConsumable?(invId: string, opts?: { inBattle?: boolean; isBoss?: boolean }): Promise<{ item: RpgItemDef; effect: RpgConsumableEffect; remaining: number } | string>;
   /** 戦闘に勝ったときの素材（何が落ちるかはサーバーが決める） */
   drop?(enemies: string[]): Promise<{ items: { item_id: string; qty: number; name: string }[] } | string>;
   /** マップの採集ポイントで採る */
@@ -105,8 +108,9 @@ export interface RpgServerApi {
 
 /** 手に入れた品物の使い道 */
 function whereText(it: RpgItemDef): string {
-  if (it.type === 'material') return '持ち物に入れました。購買の「工房」で使えます。';
+  if (it.type === 'material') return '持ち物に入れました。購買の「工房」や強化工房で使えます。';
   if (it.type === 'tome') return '購買の「工房」の「魔導書を読む」で覚えられます。';
+  if (it.type === 'consumable') return 'メニューや戦闘の「どうぐ」で使えます。';
   return 'メニューの「そうび」で装備できます。';
 }
 
@@ -115,11 +119,13 @@ const UNKNOWN_SPELL: SpellDef = { name: '？？？', mp: 999, kind: 'heal', targ
 
 /** 品物の上乗せを短く（例「攻+6 防+4」） */
 function statText(it: RpgItemDef): string {
+  if (it.type === 'consumable' && it.effect) return consumableSummary(it.effect);
   const parts: [string, number][] = [
     ['体', it.stats.hp],
     ['攻', it.stats.atk],
     ['魔', it.stats.mag],
     ['防', it.stats.def],
+    ['速', it.spd ?? 0],
   ];
   return parts
     .filter(([, v]) => v)
@@ -525,6 +531,10 @@ interface BattleState {
   pAtkBuff?: number;
   /** 防御バフ残りターン */
   pDefBuff?: number;
+  /** 素早さバフ残りターン */
+  pSpdBuff?: number;
+  /** 消耗品で離脱したか */
+  escapedByItem?: boolean;
   /** 土の不動の加護を使ったか */
   endureUsed?: boolean;
 }
@@ -823,7 +833,7 @@ export class Game {
       atk: s.atk + b.atk + f.atk,
       mag: s.mag + b.mag + f.mag,
       def: s.def + b.def + f.def,
-      spd: s.spd + f.spd,
+      spd: s.spd + f.spd + (this.o.profile?.gear_spd ?? 0),
     };
   }
 
@@ -1519,7 +1529,7 @@ export class Game {
     await this.say(r.text);
   }
 
-  /** サーバーの品物を装備する（武器・防具・称号） */
+  /** サーバーの品物を装備する（武器・防具・魔装具・称号） */
   private async gearMenu() {
     const srv = this.o.server;
     if (!srv) {
@@ -1529,6 +1539,7 @@ export class Game {
     const slots: [EquipSlot, string][] = [
       ['weapon', '武器'],
       ['armor', '防具'],
+      ['accessory', '魔装具'],
       ['title', '称号'],
     ];
     let sel = 0;
@@ -1536,7 +1547,10 @@ export class Game {
       const eq = this.o.profile?.equipment;
       const i = await this.list({
         title: 'そうび（サーバーの品物）',
-        items: slots.map(([k, l]) => ({ label: l, right: eq?.[k]?.name ?? 'なし' })),
+        items: slots.map(([k, l]) => {
+          const g = eq?.[k];
+          return { label: l, right: g ? `${g.name}${'enhance_lv' in g && g.enhance_lv ? ` +${g.enhance_lv}` : ''}` : 'なし' };
+        }),
         x: 120,
         y: 70,
         w: 400,
@@ -1559,7 +1573,13 @@ export class Game {
       }
       const j = await this.list({
         title: `${label}を選ぶ`,
-        items: [{ label: 'はずす' }, ...owned.map((o) => ({ label: o.item.name, right: o.equipped ? '装備中' : statText(o.item) }))],
+        items: [
+          { label: 'はずす' },
+          ...owned.map((o) => ({
+            label: `${o.item.name}${o.enhance_lv ? ` +${o.enhance_lv}` : ''}`,
+            right: o.equipped ? '装備中' : statText(o.item),
+          })),
+        ],
         x: 100,
         y: 60,
         w: 440,
@@ -1583,7 +1603,7 @@ export class Game {
     }
   }
 
-  /** 購買の「サーバーショップ」（鯖内通貨で買う） */
+  /** 購買の「サーバーショップ」（専門店別・派閥割引対応） */
   private async serverShop() {
     const srv = this.o.server;
     if (!srv) return;
@@ -1597,45 +1617,78 @@ export class Game {
       await this.say('サーバーショップには、まだ何も並んでいないよ。', '購買のおばちゃん');
       return;
     }
+    const faction: RpgFactionState = data.faction ?? this.o.profile?.faction ?? 'none';
     let balance = data.balance;
-    let start = 0;
+    let shopSel = 0;
     for (;;) {
-      const ls = data.listings;
-      const i = await this.list({
-        title: `サーバーショップ　${balance} ${cur}`,
-        items: ls.map((l) => {
-          const sold = l.stock !== null && l.stock <= 0;
-          const rankOk = rankAtLeast(data.rank, l.min_rank);
-          return {
-            label: l.item.name,
-            right: sold ? '売り切れ' : !rankOk ? `${RPG_RANK_LABELS[l.min_rank]}以上` : `${l.price} ${cur}`,
-            disabled: sold || !rankOk || balance < l.price,
-          };
+      const shopIdx = await this.list({
+        title: `専門店を選ぶ　${balance} ${cur}`,
+        items: PURCHASE_SHOP_IDS.map((sid) => {
+          const cnt = data.listings.filter((l) => l.shop_id === sid).length;
+          return { label: SHOP_DEFS[sid].name, right: `${cnt}件`, disabled: cnt === 0 };
         }),
-        x: 80,
-        y: 50,
-        w: 480,
-        rows: 7,
-        start,
+        x: 70,
+        y: 44,
+        w: 500,
+        rows: 8,
+        start: shopSel,
         cancel: true,
-        desc: (k) => `${ls[k].item.desc} ${statText(ls[k].item)}`.trim(),
+        desc: (k) => SHOP_DEFS[PURCHASE_SHOP_IDS[k]].desc,
       });
-      if (i < 0) return;
-      start = i;
-      const l = ls[i];
-      const c = await this.choose(`${l.item.name}を ${l.price} ${cur} で買いますか？\n（サーバーの通貨で払います）`, ['買う', 'やめる'], true);
-      if (c !== 0) continue;
-      const r = await this.net(() => srv.buy(l.id));
-      if (typeof r === 'string') {
-        this.sfx('buzz');
-        await this.say(r);
-        continue;
+      if (shopIdx < 0) return;
+      shopSel = shopIdx;
+      const sid = PURCHASE_SHOP_IDS[shopIdx];
+      const ls = data.listings.filter((l) => l.shop_id === sid);
+      let start = 0;
+      for (;;) {
+        const i = await this.list({
+          title: `${SHOP_DEFS[sid].name}　${balance} ${cur}`,
+          items: ls.map((l) => {
+            const sold = l.stock !== null && l.stock <= 0;
+            const rankOk = rankAtLeast(data.rank, l.min_rank);
+            const facOk = !l.faction_only || faction === l.faction_only;
+            const pay = l.discounted_price ?? l.price;
+            const tag = l.discount_pct ? `(${l.discount_pct}%OFF) ` : '';
+            const right = sold
+              ? '売り切れ'
+              : !facOk
+                ? `${FACTION_DEFS[l.faction_only!].shortName}限定`
+                : !rankOk
+                  ? `${RPG_RANK_LABELS[l.min_rank]}以上`
+                  : `${tag}${pay} ${cur}`;
+            return {
+              label: l.item.name,
+              right,
+              disabled: sold || !facOk || !rankOk || balance < pay,
+            };
+          }),
+          x: 60,
+          y: 50,
+          w: 520,
+          rows: 7,
+          start,
+          cancel: true,
+          desc: (k) => `${ls[k].item.desc} ${statText(ls[k].item)}`.trim(),
+        });
+        if (i < 0) break;
+        start = i;
+        const l = ls[i];
+        const pay = l.discounted_price ?? l.price;
+        const disc = l.discount_pct ? `（派閥${l.discount_pct}%割引）` : '';
+        const c = await this.choose(`${l.item.name}を ${pay} ${cur} ${disc}で買いますか？\n（サーバーの通貨で払います）`, ['買う', 'やめる'], true);
+        if (c !== 0) continue;
+        const r = await this.net(() => srv.buy(l.id));
+        if (typeof r === 'string') {
+          this.sfx('buzz');
+          await this.say(r);
+          continue;
+        }
+        balance = r.balance;
+        if (l.stock !== null) l.stock--;
+        this.sfx('chest');
+        const where = whereText(r.item);
+        await this.say(`${r.item.name}を手に入れた！\n${where}`);
       }
-      balance = r.balance;
-      if (l.stock !== null) l.stock--;
-      this.sfx('chest');
-      const where = whereText(r.item);
-      await this.say(`${r.item.name}を手に入れた！\n${where}`);
     }
   }
 
@@ -1792,38 +1845,82 @@ export class Game {
     }
   }
 
+  private async loadServerConsumables(): Promise<RpgOwnedItem[]> {
+    const srv = this.o.server;
+    if (!srv?.useConsumable) return [];
+    const inv = await this.net(() => srv.inventory());
+    if (typeof inv === 'string') return [];
+    return inv.filter((o) => o.item.type === 'consumable' && o.qty > 0 && o.item.effect);
+  }
+
   async itemMenu(inBattle: boolean): Promise<boolean> {
     const ids = Object.keys(this.save.items).filter((k) => ITEMS[k] && this.save.items[k] > 0);
-    if (!ids.length) {
+    const srvItems = !inBattle ? await this.loadServerConsumables() : [];
+    const entries: ({ kind: 'story'; id: string } | { kind: 'srv'; owned: RpgOwnedItem })[] = [
+      ...ids.map((id) => ({ kind: 'story' as const, id })),
+      ...srvItems.map((owned) => ({ kind: 'srv' as const, owned })),
+    ];
+    if (!entries.length) {
       await (inBattle ? this.bmsg('道具を持っていない。') : this.say('道具を持っていない。'));
       return false;
     }
     const i = await this.list({
       title: 'どうぐ',
-      items: ids.map((id) => ({ label: ITEMS[id].name, right: `×${this.save.items[id]}` })),
-      x: inBattle ? 16 : 120,
+      items: entries.map((e) => {
+        if (e.kind === 'story') return { label: ITEMS[e.id].name, right: `×${this.save.items[e.id]}` };
+        const battleOnly = isBattleOnlyEffect(e.owned.item.effect);
+        return {
+          label: e.owned.item.name,
+          right: battleOnly ? `戦闘のみ ×${e.owned.qty}` : `×${e.owned.qty}`,
+          disabled: battleOnly,
+        };
+      }),
+      x: inBattle ? 16 : 100,
       y: inBattle ? 96 : 40,
-      w: 360,
-      rows: 6,
-      desc: (i) => ITEMS[ids[i]].desc,
+      w: 440,
+      rows: 7,
+      desc: (idx) => {
+        const e = entries[idx];
+        if (e.kind === 'story') return ITEMS[e.id].desc;
+        return `${e.owned.item.desc} ${statText(e.owned.item)}`.trim();
+      },
     });
     if (i < 0) return false;
-    const id = ids[i];
-    const it = ITEMS[id];
+    const picked = entries[i];
     const st = this.stats();
-    this.save.items[id]--;
-    if (this.save.items[id] <= 0) delete this.save.items[id];
+    if (picked.kind === 'story') {
+      const it = ITEMS[picked.id];
+      this.save.items[picked.id]--;
+      if (this.save.items[picked.id] <= 0) delete this.save.items[picked.id];
+      const hp0 = this.save.hp;
+      const mp0 = this.save.mp;
+      if (it.hp) this.save.hp = Math.min(st.maxhp, this.save.hp + it.hp);
+      if (it.mp) this.save.mp = Math.min(st.maxmp, this.save.mp + it.mp);
+      this.sfx('heal');
+      const parts = [];
+      if (this.save.hp > hp0) parts.push(`HPが ${this.save.hp - hp0}`);
+      if (this.save.mp > mp0) parts.push(`MPが ${this.save.mp - mp0}`);
+      const msg = `${this.name}は${it.name}を使った！\n${parts.length ? parts.join('、') + ' 回復した。' : 'しかし何も起こらなかった。'}`;
+      if (inBattle) await this.bmsg(msg, 1100);
+      else await this.say(msg);
+      return true;
+    }
+    const r = await this.net(() => this.o.server!.useConsumable!(picked.owned.inv_id, { inBattle: false, isBoss: false }));
+    if (typeof r === 'string') {
+      this.sfx('buzz');
+      await this.say(r);
+      return false;
+    }
     const hp0 = this.save.hp;
     const mp0 = this.save.mp;
-    if (it.hp) this.save.hp = Math.min(st.maxhp, this.save.hp + it.hp);
-    if (it.mp) this.save.mp = Math.min(st.maxmp, this.save.mp + it.mp);
+    if (r.effect.hp) this.save.hp = Math.min(st.maxhp, this.save.hp + Math.round(r.effect.hp * (this.o.profile?.heal_rate ?? 1)));
+    if (r.effect.mp) this.save.mp = Math.min(st.maxmp, this.save.mp + r.effect.mp);
     this.sfx('heal');
     const parts = [];
     if (this.save.hp > hp0) parts.push(`HPが ${this.save.hp - hp0}`);
     if (this.save.mp > mp0) parts.push(`MPが ${this.save.mp - mp0}`);
-    const msg = `${this.name}は${it.name}を使った！\n${parts.length ? parts.join('、') + ' 回復した。' : 'しかし何も起こらなかった。'}`;
-    if (inBattle) await this.bmsg(msg, 1100);
-    else await this.say(msg);
+    if (r.effect.cure) parts.push('状態が整った');
+    await this.say(`${this.name}は${r.item.name}を使った！\n${parts.length ? parts.join('、') + (r.effect.cure && parts.length === 1 ? '。' : ' 回復した。') : 'しかし何も起こらなかった。'}`);
     return true;
   }
 
@@ -2235,6 +2332,7 @@ export class Game {
       // ターン開始時に既存バフ・デバフの残りターンを1減算（行動順による非対称を防ぐ）
       b.pAtkBuff = Math.max(0, (b.pAtkBuff ?? 0) - 1);
       b.pDefBuff = Math.max(0, (b.pDefBuff ?? 0) - 1);
+      b.pSpdBuff = Math.max(0, (b.pSpdBuff ?? 0) - 1);
       for (const e of b.enemies) e.debuffTurns = Math.max(0, (e.debuffTurns ?? 0) - 1);
       if (act.kind === 'escape') {
         const st = this.stats();
@@ -2249,17 +2347,26 @@ export class Game {
         await this.enemiesTurn(b);
         continue;
       }
-      // 素早さで先攻を決める（1ターン目は雷派閥の先制補正を加える）
+      // 素早さで先攻を決める（1ターン目は雷派閥の先制補正・素早さバフを加える）
       const st = this.stats();
       const firstStrike = turns === 1 ? 1 + (this.o.profile?.first_strike_bonus ?? 0) : 1;
-      const mySpd = st.spd * firstStrike;
+      const spdBuffMult = (b.pSpdBuff ?? 0) > 0 ? 1.3 : 1;
+      const mySpd = st.spd * firstStrike * spdBuffMult;
       const enemyFirst = alive.some((e) => e.spd * (0.8 + Math.random() * 0.4) > mySpd * (0.8 + Math.random() * 0.4) * 1.15);
-      if (enemyFirst && act.kind !== 'item') {
+      if (enemyFirst && act.kind !== 'item' && act.kind !== 'srv_item') {
         await this.enemiesTurn(b);
         if (this.save.hp <= 0) continue;
         await this.playerTurn(b, act);
+        if (b.escapedByItem) {
+          result = 'escape';
+          break;
+        }
       } else {
         await this.playerTurn(b, act);
+        if (b.escapedByItem) {
+          result = 'escape';
+          break;
+        }
         if (b.enemies.some((e) => e.alive)) await this.enemiesTurn(b);
       }
     }
@@ -2357,7 +2464,7 @@ export class Game {
   private async chooseAction(
     b: BattleState,
     noEscape: boolean
-  ): Promise<{ kind: 'attack' | 'spell' | 'item' | 'friend' | 'escape'; id?: string; target?: number } | null> {
+  ): Promise<{ kind: 'attack' | 'spell' | 'item' | 'srv_item' | 'friend' | 'escape'; id?: string; invId?: string; target?: number } | null> {
     const friends = RPG_FRIENDS.filter((f) => this.save.bonds[f] > 0);
     const cmds: ListItem[] = [
       { label: 'たたかう' },
@@ -2390,9 +2497,7 @@ export class Game {
       return { kind: 'spell', id };
     }
     if (c === 2) {
-      const used = await this.itemMenu(true);
-      // 道具はその場で使うので、敵の番だけ残す
-      return used ? { kind: 'item' } : null;
+      return this.pickBattleItem(b, noEscape);
     }
     if (c === 3) {
       const avail = friends;
@@ -2408,6 +2513,54 @@ export class Game {
       return { kind: 'friend', id: avail[i] };
     }
     return { kind: 'escape' };
+  }
+
+  private async pickBattleItem(
+    b: BattleState,
+    noEscape: boolean
+  ): Promise<{ kind: 'item' | 'srv_item'; id?: string; invId?: string; target?: number } | null> {
+    const ids = Object.keys(this.save.items).filter((k) => ITEMS[k] && this.save.items[k] > 0);
+    const srvItems = await this.loadServerConsumables();
+    const entries: ({ kind: 'story'; id: string } | { kind: 'srv'; owned: RpgOwnedItem })[] = [
+      ...ids.map((id) => ({ kind: 'story' as const, id })),
+      ...srvItems.map((owned) => ({ kind: 'srv' as const, owned })),
+    ];
+    if (!entries.length) {
+      await this.bmsg('道具を持っていない。', 800);
+      return null;
+    }
+    const i = await this.list({
+      title: 'どうぐ',
+      items: entries.map((e) => {
+        if (e.kind === 'story') return { label: ITEMS[e.id].name, right: `×${this.save.items[e.id]}` };
+        const eff = e.owned.item.effect!;
+        const bossLocked = !!eff.boss_only && !b.boss;
+        const escapeLocked = !!eff.escape && (b.boss || noEscape);
+        return {
+          label: e.owned.item.name,
+          right: bossLocked ? `ボス専用 ×${e.owned.qty}` : escapeLocked ? `離脱不可 ×${e.owned.qty}` : `×${e.owned.qty}`,
+          disabled: bossLocked || escapeLocked,
+        };
+      }),
+      x: 16,
+      y: 80,
+      w: 440,
+      rows: 7,
+      desc: (idx) => {
+        const e = entries[idx];
+        return e.kind === 'story' ? ITEMS[e.id].desc : `${e.owned.item.desc} ${statText(e.owned.item)}`.trim();
+      },
+    });
+    if (i < 0) return null;
+    const picked = entries[i];
+    if (picked.kind === 'story') return { kind: 'item', id: picked.id };
+    const eff = picked.owned.item.effect!;
+    if ((eff.dmg || eff.debuff) && eff.dmg_target !== 'all') {
+      const t = await this.pickTarget(b);
+      if (t === null) return null;
+      return { kind: 'srv_item', invId: picked.owned.inv_id, target: t };
+    }
+    return { kind: 'srv_item', invId: picked.owned.inv_id };
   }
 
   private async pickTarget(b: BattleState): Promise<number | null> {
@@ -2442,11 +2595,93 @@ export class Game {
     }
   }
 
-  private async playerTurn(b: BattleState, act: { kind: string; id?: string; target?: number }) {
+  private async playerTurn(b: BattleState, act: { kind: string; id?: string; invId?: string; target?: number }) {
     const st = this.stats();
     const firstAlive = () => b.enemies.find((e) => e.alive);
     const pAtkMult = (b.pAtkBuff ?? 0) > 0 ? 1.2 : 1;
-    if (act.kind === 'item') return;
+    if (act.kind === 'item' && act.id) {
+      const it = ITEMS[act.id];
+      if (!it || (this.save.items[act.id] ?? 0) <= 0) return;
+      this.save.items[act.id]--;
+      if (this.save.items[act.id] <= 0) delete this.save.items[act.id];
+      const hp0 = this.save.hp;
+      const mp0 = this.save.mp;
+      if (it.hp) this.save.hp = Math.min(st.maxhp, this.save.hp + it.hp);
+      if (it.mp) this.save.mp = Math.min(st.maxmp, this.save.mp + it.mp);
+      this.sfx('heal');
+      const parts = [];
+      if (this.save.hp > hp0) parts.push(`HPが ${this.save.hp - hp0}`);
+      if (this.save.mp > mp0) parts.push(`MPが ${this.save.mp - mp0}`);
+      await this.bmsg(`${this.name}は${it.name}を使った！\n${parts.length ? parts.join('、') + ' 回復した。' : 'しかし何も起こらなかった。'}`, 1000);
+      return;
+    }
+    if (act.kind === 'srv_item' && act.invId && this.o.server?.useConsumable) {
+      const r = await this.net(() => this.o.server!.useConsumable!(act.invId!, { inBattle: true, isBoss: b.boss }));
+      if (typeof r === 'string') {
+        this.sfx('buzz');
+        await this.bmsg(r, 900);
+        return;
+      }
+      const eff = r.effect;
+      await this.bmsg(`${this.name}は ${r.item.name}を使った！`, 600);
+      if (eff.escape) {
+        this.sfx('ok');
+        await this.bmsg('戦場から素早く離脱した！', 800);
+        b.escapedByItem = true;
+        return;
+      }
+      if (eff.hp || eff.mp || eff.cure) {
+        const hp0 = this.save.hp;
+        const mp0 = this.save.mp;
+        if (eff.hp) this.save.hp = Math.min(st.maxhp, this.save.hp + Math.round(eff.hp * (this.o.profile?.heal_rate ?? 1)));
+        if (eff.mp) this.save.mp = Math.min(st.maxmp, this.save.mp + eff.mp);
+        this.sfx('heal');
+        const parts: string[] = [];
+        if (this.save.hp > hp0) parts.push(`HPが ${this.save.hp - hp0} 回復`);
+        if (this.save.mp > mp0) parts.push(`MPが ${this.save.mp - mp0} 回復`);
+        if (eff.cure) parts.push('状態が整った');
+        if (parts.length) await this.bmsg(`${parts.join('・')}！`, 800);
+      }
+      if (eff.atk_buff) {
+        b.pAtkBuff = Math.max(b.pAtkBuff ?? 0, eff.atk_buff);
+        this.sfx('heal');
+        await this.bmsg(`${this.name}の 攻魔が上がった！`, 700);
+      }
+      if (eff.def_buff) {
+        b.pDefBuff = Math.max(b.pDefBuff ?? 0, eff.def_buff);
+        this.sfx('heal');
+        await this.bmsg(`${this.name}の 防御が上がった！`, 700);
+      }
+      if (eff.spd_buff) {
+        b.pSpdBuff = Math.max(b.pSpdBuff ?? 0, eff.spd_buff);
+        this.sfx('heal');
+        await this.bmsg(`${this.name}の 素早さが上がった！`, 700);
+      }
+      if (eff.dmg || eff.debuff) {
+        const targets = eff.dmg_target === 'all' ? b.enemies.filter((e) => e.alive) : [b.enemies[act.target ?? 0]?.alive ? b.enemies[act.target ?? 0] : firstAlive()!];
+        const ti = eff.dmg_target === 'all' ? -1 : b.enemies.indexOf(targets[0]);
+        if (eff.dmg) {
+          this.sfx('magic');
+          b.burst = { color: '#f5b041', t: 450, x: ti < 0 ? W / 2 : this.enemyX(ti, b.enemies.length), y: FLOOR - 80, all: eff.dmg_target === 'all' };
+          await this.wait(300);
+          for (const e of targets) {
+            const eDebMult = (e.debuffTurns ?? 0) > 0 ? 1.15 : 1;
+            const dmg = Math.max(1, Math.round((eff.dmg + st.mag * 0.6 - e.df * 0.25) * (0.9 + Math.random() * 0.2) * pAtkMult * eDebMult));
+            this.hitEnemy(b, e, dmg, '#ffdf80');
+            await this.bmsg(`${e.name}に ${dmg} のダメージ！`, 700);
+          }
+          await this.defeatCheck(b);
+        }
+        if (eff.debuff) {
+          for (const e of targets) {
+            if (!e.alive) continue;
+            e.debuffTurns = Math.max(e.debuffTurns ?? 0, eff.debuff);
+            await this.bmsg(`${e.name}の 攻防が下がった！`, 650);
+          }
+        }
+      }
+      return;
+    }
     if (act.kind === 'attack') {
       let e = b.enemies[act.target ?? 0];
       if (!e?.alive) e = firstAlive()!;
@@ -2593,7 +2828,8 @@ export class Game {
         );
       } else {
         await this.bmsg(sk ? `${e.name}の ${sk.name}！` : `${e.name}の こうげき！`, 500);
-        const miss = Math.random() < Math.min(0.2, Math.max(0.03, (st.spd - e.spd) * 0.01));
+        const spdBuffMult = (b.pSpdBuff ?? 0) > 0 ? 1.3 : 1;
+        const miss = Math.random() < Math.min(0.2, Math.max(0.03, (st.spd * spdBuffMult - e.spd) * 0.01));
         if (miss) {
           await this.bmsg(`${this.name}は ひらりと身をかわした！`, 700);
           continue;
@@ -3244,7 +3480,9 @@ export class Game {
     if (fb && (fb.hp || fb.atk || fb.mag || fb.def || fb.spd)) {
       text(ctx, `派閥補正 体+${fb.hp} 攻+${fb.atk} 魔+${fb.mag} 防+${fb.def} 速+${fb.spd}`, 72, 382, '#ffe58f', 14);
     }
-    const gear = [eq?.weapon?.name, eq?.armor?.name].filter(Boolean);
+    const gear = [eq?.weapon, eq?.armor, eq?.accessory]
+      .filter((g): g is NonNullable<typeof g> => !!g)
+      .map((g) => (g.enhance_lv ? `${g.name}+${g.enhance_lv}` : g.name));
     if (gear.length) text(ctx, `サーバー装備: ${gear.join('・')}`, 72, 404, '#8fd0ff', 14);
     text(ctx, 'A/B: もどる', W - 64, H - 56, '#8a80b0', 14, 'right');
   }

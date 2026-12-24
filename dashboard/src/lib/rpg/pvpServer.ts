@@ -196,7 +196,7 @@ async function loadFighter(
     bonus,
     learned: p.spells,
     heal_rate: p.heal_rate,
-    spd_bonus: p.faction_bonus.spd,
+    spd_bonus: p.faction_bonus.spd + p.gear_spd,
     faction: p.faction,
     faction_skill: p.faction_skill,
     endure_once: p.endure_once,

@@ -214,11 +214,15 @@ export default function RpgPage() {
           },
           shop: async () => {
             const r = await api('/shop', 'GET');
-            return typeof r === 'string' ? r : { listings: r.listings, balance: r.balance, rank: r.rank };
+            return typeof r === 'string' ? r : { listings: r.listings, balance: r.balance, rank: r.rank, faction: r.faction };
           },
           buy: async (listingId) => {
             const r = await api('/shop', 'POST', { listing_id: listingId });
-            return typeof r === 'string' ? r : { balance: r.balance, item: r.item };
+            return typeof r === 'string' ? r : { balance: r.balance, item: r.item, paid: r.paid };
+          },
+          useConsumable: async (invId, opts) => {
+            const r = await api('/use', 'POST', { inv_id: invId, in_battle: opts?.inBattle === true, is_boss: opts?.isBoss === true });
+            return typeof r === 'string' ? r : { item: r.item, effect: r.effect, remaining: r.remaining };
           },
           drop: async (enemies) => {
             const r = await api('/drop', 'POST', { enemies });

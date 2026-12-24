@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Ban, ClipboardList, Loader2, Store, Wrench } from 'lucide-react';
 import { memberFetch } from '@/lib/memberClient';
+import { FACTION_DEFS } from '@/lib/rpg/factions';
 import type { RpgShopListing } from '@/lib/rpg/shop';
+import { PURCHASE_SHOP_IDS, SHOP_DEFS, defaultShopIdForItemType, type RpgShopId } from '@/lib/rpg/shops';
 import type { StaffView } from '@/lib/rpg/staff';
 
 const yen = (n: number) => n.toLocaleString('ja-JP');
@@ -39,6 +41,12 @@ function ShopRow({ l, busy, onSave, onDelete }: { l: RpgShopListing; busy: boole
   return (
     <li className="flex flex-wrap items-center gap-2 text-sm">
       <span className="font-bold text-white min-w-[6rem]">{l.item.name}</span>
+      {l.shop_id && SHOP_DEFS[l.shop_id] && (
+        <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 text-[10px]">{SHOP_DEFS[l.shop_id].name}</span>
+      )}
+      {l.faction_only && (
+        <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 text-[10px]">{FACTION_DEFS[l.faction_only].shortName}限定</span>
+      )}
       <input aria-label={`${l.item.name} の値段`} type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} className={`${input} w-24`} />
       <input
         aria-label={`${l.item.name} の在庫`}
@@ -80,6 +88,7 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
   const [banUser, setBanUser] = useState('');
   const [newItem, setNewItem] = useState('');
   const [newPrice, setNewPrice] = useState('');
+  const [newShopId, setNewShopId] = useState<RpgShopId>('arms_forge');
 
   const load = useCallback(async () => {
     setError('');
@@ -136,6 +145,8 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
   const manager = view.role === 'manager';
   const listingBody = (l: RpgShopListing) => ({
     item_id: l.item.id,
+    shop_id: l.shop_id ?? defaultShopIdForItemType(l.item.type),
+    faction_only: l.faction_only ?? null,
     price: l.price,
     stock: l.stock,
     min_rank: l.min_rank,
@@ -186,11 +197,28 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
           <p className="text-xs text-zinc-500">まだ何も並んでいません。</p>
         )}
         <div className="flex flex-wrap items-center gap-2 border-t border-zinc-800 pt-3">
-          <select aria-label="足す品物" value={newItem} onChange={(e) => setNewItem(e.target.value)} className={input}>
+          <select
+            aria-label="足す品物"
+            value={newItem}
+            onChange={(e) => {
+              const id = e.target.value;
+              setNewItem(id);
+              const found = view.items.find((x) => x.id === id);
+              if (found) setNewShopId(defaultShopIdForItemType(found.type));
+            }}
+            className={input}
+          >
             <option value="">品物を選ぶ</option>
             {view.items.map((it) => (
               <option key={it.id} value={it.id}>
                 {it.name}
+              </option>
+            ))}
+          </select>
+          <select aria-label="足す店舗" value={newShopId} onChange={(e) => setNewShopId(e.target.value as RpgShopId)} className={input}>
+            {PURCHASE_SHOP_IDS.map((sid) => (
+              <option key={sid} value={sid}>
+                {SHOP_DEFS[sid].name}
               </option>
             ))}
           </select>
@@ -211,7 +239,7 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
                 {
                   action: 'shop_save',
                   id: null,
-                  listing: { item_id: newItem, price: Number(newPrice), stock: null, min_rank: 'none', sort: 0, is_active: true },
+                  listing: { item_id: newItem, shop_id: newShopId, faction_only: null, price: Number(newPrice), stock: null, min_rank: 'none', sort: 0, is_active: true },
                 },
                 '運営ショップに足しました'
               );
