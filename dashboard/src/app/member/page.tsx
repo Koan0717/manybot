@@ -116,32 +116,33 @@ export default function MemberHome() {
     };
   }, [router]);
 
-  // サーバーを選んだら、そのサーバーの運営管理者ロールを持っているか確かめる。
-  // 持っていればプロフィールと管理ダッシュボードのボタンを出し、持っていなければそのままプロフィールへ。
-  // サークル用サーバーは全員に「サークル報告書」も出すので、管理者でなくてもボタンを出す
+  // 通常サーバーはそのままプロフィール画面へ移動する（管理ダッシュボードボタンはプロフィール画面に表示）。
+  // サークル用サーバーは全員に「サークル報告書」ボタンを出すため、選択メニューを展開する。
   const selectGuild = async (guildId: string) => {
     if (checking || entering) return;
     setError('');
+    if (!isCircleGuild(guildId)) {
+      router.push(`/member/${guildId}`);
+      return;
+    }
     if (choosing === guildId) {
       setChoosing(null);
       return;
     }
-    let isAdmin = adminCache[guildId];
-    if (isAdmin === undefined) {
+    if (adminCache[guildId] === undefined) {
       setChecking(guildId);
       try {
         const res = await memberFetch(`/api/member/guilds/${guildId}/admin`);
         const data = await res.json().catch(() => ({}));
-        isAdmin = res.ok && data.is_admin === true;
+        const isAdmin = res.ok && data.is_admin === true;
         if (res.ok) setAdminCache((prev) => ({ ...prev, [guildId]: isAdmin }));
       } catch {
-        isAdmin = false;
+        // ignore
       } finally {
         setChecking(null);
       }
     }
-    if (isAdmin || isCircleGuild(guildId)) setChoosing(guildId);
-    else router.push(`/member/${guildId}`);
+    setChoosing(guildId);
   };
 
   // 管理ダッシュボードへ（そのサーバーだけのサブアドミンとして入る）。
