@@ -21,7 +21,7 @@ interface Player {
   updated_at: string | null;
 }
 
-const ATTR_LABEL: Record<string, string> = { fire: '炎', water: '水', wind: '風', light: '光' };
+const ATTR_LABEL: Record<string, string> = { light: '光', fire: '炎', ice: '氷', thunder: '雷', wind: '風', earth: '土', dark: '闇', colorless: '無色', fairy: '妖聖', water: '水' };
 const label = (key: string) => RPG_MILESTONES.find((m) => m.key === key)?.label ?? key;
 
 /** RPGのプレイヤー一覧: 進み具合・受け取った報酬。セーブデータを消せる */

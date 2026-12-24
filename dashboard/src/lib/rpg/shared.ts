@@ -49,6 +49,8 @@ export interface RpgSettings {
   allow_restart: boolean;
   /** メンバーが自分のキャラ（見た目・画像）を変えられる */
   allow_custom_avatar: boolean;
+  /** 評価落ちロール所持者には RPG を非表示・利用不可にする */
+  hide_rpg_for_downgraded: boolean;
   /** VC レベルが1上がるごとにもらえる能力ポイント */
   points_per_level: number;
   /** 戦闘で素材を受け取れる1日の回数（0 で落とさない） */
@@ -81,6 +83,7 @@ export const DEFAULT_RPG_SETTINGS: RpgSettings = {
   rewards: { exam_pass: 500, forest_clear: 1000, tower_clear: 3000, bonds_max: 1000 },
   allow_restart: true,
   allow_custom_avatar: true,
+  hide_rpg_for_downgraded: true,
   points_per_level: 3,
   drop_daily_limit: 30,
   gather_cooldown_min: 60,
@@ -123,6 +126,7 @@ export function normalizeRpgSettings(raw: any): RpgSettings {
     rewards,
     allow_restart: typeof r.allow_restart === 'boolean' ? r.allow_restart : d.allow_restart,
     allow_custom_avatar: typeof r.allow_custom_avatar === 'boolean' ? r.allow_custom_avatar : d.allow_custom_avatar,
+    hide_rpg_for_downgraded: typeof r.hide_rpg_for_downgraded === 'boolean' ? r.hide_rpg_for_downgraded : d.hide_rpg_for_downgraded,
     points_per_level: int(r.points_per_level, d.points_per_level, 0, 20),
     drop_daily_limit: int(r.drop_daily_limit, d.drop_daily_limit, 0, 200),
     gather_cooldown_min: int(r.gather_cooldown_min, d.gather_cooldown_min, 5, 1440),
@@ -142,7 +146,19 @@ export function normalizeRpgSettings(raw: any): RpgSettings {
 
 // ───────────────────────── セーブデータ ─────────────────────────
 
-export const RPG_ATTRS = ['fire', 'water', 'wind', 'light'] as const;
+export const SELECTABLE_RPG_ATTRS = [
+  'light',
+  'fire',
+  'ice',
+  'thunder',
+  'wind',
+  'earth',
+  'dark',
+  'colorless',
+  'fairy',
+] as const;
+/** 互換維持のため旧セーブの 'water' も許容する */
+export const RPG_ATTRS = [...SELECTABLE_RPG_ATTRS, 'water'] as const;
 export type RpgAttr = (typeof RPG_ATTRS)[number];
 export const RPG_FRIENDS = ['rio', 'mina', 'seira'] as const;
 export type RpgFriend = (typeof RPG_FRIENDS)[number];

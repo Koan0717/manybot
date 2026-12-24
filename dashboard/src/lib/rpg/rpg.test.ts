@@ -11,7 +11,7 @@ import {
   isRpgImage,
   normalizeRpgSettings,
   sanitizeRpgCharacter,
-  sanitizeRpgSave,
+  SELECTABLE_RPG_ATTRS, sanitizeRpgSave,
   type RpgSave,
 } from './shared';
 
@@ -147,7 +147,12 @@ describe('RPG の設定・セーブデータ', () => {
 
   it('おかしなセーブデータは弾くか丸める', () => {
     expect(sanitizeRpgSave(null)).toBeNull();
-    expect(sanitizeRpgSave({ attr: 'dark' })).toBeNull();
+    expect(sanitizeRpgSave({ attr: 'unknown_attr' })).toBeNull();
+    expect(SELECTABLE_RPG_ATTRS).toEqual(['light', 'fire', 'ice', 'thunder', 'wind', 'earth', 'dark', 'colorless', 'fairy']);
+    for (const a of SELECTABLE_RPG_ATTRS) {
+      expect(sanitizeRpgSave({ attr: a })?.attr).toBe(a);
+      expect(ATTRS[a]).toBeDefined();
+    }
     const s = sanitizeRpgSave({
       attr: 'fire',
       lv: 999,

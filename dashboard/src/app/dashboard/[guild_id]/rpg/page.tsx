@@ -146,6 +146,20 @@ export default function RpgSettingsPage() {
             className="w-5 h-5 accent-violet-500"
           />
         </label>
+        <label className="flex items-center justify-between gap-4 cursor-pointer mt-4 pt-4 border-t border-zinc-800">
+          <div>
+            <div className="text-sm font-bold text-white">評価落ちロール所持者には RPG を非表示にする</div>
+            <div className="font-tech text-xs text-zinc-500 mt-0.5">
+              ON の間、評価落ちロールを持つメンバーには RPG タブが表示されずプレイもできません。
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={s.hide_rpg_for_downgraded}
+            onChange={(e) => set('hide_rpg_for_downgraded', e.target.checked)}
+            className="w-5 h-5 accent-violet-500"
+          />
+        </label>
         <div className="mt-4 pt-4 border-t border-zinc-800 flex flex-wrap gap-2">
           <a
             href={`/member/${guildId}/rpg`}

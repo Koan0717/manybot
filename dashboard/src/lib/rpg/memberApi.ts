@@ -6,7 +6,7 @@ import type { NextResponse } from 'next/server';
 import { getPool } from '@/lib/db';
 import { DiscordApiError, fetchGuildMemberCached } from '@/lib/discordApi';
 import { jsonError, requireGuildMember } from '@/lib/memberAuth';
-import { loadRoleKinds, type RoleKinds } from '@/lib/memberRoles';
+import { loadRoleKinds } from '@/lib/memberRoles';
 import { rankOf, type RpgRank } from './items';
 import { loadRpgSettings } from './server';
 import type { RpgSettings } from './shared';
@@ -31,13 +31,14 @@ export async function rpgMember(request: Request, guildIdParam: string): Promise
   if (!access.ok) return { ok: false, response: access.response };
   const { guildId, session, member } = access;
   const pool = await getPool(guildId);
-  const settings = await loadRpgSettings(pool, guildId);
-  if (!settings.is_enabled) return { ok: false, response: jsonError('RPGは現在遊べません', 403) };
-  let roleKindsPromise: Promise<RoleKinds> | null = null;
-  const getRoleKinds = () => {
-    if (!roleKindsPromise) roleKindsPromise = loadRoleKinds(pool, guildId);
-    return roleKindsPromise;
-  };
+  const [settings, roleKinds] = await Promise.all([
+    loadRpgSettings(pool, guildId),
+    loadRoleKinds(pool, guildId),
+  ]);
+  const isDowngraded = member.roles.some((id) => roleKinds.downgradeIds.has(id));
+  if (!settings.is_enabled || (settings.hide_rpg_for_downgraded && isDowngraded)) {
+    return { ok: false, response: jsonError('RPGは現在遊べません', 403) };
+  }
   return {
     ok: true,
     guildId,
@@ -45,11 +46,8 @@ export async function rpgMember(request: Request, guildIdParam: string): Promise
     pool,
     settings,
     roles: member.roles,
-    rank: async () => rankOf(member.roles, await getRoleKinds()),
-    downgraded: async () => {
-      const kinds = await getRoleKinds();
-      return member.roles.some((id) => kinds.downgradeIds.has(id));
-    },
+    rank: async () => rankOf(member.roles, roleKinds),
+    downgraded: async () => isDowngraded,
   };
 }
 

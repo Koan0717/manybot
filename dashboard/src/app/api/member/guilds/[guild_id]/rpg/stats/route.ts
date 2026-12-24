@@ -28,6 +28,7 @@ export async function PUT(request: Request, { params }: { params: { guild_id: st
     const roleKinds = await loadRoleKinds(pool, guildId);
     const rank = rankOf(member.roles, roleKinds);
     const downgraded = member.roles.some((id) => roleKinds.downgradeIds.has(id));
+    if (settings.hide_rpg_for_downgraded && downgraded) return jsonError('RPGは現在遊べません', 403);
     const r = await saveRpgAlloc(pool, guildId, session.discord_id, alloc, settings, rank, { maxCost, roles: member.roles, downgraded });
     if (!r.ok) return jsonError(r.error, r.status);
     return NextResponse.json({ success: true, profile: r.profile, cost: r.cost, balance: r.balance });

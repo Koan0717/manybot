@@ -1,5 +1,5 @@
-import type { RpgFriend, RpgMilestone, RpgSave, RpgSettings } from '../shared';
-import { RPG_FRIENDS, CHAPTER_LABELS } from '../shared';
+import type { RpgAttr, RpgFriend, RpgMilestone, RpgSave, RpgSettings } from '../shared';
+import { RPG_FRIENDS, CHAPTER_LABELS, SELECTABLE_RPG_ATTRS } from '../shared';
 import { TILE, TILE_INFO, TileAtlas, Sprite, buildMonsters, buildObjects, buildPerson, buildTiles, makeCanvas, rng } from './art';
 import {
   ATTRS,
@@ -1075,16 +1075,16 @@ export class Game {
     this.ending = { lines: [], t: 0 };
     await this.fadeTo(0);
     for (const ln of lines) {
-      this.ending.lines.push(ln);
       await this.say(ln);
+      this.ending.lines.push(ln);
     }
     await this.fadeTo(1);
     // キャラクター作成
     this.mode = 'create';
     this.ending = null;
     await this.fadeTo(0);
-    const attrs = ['fire', 'water', 'wind', 'light'] as const;
-    let attr: (typeof attrs)[number] = 'fire';
+    const attrs = SELECTABLE_RPG_ATTRS;
+    let attr: RpgAttr = attrs[0];
     for (;;) {
       const i = await this.list({
         title: 'あなたの魔力の属性は？',
@@ -1092,6 +1092,7 @@ export class Game {
         x: 16,
         y: 16,
         w: 250,
+        rows: 9,
         cancel: false,
         start: this.createSel,
         onMove: (i) => (this.createSel = i),
@@ -3000,8 +3001,8 @@ export class Game {
 
   private drawCreate(ctx: CanvasRenderingContext2D) {
     this.drawSky(ctx);
-    const attrs = ['fire', 'water', 'wind', 'light'] as const;
-    const a = attrs[this.createSel] ?? 'fire';
+    const attrs = SELECTABLE_RPG_ATTRS;
+    const a = attrs[this.createSel] ?? attrs[0];
     const def = ATTRS[a];
     const spr = this.playerSprite(a);
     const frame = [1, 0, 2, 0][Math.floor(this.time / 200) % 4];
@@ -3033,23 +3034,42 @@ export class Game {
     if (!this.ending) return;
     const lines = this.ending.lines;
     if (this.endingWrapCache.len !== lines.length) {
-      ctx.font = font(20);
+      ctx.font = font(19);
       this.endingWrapCache = {
         len: lines.length,
-        lines: lines.slice(-9).map((ln) => wrapText(ctx, ln, W - 100)),
+        lines: lines.map((ln) => wrapText(ctx, ln, W - 96)),
       };
     }
-    const visible = this.endingWrapCache.lines;
-    let y = 60;
+    const topY = 24;
+    // ダイアログ枠（y = H - 150）が出ている間はその上までに収め、文字が埋まらないようにする
+    const bottomY = this.modals.length > 0 ? H - 166 : H - 36;
+    const maxH = Math.max(40, bottomY - topY);
+    const lineH = 26;
+    const paraGap = 8;
+    const all = this.endingWrapCache.lines;
+    const visible: string[][] = [];
+    let usedH = 0;
+    for (let i = all.length - 1; i >= 0; i--) {
+      const h = all[i].length * lineH + (visible.length ? paraGap : 0);
+      if (visible.length > 0 && usedH + h > maxH) break;
+      visible.unshift(all[i]);
+      usedH += h;
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, topY, W, maxH);
+    ctx.clip();
+    let y = topY;
     visible.forEach((wrapped, i) => {
-      const a = Math.min(1, 0.35 + (i + 1) / visible.length);
+      const a = Math.min(1, 0.4 + (i + 1) / visible.length);
       ctx.globalAlpha = a;
       for (const w of wrapped) {
-        text(ctx, w, W / 2, y, '#efe8ff', 20, 'center');
-        y += 28;
+        text(ctx, w, W / 2, y, '#efe8ff', 19, 'center');
+        y += lineH;
       }
-      y += 8;
+      y += paraGap;
     });
+    ctx.restore();
     ctx.globalAlpha = 1;
   }
 
