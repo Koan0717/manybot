@@ -45,7 +45,8 @@ function Section({ icon: Icon, title, children }: { icon: typeof Gift; title: st
   );
 }
 
-const input = 'w-full bg-black/50 border border-zinc-700 focus:border-violet-500 outline-none rounded-lg px-3 py-2 text-sm text-white font-tech';
+const inputBase = 'bg-black/50 border border-zinc-700 focus:border-violet-500 outline-none rounded-lg px-3 py-2 text-sm text-white font-tech';
+const input = `w-full ${inputBase}`;
 
 /** RPG設定: RPGゲーム（Webのドット絵RPG）の公開・物語の文言・難易度・報酬 */
 export default function RpgSettingsPage() {
@@ -450,11 +451,11 @@ export default function RpgSettingsPage() {
               <input
                 type="number"
                 min={0}
-                className={`${input} w-32 text-right`}
+                className={`${inputBase} w-32 shrink-0 text-right`}
                 value={s.rewards[m.key]}
                 onChange={(e) => set('rewards', { ...s.rewards, [m.key]: Math.max(0, Number(e.target.value) || 0) })}
               />
-              <span className="font-tech text-xs text-zinc-400 w-12">{currency}</span>
+              <span className="font-tech text-xs text-zinc-400 w-12 shrink-0">{currency}</span>
             </div>
           ))}
         </div>
