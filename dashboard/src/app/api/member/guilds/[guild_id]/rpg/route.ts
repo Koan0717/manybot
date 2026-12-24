@@ -36,9 +36,9 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
       loadRpgSettings(pool, guildId),
       loadRoleKinds(pool, guildId),
     ]);
-    if (!settings.is_enabled) return NextResponse.json({ enabled: false });
-    const rank = rankOf(member.roles, roleKinds);
     const downgraded = member.roles.some((id) => roleKinds.downgradeIds.has(id));
+    if (!settings.is_enabled || (settings.hide_rpg_for_downgraded && downgraded)) return NextResponse.json({ enabled: false });
+    const rank = rankOf(member.roles, roleKinds);
     const [save, claimed, casino, npcs, avatar, profile, pending_rewards, staff_role] = await Promise.all([
       loadRpgSave(pool, guildId, session.discord_id),
       claimedMilestones(pool, guildId, session.discord_id),
@@ -78,8 +78,10 @@ export async function PUT(request: Request, { params }: { params: { guild_id: st
   if (!save) return jsonError('セーブデータが不正です', 400);
   try {
     const pool = await getPool(guildId);
-    const settings = await loadRpgSettings(pool, guildId);
-    if (!settings.is_enabled) return jsonError('RPGは現在遊べません', 403);
+    const [settings, roleKinds] = await Promise.all([loadRpgSettings(pool, guildId), loadRoleKinds(pool, guildId)]);
+    if (!settings.is_enabled || (settings.hide_rpg_for_downgraded && member.roles.some((id) => roleKinds.downgradeIds.has(id)))) {
+      return jsonError('RPGは現在遊べません', 403);
+    }
     await writeRpgSave(pool, guildId, session.discord_id, displayNameOf(member), save);
     return NextResponse.json({ success: true });
   } catch (e) {
@@ -92,10 +94,13 @@ export async function PUT(request: Request, { params }: { params: { guild_id: st
 export async function DELETE(request: Request, { params }: { params: { guild_id: string } }) {
   const access = await requireGuildMember(request, params.guild_id);
   if (!access.ok) return access.response;
-  const { guildId, session } = access;
+  const { guildId, session, member } = access;
   try {
     const pool = await getPool(guildId);
-    const settings = await loadRpgSettings(pool, guildId);
+    const [settings, roleKinds] = await Promise.all([loadRpgSettings(pool, guildId), loadRoleKinds(pool, guildId)]);
+    if (!settings.is_enabled || (settings.hide_rpg_for_downgraded && member.roles.some((id) => roleKinds.downgradeIds.has(id)))) {
+      return jsonError('RPGは現在遊べません', 403);
+    }
     if (!settings.allow_restart) return jsonError('このサーバーでは最初からやり直すことはできません', 403);
     await deleteRpgSave(pool, guildId, session.discord_id);
     return NextResponse.json({ success: true });
