@@ -27,13 +27,13 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('メンバー画面「派閥」カード', () => {
-  it('light 派閥: 名称・象徴・基本能力・第1弾効果・特典4件（第2/3弾予定バッジ）が出る', () => {
+  it('light 派閥: 名称・象徴・基本能力・第1弾効果・特典4件（第2弾発動中・第3弾予定バッジ）が出る', () => {
     render(<RpgFaction guildId="1" profile={{ faction: 'light', faction_options: ['light'], dark_style: 'offense' }} />);
     expect(screen.getByText('Ⅰ. 光属性｜導きの派閥')).toBeTruthy();
     expect(screen.getByText(/人を照らし、導く力/)).toBeTruthy();
     expect(screen.getByText(/バフ＋ヒール/)).toBeTruthy();
     expect(screen.getByText(/導きの光/)).toBeTruthy();
-    expect(screen.getAllByText('第2弾予定')).toHaveLength(2);
+    expect(screen.getAllByText('発動中')).toHaveLength(2);
     expect(screen.getAllByText('第3弾予定')).toHaveLength(2);
   });
 
@@ -42,7 +42,7 @@ describe('メンバー画面「派閥」カード', () => {
     expect(screen.getByText('Ⅷ. 無色の派閥｜無色の庭')).toBeTruthy();
     expect(screen.getByText(/静かに秘めたる力/)).toBeTruthy();
     expect(screen.getByText('準備中')).toBeTruthy();
-    expect(screen.getAllByText('第2弾予定')).toHaveLength(4);
+    expect(screen.getAllByText('発動中')).toHaveLength(4);
   });
 
   it('fairy 派閥: 名称・象徴・基本能力・第1弾効果・専用購買特権4件が出る', () => {
@@ -51,7 +51,7 @@ describe('メンバー画面「派閥」カード', () => {
     expect(screen.getByText(/幻想・自然・精霊・調和/)).toBeTruthy();
     expect(screen.getByText(/ヒール＋サポ/)).toBeTruthy();
     expect(screen.getByText(/妖聖の祈り/)).toBeTruthy();
-    expect(screen.getAllByText('第2弾予定')).toHaveLength(4);
+    expect(screen.getAllByText('発動中')).toHaveLength(4);
   });
 
   it('dark 派閥: 戦闘スタイルを切り替えられ、POST /rpg/faction とキャッシュクリア・onChange が呼ばれる', async () => {

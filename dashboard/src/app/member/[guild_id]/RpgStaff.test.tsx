@@ -111,7 +111,7 @@ describe('ショップ管理タブ', () => {
     expect(posts).toContainEqual({
       action: 'shop_save',
       id: '9',
-      listing: { item_id: 'herb', price: 25, stock: null, min_rank: 'none', sort: 0, is_active: true },
+      listing: { item_id: 'herb', shop_id: 'crystal_vein', faction_only: null, price: 25, stock: null, min_rank: 'none', sort: 0, is_active: true },
     });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'やめる' }));
