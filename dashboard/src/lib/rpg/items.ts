@@ -84,6 +84,8 @@ export interface RpgItemDef {
   spell?: RpgSpellSpec;
   /** 消耗品の効果（consumable のとき必須） */
   effect?: RpgConsumableEffect;
+  /** 伝説武具フラグ（市場出品不可） */
+  legendary?: boolean;
 }
 
 /** 魔導書で覚える魔法。威力の計算はストーリーの魔法と同じ */
@@ -149,11 +151,12 @@ const def = (
   color: string,
   stats: Partial<RpgAlloc> = {},
   min_rank: RpgRank = 'none',
-  extra: { spd?: number; discount_cat?: RpgDiscountCategory } = {}
+  extra: { spd?: number; discount_cat?: RpgDiscountCategory; legendary?: boolean } = {}
 ): RpgItemDef => {
   const out: RpgItemDef = { id, name, type, desc, color, stats: { ...EMPTY_ALLOC, ...stats }, min_rank, is_active: true };
   if (extra.spd) out.spd = extra.spd;
   if (extra.discount_cat) out.discount_cat = extra.discount_cat;
+  if (extra.legendary) out.legendary = true;
   return out;
 };
 
@@ -330,8 +333,28 @@ export const BASE_ITEM_DEFS: RpgItemDef[] = [
   def('fairy_moon_blossom', '月光の精霊花', 'material', '妖聖の派閥限定。妖精の刻印に使う希少な霊花。', '#f9a8d4'),
   def('relic_core', '古遺物の核', 'material', '古代の刻印を刻むための希少な遺物核。', '#f59e0b'),
 
+  def('labyrinth_crest', '迷宮の証', 'material', '無限迷宮の階層ボスを撃破した証。伝説武具の鍛造に使う。', '#38bdf8'),
+  def('raid_crest', '討伐の証', 'material', 'ギルド討伐戦レイドで獲得する証。伝説武具の鍛造に使う。', '#f97316'),
+  def('colosseum_crest', '闘技の証', 'material', '魔導闘技場コロシアムの昇格で得る証。伝説武具の鍛造に使う。', '#facc15'),
+  def('expedition_crest', '秘境の証', 'material', '秘境探索の帰還報酬として得る証。伝説武具の鍛造に使う。', '#34d399'),
+  def('abyss_shard', '深淵の結晶', 'material', '深淵の裂け目や迷宮高層に眠る希少な結晶。伝説武具の鍛造に使う。', '#a855f7'),
+
+  // ── 伝説武具（第3弾・市場出品不可） ──
+  def('leg_star_blade', '星詠みの聖剣', 'weapon', '星辰の輝きを宿す伝説の聖剣。', '#fde047', { atk: 26, mag: 22 }, 'none', { spd: 4, legendary: true }),
+  def('leg_inferno_staff', '業火の覇杖', 'weapon', '万物を焼き払う太古の魔杖。', '#ff6a3d', { atk: 14, mag: 32, hp: 20 }, 'none', { legendary: true }),
+  def('leg_thunder_spear', '雷帝の閃槍', 'weapon', '雷鳴のごとき速さで貫く伝説の槍。', '#facc15', { atk: 28 }, 'none', { spd: 10, legendary: true }),
+  def('leg_void_scythe', '虚無の大鎌', 'weapon', '虚無の魔力を刈り取る深淵の大鎌。', '#a855f7', { atk: 24, mag: 24, def: 6 }, 'none', { legendary: true }),
+  def('leg_aegis_plate', '不動の神鎧', 'armor', 'あらゆる災厄を退ける伝説の重鎧。', '#d97706', { hp: 70, def: 26 }, 'none', { legendary: true }),
+  def('leg_astral_robe', '星穹の法衣', 'armor', '星々の加護を織り込んだ伝説の法衣。', '#818cf8', { hp: 45, def: 18, mag: 14 }, 'none', { legendary: true }),
+  def('leg_glacier_mail', '氷獄の聖衣', 'armor', '永久凍土の結晶で鍛えた伝説の聖衣。', '#7dd3fc', { hp: 55, def: 22, mag: 10 }, 'none', { legendary: true }),
+  def('leg_elysia_crown', 'エリシアの星冠', 'accessory', '学院の伝承に謳われる至高の星冠。', '#ffe58f', { hp: 40, mag: 14, def: 10 }, 'none', { spd: 6, legendary: true }),
+  def('leg_wind_wings', '自由の蒼翼', 'accessory', '疾風を纏い空を翔ける伝説の魔装具。', '#6ee7b7', { atk: 10, hp: 25 }, 'none', { spd: 14, legendary: true }),
+  def('leg_abyss_heart', '深淵の魔核', 'accessory', '深淵の力を極限まで圧縮した伝説の魔核。', '#c084fc', { atk: 14, mag: 14, def: 8 }, 'none', { spd: 4, legendary: true }),
+
   // ── 称号 ──
   def('title_event', 'イベント入賞者', 'title', 'サーバーのイベントで活躍した証。', '#f0d060'),
+  def('title_endgame_seeker', '深淵の探究者', 'title', '伝説武具を3種以上収集した冒険者の証。', '#c084fc'),
+  def('title_endgame_legend', 'エリシアの伝説', 'title', '全10種の伝説武具を制覇した英雄の証。', '#fde047'),
 ];
 
 const clampInt = (v: unknown, min: number, max: number, fallback: number) => {
@@ -450,6 +473,7 @@ export function sanitizeItemDef(raw: unknown): RpgItemDef | null {
   if (isDiscountCat(r.discount_cat)) out.discount_cat = r.discount_cat;
   if (spell) out.spell = spell;
   if (effect) out.effect = effect;
+  if (r.legendary === true) out.legendary = true;
   return out;
 }
 

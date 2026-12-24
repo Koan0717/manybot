@@ -257,7 +257,7 @@ describe('派閥（PvP）', () => {
       m.a.spd = 10;
       m.b.spd = 10;
       const ev = resolveTurn(m, { kind: 'attack' }, { kind: 'attack' }).events[0];
-      if (ev.by === 'a') firstCount++;
+      if ('by' in ev && ev.by === 'a') firstCount++;
     }
     expect(firstCount).toBeGreaterThan(60);
   });

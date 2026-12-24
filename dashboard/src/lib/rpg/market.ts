@@ -230,6 +230,7 @@ export async function createListing(pool: Pool, guildId: string, me: string, raw
     const d = sanitizeItemDef(row.data);
     if (!d) return { ok: false, error: 'この品物は出品できません', status: 400 };
     if (d.type === 'title') return { ok: false, error: '称号は出品できません', status: 400 };
+    if (d.legendary) return { ok: false, error: '伝説武具は市場に出品できません', status: 400 };
     if (Number(row.enhance_lv ?? 0) > 0 || (row.enchant_id !== null && row.enchant_id !== undefined && row.enchant_id !== ''))
       return { ok: false, error: '強化・エンチャント済みの装備は市場に出品できません', status: 400 };
     const have = Number(row.qty);
