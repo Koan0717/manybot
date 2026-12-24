@@ -105,9 +105,17 @@ export default function RpgShop({ guildId, reloadKey, onBought }: { guildId: str
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
       toast.success(`${l.item.name}を買いました`);
-      setData((cur) =>
-        cur ? { ...cur, balance: d.balance, listings: cur.listings.map((x) => (x.id === l.id && x.stock !== null ? { ...x, stock: x.stock - 1 } : x)) } : cur
-      );
+      setData((cur) => {
+        if (!cur) return cur;
+        const nextCounts = { ...(cur.material_counts ?? {}) };
+        nextCounts[l.item.id] = (nextCounts[l.item.id] ?? 0) + 1;
+        return {
+          ...cur,
+          balance: d.balance,
+          material_counts: nextCounts,
+          listings: cur.listings.map((x) => (x.id === l.id && x.stock !== null ? { ...x, stock: x.stock - 1 } : x)),
+        };
+      });
       setEnchantKey((k) => k + 1);
       onBought?.();
     } catch (e: any) {

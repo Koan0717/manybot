@@ -159,7 +159,15 @@ export default function RpgTab({ guildId, info, onProfile }: { guildId: string; 
         }}
       />
 
-      <RpgMarket guildId={guildId} currencyName={info.currency_name} reloadKey={itemsKey} onChanged={() => setItemsKey((k) => k + 1)} />
+      <RpgMarket
+        guildId={guildId}
+        currencyName={info.currency_name}
+        reloadKey={itemsKey}
+        onChanged={() => {
+          setItemsKey((k) => k + 1);
+          setShopKey((k) => k + 1);
+        }}
+      />
 
       <RpgArena guildId={guildId} />
 
