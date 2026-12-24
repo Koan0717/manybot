@@ -11,7 +11,8 @@ import {
   normalizeRpgSettings,
   sanitizeRpgSave,
 } from './shared';
-import { BASE_ITEM_DEFS, gearBonus, rankAtLeast, sanitizeItemDef, serverSpellId, type RpgItemDef, type RpgRank, type RpgSpellSpec } from './items';
+import { BASE_ITEM_DEFS, rankAtLeast, sanitizeItemDef, serverSpellId, type RpgItemDef, type RpgRank, type RpgSpellSpec } from './items';
+import { isEnchantId, totalGearBonus } from './enchant';
 import { EMPTY_ALLOC, allocBonus, allocTotal, availablePoints, planAllocChange, sanitizeAlloc, type RpgAlloc } from './stats';
 import {
   DARK_STYLES,
@@ -39,8 +40,8 @@ import {
  * - rpg_characters: キャラの見た目の上書き。owner = 'npc:<LOOKSのキー>' か 'user:<ユーザーID>'
  * - rpg_profiles: サーバー側で持つプレイヤー情報（VC ポイントの振り分け・装備など。ブラウザでは書きかえられない）
  * - rpg_item_defs: 品物の定義（最初は BASE_ITEM_DEFS。運営が編集・追加できる）
- * - rpg_inventory: サーバー側の持ち物（武器・防具・称号は1個1行、素材は品物ごとに1行）
- * - rpg_shop: 運営ショップの出品（鯖内通貨で買う）
+ * - rpg_inventory: サーバー側の持ち物（武器・防具・魔装具・魔導書・称号は1個1行、素材・消耗品は品物ごとに1行）
+ * - rpg_shop / rpg_shop_seeds: 運営ショップの出品（鯖内通貨で買う）と初回シード記録
  * - rpg_events / rpg_event_grants: イベント報酬（運営が達成者に配り、本人が受け取る。notified = Bot が DM 済み）
  */
 
@@ -58,6 +59,7 @@ const RPG_TABLES = [
   'rpg_events',
   'rpg_event_grants',
   'rpg_shop',
+  'rpg_shop_seeds',
   'rpg_recipes',
   'rpg_drop_days',
   'rpg_gathers',
@@ -67,7 +69,9 @@ const RPG_TABLES = [
   'rpg_staff_log',
   'rpg_market_bans',
 ];
-const RPG_PROFILE_COLUMNS = ['equip_weapon', 'equip_armor', 'equip_title', 'spells', 'job', 'faction', 'dark_style', 'pvp_opt_out'];
+const RPG_PROFILE_COLUMNS = ['equip_weapon', 'equip_armor', 'equip_accessory', 'equip_title', 'spells', 'job', 'faction', 'dark_style', 'pvp_opt_out'];
+const RPG_INVENTORY_COLUMNS = ['enhance_lv', 'enchant_id'];
+const RPG_SHOP_COLUMNS = ['shop_id', 'faction_only', 'preset_key'];
 
 const isRetryableDdlError = (e: any) => e?.code === '23505' || e?.code === '40P01';
 const waitMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -79,8 +83,21 @@ async function isRpgSchemaReady(pool: Pool): Promise<boolean> {
         (SELECT COUNT(*)::int FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ANY($1::text[])) = $2
         AND
         (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'rpg_profiles' AND column_name = ANY($3::text[])) = $4
+        AND
+        (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'rpg_inventory' AND column_name = ANY($5::text[])) = $6
+        AND
+        (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'rpg_shop' AND column_name = ANY($7::text[])) = $8
       AS ready`,
-      [RPG_TABLES, RPG_TABLES.length, RPG_PROFILE_COLUMNS, RPG_PROFILE_COLUMNS.length]
+      [
+        RPG_TABLES,
+        RPG_TABLES.length,
+        RPG_PROFILE_COLUMNS,
+        RPG_PROFILE_COLUMNS.length,
+        RPG_INVENTORY_COLUMNS,
+        RPG_INVENTORY_COLUMNS.length,
+        RPG_SHOP_COLUMNS,
+        RPG_SHOP_COLUMNS.length,
+      ]
     );
     return r.rows[0]?.ready === true;
   } catch {
@@ -140,6 +157,7 @@ async function applyRpgSchemaDdl(pool: Pool): Promise<void> {
   `);
   await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS equip_weapon BIGINT');
   await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS equip_armor BIGINT');
+  await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS equip_accessory BIGINT');
   await pool.query('ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS equip_title BIGINT');
   // 魔導書で覚えた魔法（魔導書の item_id の配列）
   await pool.query("ALTER TABLE rpg_profiles ADD COLUMN IF NOT EXISTS spells JSONB NOT NULL DEFAULT '[]'::jsonb");
@@ -167,6 +185,8 @@ async function applyRpgSchemaDdl(pool: Pool): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  await pool.query('ALTER TABLE rpg_inventory ADD COLUMN IF NOT EXISTS enhance_lv INTEGER NOT NULL DEFAULT 0');
+  await pool.query('ALTER TABLE rpg_inventory ADD COLUMN IF NOT EXISTS enchant_id TEXT');
   await pool.query('CREATE INDEX IF NOT EXISTS rpg_inventory_owner ON rpg_inventory (guild_id, user_id)');
   await pool.query(`
     CREATE TABLE IF NOT EXISTS rpg_events (
@@ -200,6 +220,17 @@ async function applyRpgSchemaDdl(pool: Pool): Promise<void> {
       min_rank TEXT NOT NULL DEFAULT 'none',
       sort INTEGER NOT NULL DEFAULT 0,
       is_active BOOLEAN NOT NULL DEFAULT TRUE
+    )
+  `);
+  await pool.query("ALTER TABLE rpg_shop ADD COLUMN IF NOT EXISTS shop_id TEXT NOT NULL DEFAULT 'arms_forge'");
+  await pool.query('ALTER TABLE rpg_shop ADD COLUMN IF NOT EXISTS faction_only TEXT');
+  await pool.query('ALTER TABLE rpg_shop ADD COLUMN IF NOT EXISTS preset_key TEXT');
+  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_rpg_shop_preset ON rpg_shop (guild_id, preset_key) WHERE preset_key IS NOT NULL');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_shop_seeds (
+      guild_id BIGINT PRIMARY KEY,
+      seeded_version INTEGER NOT NULL DEFAULT 0,
+      seeded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
   await pool.query(`
@@ -546,7 +577,9 @@ export async function listPlayerCharacters(pool: Pool, guildId: string): Promise
   return out;
 }
 
-// ───────────────────────── VC ポイント ─────────────────────────
+// ───────────────────────── VC ポイント・装備・派閥 ─────────────────────────
+
+export type RpgEquippedGear = RpgItemDef & { enhance_lv?: number; enchant_id?: string | null };
 
 export interface RpgProfileView {
   vc_level: number;
@@ -559,10 +592,12 @@ export interface RpgProfileView {
   reset_notice: boolean;
   /** 装備しているサーバーの品物 */
   equipment: RpgEquipment;
-  /** 装備による上乗せ（武器・防具） */
+  /** 装備による上乗せ（武器・防具・魔装具の基礎＋強化＋刻印） */
   gear_bonus: RpgAlloc;
+  /** 装備による素早さの上乗せ（武器・防具・魔装具の spd ＋ 刻印 spd） */
+  gear_spd: number;
   /** 装備しているがランクが足りず、今は効いていない枠（ランクが戻れば効く） */
-  gear_blocked: ('weapon' | 'armor' | 'title')[];
+  gear_blocked: ('weapon' | 'armor' | 'accessory' | 'title')[];
   /** 魔導書で覚えた魔法（id は srv_<魔導書の item_id>） */
   spells: RpgLearnedSpell[];
   /** 派閥（ロールと役職ランクから決まる） */
@@ -579,22 +614,24 @@ export interface RpgProfileView {
   endure_once: boolean;
   /** 1ターン目の先制補正（雷の派閥 0.2） */
   first_strike_bonus: number;
-  /** 回復魔法の倍率（光・妖聖 1.15） */
+  /** 回復倍率（光・妖聖 1.15 ＋ 装着中刻印の加算） */
   heal_rate: number;
 }
 
 export type RpgLearnedSpell = RpgSpellSpec & { id: string };
 
 export interface RpgEquipment {
-  weapon: RpgItemDef | null;
-  armor: RpgItemDef | null;
+  weapon: RpgEquippedGear | null;
+  armor: RpgEquippedGear | null;
+  accessory: RpgEquippedGear | null;
   title: RpgItemDef | null;
 }
 
-export const EMPTY_EQUIPMENT: RpgEquipment = { weapon: null, armor: null, title: null };
+export const EMPTY_EQUIPMENT: RpgEquipment = { weapon: null, armor: null, accessory: null, title: null };
 export interface EquipIds {
   weapon: string | null;
   armor: string | null;
+  accessory: string | null;
   title: string | null;
 }
 
@@ -631,6 +668,20 @@ async function readFaction(
   };
 }
 
+/** ショップ割引・交換所などから現在有効な派閥だけを読む */
+export async function readUserFaction(
+  pool: Pool,
+  guildId: string,
+  userId: string,
+  settings: RpgSettings,
+  rank: RpgRank,
+  roles: string[],
+  downgraded = false
+): Promise<RpgFactionState> {
+  await ensureRpgSchema(pool);
+  return (await readFaction(pool, guildId, userId, settings, rank, roles, downgraded)).faction;
+}
+
 const profileView = (
   vcLevel: number,
   alloc: RpgAlloc,
@@ -639,25 +690,29 @@ const profileView = (
   eq: EquipState,
   spells: RpgLearnedSpell[],
   fs: FactionState
-): RpgProfileView => ({
-  vc_level: vcLevel,
-  available: availablePoints(vcLevel, settings.points_per_level),
-  alloc,
-  bonus: allocBonus(alloc, settings.stat_gain),
-  reset_notice: reset,
-  equipment: eq.equipment,
-  gear_bonus: gearBonus([eq.equipment.weapon, eq.equipment.armor]),
-  gear_blocked: eq.blocked,
-  spells,
-  faction: fs.faction,
-  faction_options: fs.options,
-  faction_bonus: factionBonus(fs.faction, fs.darkStyle),
-  faction_skill: factionSkill(fs.faction),
-  dark_style: fs.darkStyle,
-  endure_once: factionEndureOnce(fs.faction),
-  first_strike_bonus: factionFirstStrikeBonus(fs.faction),
-  heal_rate: factionHealRate(fs.faction),
-});
+): RpgProfileView => {
+  const gearTotal = totalGearBonus([eq.equipment.weapon, eq.equipment.armor, eq.equipment.accessory]);
+  return {
+    vc_level: vcLevel,
+    available: availablePoints(vcLevel, settings.points_per_level),
+    alloc,
+    bonus: allocBonus(alloc, settings.stat_gain),
+    reset_notice: reset,
+    equipment: eq.equipment,
+    gear_bonus: gearTotal.stats,
+    gear_spd: gearTotal.spd,
+    gear_blocked: eq.blocked,
+    spells,
+    faction: fs.faction,
+    faction_options: fs.options,
+    faction_bonus: factionBonus(fs.faction, fs.darkStyle),
+    faction_skill: factionSkill(fs.faction),
+    dark_style: fs.darkStyle,
+    endure_once: factionEndureOnce(fs.faction),
+    first_strike_bonus: factionFirstStrikeBonus(fs.faction),
+    heal_rate: Number((factionHealRate(fs.faction) + gearTotal.heal_rate).toFixed(4)),
+  };
+};
 
 /** 覚えた魔導書の item_id の一覧 */
 export async function readSpellIds(q: Queryable, guildId: string, userId: string, lock = false): Promise<string[]> {
@@ -687,16 +742,23 @@ async function readLearnedSpells(q: Queryable, guildId: string, userId: string):
 
 const idOrNull = (v: unknown) => (v === null || v === undefined ? null : String(v));
 
-/** 装備している持ち物の ID（rpg_profiles） */
 /** 装備の順番待ち（装備する・出品する・取引の取り消しが同じ人の装備を同時に読み書きしないように）。トランザクションの中で呼ぶ */
 export async function lockEquip(q: Queryable, guildId: string, userId: string): Promise<void> {
   await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`equip:${guildId}:${userId}`]);
 }
 
 export async function readEquipIds(q: Queryable, guildId: string, userId: string): Promise<EquipIds> {
-  const r = await q.query('SELECT equip_weapon, equip_armor, equip_title FROM rpg_profiles WHERE guild_id = $1 AND user_id = $2', [guildId, userId]);
+  const r = await q.query('SELECT equip_weapon, equip_armor, equip_accessory, equip_title FROM rpg_profiles WHERE guild_id = $1 AND user_id = $2', [
+    guildId,
+    userId,
+  ]);
   const row = r.rows[0] ?? {};
-  return { weapon: idOrNull(row.equip_weapon), armor: idOrNull(row.equip_armor), title: idOrNull(row.equip_title) };
+  return {
+    weapon: idOrNull(row.equip_weapon),
+    armor: idOrNull(row.equip_armor),
+    accessory: idOrNull(row.equip_accessory),
+    title: idOrNull(row.equip_title),
+  };
 }
 
 /**
@@ -704,17 +766,26 @@ export async function readEquipIds(q: Queryable, guildId: string, userId: string
  * 今のランクで装備できない品物（降格・運営がランクを上げた）は効かせず blocked に入れる。記録は消さない。
  */
 async function readEquipment(q: Queryable, guildId: string, userId: string, ids: EquipIds, rank: RpgRank): Promise<EquipState> {
-  const want = [ids.weapon, ids.armor, ids.title].filter((v): v is string => !!v);
+  const want = [ids.weapon, ids.armor, ids.accessory, ids.title].filter((v): v is string => !!v);
   if (!want.length) return { equipment: { ...EMPTY_EQUIPMENT }, blocked: [] };
   const r = await q.query(
-    `SELECT i.id::text AS inv_id, d.data FROM rpg_inventory i
+    `SELECT i.id::text AS inv_id, i.enhance_lv, i.enchant_id, d.data FROM rpg_inventory i
        JOIN rpg_item_defs d ON d.guild_id = i.guild_id AND d.id = i.item_id
       WHERE i.guild_id = $1 AND i.user_id = $2 AND i.id = ANY($3::bigint[])`,
     [guildId, userId, want]
   );
-  const byId = new Map(r.rows.map((row: any) => [String(row.inv_id), sanitizeItemDef(row.data)]));
+  const byId = new Map<string, RpgEquippedGear | null>(
+    r.rows.map((row: any) => {
+      const def = sanitizeItemDef(row.data);
+      if (!def) return [String(row.inv_id), null];
+      const enhance_lv = Math.max(0, Math.floor(Number(row.enhance_lv) || 0));
+      const enchant_id = isEnchantId(row.enchant_id) ? row.enchant_id : null;
+      const gear: RpgEquippedGear = enhance_lv > 0 || enchant_id ? { ...def, enhance_lv, enchant_id } : def;
+      return [String(row.inv_id), gear];
+    })
+  );
   const blocked: EquipState['blocked'] = [];
-  const pick = (id: string | null, type: 'weapon' | 'armor' | 'title') => {
+  const pick = (id: string | null, type: 'weapon' | 'armor' | 'accessory' | 'title') => {
     const d = id ? byId.get(id) : null;
     if (!d || d.type !== type) return null;
     if (!rankAtLeast(rank, d.min_rank)) {
@@ -723,7 +794,12 @@ async function readEquipment(q: Queryable, guildId: string, userId: string, ids:
     }
     return d;
   };
-  const equipment = { weapon: pick(ids.weapon, 'weapon'), armor: pick(ids.armor, 'armor'), title: pick(ids.title, 'title') };
+  const equipment: RpgEquipment = {
+    weapon: pick(ids.weapon, 'weapon'),
+    armor: pick(ids.armor, 'armor'),
+    accessory: pick(ids.accessory, 'accessory'),
+    title: pick(ids.title, 'title'),
+  };
   return { equipment, blocked };
 }
 
