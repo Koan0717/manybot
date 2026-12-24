@@ -184,11 +184,12 @@ export default function RpgCraft({ guildId, reloadKey, onCrafted }: { guildId: s
 
             const useRadial = active.inputs.length <= RADIAL_MAX;
             const cx = 50;
-            const cy = 55;
+            const cy = 50;
             const rx = 34;
-            const ry = 36;
+            const ry = 31;
+            const startAngle = active.inputs.length === 2 ? Math.PI : -Math.PI / 2;
             const positioned = active.inputs.map((inp, idx) => {
-              const angle = -Math.PI / 2 + (2 * Math.PI * idx) / Math.max(1, active.inputs.length);
+              const angle = startAngle + (2 * Math.PI * idx) / Math.max(1, active.inputs.length);
               return {
                 inp,
                 item: itemOf(inp.item_id),
@@ -202,36 +203,34 @@ export default function RpgCraft({ guildId, reloadKey, onCrafted }: { guildId: s
               <div className="space-y-3">
                 {useRadial ? (
                   <div
-                    className="relative h-[410px] rounded-2xl border border-zinc-700/70 overflow-hidden"
+                    className="relative h-[480px] rounded-2xl border border-zinc-700/70 overflow-hidden"
                     style={{
                       background: 'radial-gradient(circle at center, rgba(245,158,11,0.12) 0%, rgba(9,9,11,0.96) 70%)',
                     }}
                   >
                     <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
                       <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill="none" stroke="rgba(245,158,11,0.18)" strokeWidth="0.4" strokeDasharray="1.5 1.5" />
-                      {positioned.map((p) => {
-                        const ok = p.have >= p.inp.qty;
-                        return (
-                          <line
-                            key={p.inp.item_id}
-                            x1={cx}
-                            y1={cy}
-                            x2={p.x}
-                            y2={p.y}
-                            stroke={ok ? 'rgba(16,185,129,0.65)' : 'rgba(244,63,94,0.45)'}
-                            strokeWidth="0.6"
-                            strokeDasharray={ok ? undefined : '1.4 1.2'}
-                          />
-                        );
-                      })}
+                      {positioned.map((p) => (
+                        <line
+                          key={p.inp.item_id}
+                          x1={cx}
+                          y1={cy}
+                          x2={p.x}
+                          y2={p.y}
+                          stroke="rgba(16,185,129,0.65)"
+                          strokeWidth="0.6"
+                        />
+                      ))}
                     </svg>
 
                     <div
                       className="absolute z-10 flex flex-col items-center gap-1.5 text-center"
                       style={{ left: `${cx}%`, top: `${cy}%`, transform: 'translate(-50%, -50%)' }}
                     >
-                      <RpgItemIcon item={out} size="lg" />
-                      <div className="text-sm font-black text-white">
+                      <div className="rounded-2xl bg-zinc-950">
+                        <RpgItemIcon item={out} size="lg" />
+                      </div>
+                      <div className="px-2 py-0.5 rounded bg-zinc-950/95 text-sm font-black text-white">
                         {out.name}
                         {active.output.qty > 1 ? ` ×${active.output.qty}` : ''}
                       </div>
@@ -252,8 +251,10 @@ export default function RpgCraft({ guildId, reloadKey, onCrafted }: { guildId: s
                           className="absolute z-10 flex flex-col items-center gap-1 text-center w-24"
                           style={{ left: `${p.x}%`, top: `${p.y}%`, transform: 'translate(-50%, -50%)' }}
                         >
-                          <RpgItemIcon item={p.item} size="md" />
-                          <span className="text-[11px] font-bold text-white leading-tight drop-shadow">{p.item.name}</span>
+                          <div className="rounded-xl bg-zinc-950">
+                            <RpgItemIcon item={p.item} size="md" />
+                          </div>
+                          <span className="px-1.5 py-0.5 rounded bg-zinc-950/95 text-[11px] font-bold text-white leading-tight">{p.item.name}</span>
                           <span
                             className={`px-2 py-0.5 rounded-full text-[10px] font-black border bg-zinc-950/90 ${
                               ok ? 'text-emerald-300 border-emerald-500/50' : 'text-rose-300 border-rose-500/45'
