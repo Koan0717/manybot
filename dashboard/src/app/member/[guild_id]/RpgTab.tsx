@@ -12,7 +12,6 @@ import RpgShop from './RpgShop';
 import RpgCraft from './RpgCraft';
 import RpgArena from './RpgArena';
 import RpgFaction from './RpgFaction';
-import RpgMarket from './RpgMarket';
 import RpgEndgame from './RpgEndgame';
 import { CHAPTER_LABELS, RPG_MILESTONES } from '@/lib/rpg/shared';
 import type { RpgCharacter, RpgSave, RpgSettings } from '@/lib/rpg/shared';
@@ -159,15 +158,6 @@ export default function RpgTab({ guildId, info, onProfile }: { guildId: string; 
         }}
       />
 
-      <RpgMarket
-        guildId={guildId}
-        currencyName={info.currency_name}
-        reloadKey={itemsKey}
-        onChanged={() => {
-          setItemsKey((k) => k + 1);
-          setShopKey((k) => k + 1);
-        }}
-      />
 
       <RpgArena guildId={guildId} />
 

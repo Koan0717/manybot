@@ -148,7 +148,7 @@ describe('工房と魔導書', () => {
     });
     const btn = screen.getByRole('button', { name: /鉄の剣を作る/ });
     expect((btn as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/鉄鉱石 1\/4/)).toBeTruthy();
+    expect(screen.getByText('1/4')).toBeTruthy();
     expect(screen.getAllByText(/素材が足りません/).length).toBeGreaterThan(0);
   });
 
@@ -159,11 +159,14 @@ describe('工房と魔導書', () => {
     const inv0 = count('GET /api/member/guilds/1/rpg/inventory');
     const shop0 = count('GET /api/member/guilds/1/rpg/shop');
     await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /フロストの書/ }));
+    });
+    await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /フロストの書を作る/ }));
     });
     expect(state.bodies).toContainEqual({ path: '/api/member/guilds/1/rpg/craft', body: { recipe_id: 'r_frost' } });
-    // 持ち物カードと市場カード（出品の候補）が読み直す
-    expect(count('GET /api/member/guilds/1/rpg/inventory')).toBe(inv0 + 2);
+    // 持ち物カードが読み直す
+    expect(count('GET /api/member/guilds/1/rpg/inventory')).toBe(inv0 + 1);
     expect(count('GET /api/member/guilds/1/rpg/shop')).toBe(shop0 + 1);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /使って覚える/ }));
