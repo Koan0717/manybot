@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { Compass, Crown, Flame, Loader2, Lock, Shield, Skull, Sparkles, Swords, Trophy } from 'lucide-react';
 import { memberFetch } from '@/lib/memberClient';
 import { STATUS_LABELS } from '@/lib/rpg/endgame';
+import { FACTION_DEFS, isRpgFaction } from '@/lib/rpg/factions';
 import type { LabyrinthView } from '@/lib/rpg/labyrinthServer';
 import type { RaidView } from '@/lib/rpg/raidServer';
 import type { ColosseumView } from '@/lib/rpg/colosseumServer';
@@ -445,6 +446,28 @@ export default function RpgEndgame({
               </div>
             )}
           </div>
+
+          {raid.faction_ranking && raid.faction_ranking.length > 0 && (
+            <div className="text-xs text-zinc-400">
+              <div className="font-bold text-zinc-300 mb-1">派閥対抗ダメージランキング</div>
+              <div className="grid sm:grid-cols-2 gap-1">
+                {raid.faction_ranking.map((f, i) => {
+                  const def = isRpgFaction(f.faction) ? FACTION_DEFS[f.faction] : null;
+                  const label = def ? def.shortName : '未所属';
+                  return (
+                    <div key={f.faction} className="flex justify-between items-center px-2 py-1 rounded bg-zinc-950/50 border border-zinc-800/60">
+                      <span className="flex items-center gap-1.5">
+                        <span className="text-zinc-500">{i + 1}.</span>
+                        <span style={{ color: def?.color ?? '#d4d4d8' }} className="font-bold">{label}</span>
+                        <span className="text-[10px] text-zinc-500">({f.members}人)</span>
+                      </span>
+                      <span className="font-bold text-amber-300">{f.total_damage.toLocaleString('ja-JP')} dmg</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {raid.ranking.length > 0 && (
             <div className="text-xs text-zinc-400">

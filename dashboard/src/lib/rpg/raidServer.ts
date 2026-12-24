@@ -37,6 +37,7 @@ export interface RaidView {
   allies: RaidAlly[];
   consumables: { item_id: string; name: string; qty: number; boss_only: boolean }[];
   ranking: { user_id: string; name: string; faction: string; total_damage: number }[];
+  faction_ranking: { faction: string; total_damage: number; members: number }[];
 }
 
 async function ensureWeeklyRaid(client: PoolClient | Pool, guildId: string, weekKey: string) {
@@ -94,13 +95,17 @@ export async function getRaidView(
   const raid = await ensureWeeklyRaid(pool, guildId, weekKey);
   const boss = raidBossForWeek(weekKey);
 
-  const [myR, rankR, inv] = await Promise.all([
+  const [myR, rankR, factionRankR, inv] = await Promise.all([
     pool.query(
       'SELECT total_damage, daily_date, daily_count, reward_claimed FROM rpg_raid_contributions WHERE guild_id = $1 AND week_key = $2 AND user_id = $3',
       [guildId, weekKey, userId]
     ),
     pool.query(
       'SELECT user_id::text AS user_id, display_name, faction, total_damage FROM rpg_raid_contributions WHERE guild_id = $1 AND week_key = $2 ORDER BY total_damage DESC, updated_at ASC LIMIT 10',
+      [guildId, weekKey]
+    ),
+    pool.query(
+      'SELECT faction, SUM(total_damage)::bigint AS total_damage, COUNT(*)::int AS members FROM rpg_raid_contributions WHERE guild_id = $1 AND week_key = $2 GROUP BY faction ORDER BY total_damage DESC',
       [guildId, weekKey]
     ),
     loadInventory(pool, guildId, userId),
@@ -134,6 +139,11 @@ export async function getRaidView(
         name: String(r.display_name || '冒険者'),
         faction: String(r.faction || 'none'),
         total_damage: Number(r.total_damage),
+      })),
+      faction_ranking: factionRankR.rows.map((r: any) => ({
+        faction: String(r.faction || 'none'),
+        total_damage: Number(r.total_damage),
+        members: Number(r.members),
       })),
     },
   };

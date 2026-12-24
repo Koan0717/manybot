@@ -51,6 +51,8 @@ export interface RpgSettings {
   allow_custom_avatar: boolean;
   /** 評価落ちロール所持者には RPG を非表示・利用不可にする */
   hide_rpg_for_downgraded: boolean;
+  /** レイド告知を送る Discord チャンネルID（未設定なら null） */
+  raid_notify_channel_id: string | null;
   /** VC レベルが1上がるごとにもらえる能力ポイント */
   points_per_level: number;
   /** 戦闘で素材を受け取れる1日の回数（0 で落とさない） */
@@ -84,6 +86,7 @@ export const DEFAULT_RPG_SETTINGS: RpgSettings = {
   allow_restart: true,
   allow_custom_avatar: true,
   hide_rpg_for_downgraded: true,
+  raid_notify_channel_id: null,
   points_per_level: 3,
   drop_daily_limit: 30,
   gather_cooldown_min: 60,
@@ -127,6 +130,10 @@ export function normalizeRpgSettings(raw: any): RpgSettings {
     allow_restart: typeof r.allow_restart === 'boolean' ? r.allow_restart : d.allow_restart,
     allow_custom_avatar: typeof r.allow_custom_avatar === 'boolean' ? r.allow_custom_avatar : d.allow_custom_avatar,
     hide_rpg_for_downgraded: typeof r.hide_rpg_for_downgraded === 'boolean' ? r.hide_rpg_for_downgraded : d.hide_rpg_for_downgraded,
+    raid_notify_channel_id:
+      typeof r.raid_notify_channel_id === 'string' && /^\d{17,20}$/.test(r.raid_notify_channel_id.trim())
+        ? r.raid_notify_channel_id.trim()
+        : null,
     points_per_level: int(r.points_per_level, d.points_per_level, 0, 20),
     drop_daily_limit: int(r.drop_daily_limit, d.drop_daily_limit, 0, 200),
     gather_cooldown_min: int(r.gather_cooldown_min, d.gather_cooldown_min, 5, 1440),

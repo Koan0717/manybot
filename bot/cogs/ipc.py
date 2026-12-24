@@ -368,6 +368,17 @@ class IPC(commands.Cog):
                         await database.delete_panel_request(req_id, guild_id)
                         continue
 
+                    if panel_type == "rpg_raid_notify":
+                        # RPG のレイドボス状況を指定チャンネルへ告知する
+                        try:
+                            from cogs.rpg_notify import notify_raid_announcement
+                            ok = await notify_raid_announcement(guild, channel_id)
+                            print(f"[IPC] Raid announcement sent={ok} for guild {guild_id} ch={channel_id}")
+                        except Exception as e:
+                            print(f"[IPC ERROR] Failed to send RPG raid announcement: {e}")
+                        await database.delete_panel_request(req_id, guild_id)
+                        continue
+
                     if panel_type == "eval_report":
                         try:
                             from cogs.eval_report import post_eval_report_panel
