@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Ban, ChevronLeft, ChevronRight, ClipboardList, LayoutGrid, List, Loader2, Pencil, Store, Trash2, Wrench, X } from 'lucide-react';
+import { ArrowLeft, Ban, Check, ChevronLeft, ChevronRight, ClipboardList, LayoutGrid, List, Loader2, Minus, Pencil, Plus, Search, Store, Trash2, Wrench, X } from 'lucide-react';
 import RpgItemIcon from '@/components/RpgItemIcon';
 import { memberFetch } from '@/lib/memberClient';
 import { FACTION_DEFS } from '@/lib/rpg/factions';
-import { RPG_ITEM_TYPE_LABELS } from '@/lib/rpg/items';
+import { RPG_ITEM_TYPE_LABELS, type RpgItemDef } from '@/lib/rpg/items';
 import type { RpgShopListing } from '@/lib/rpg/shop';
 import { PURCHASE_SHOP_IDS, SHOP_DEFS, defaultShopIdForItemType, type RpgShopId } from '@/lib/rpg/shops';
 import type { StaffView } from '@/lib/rpg/staff';
@@ -47,11 +47,20 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
   const [busy, setBusy] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [banUser, setBanUser] = useState('');
-  const [newItem, setNewItem] = useState('');
-  const [newPrice, setNewPrice] = useState('');
-  const [newShopId, setNewShopId] = useState<RpgShopId>('arms_forge');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [page, setPage] = useState(0);
+
+  // アイテム追加モーダル（マス目から複数選択してまとめて追加）
+  type DraftAddItem = { item: RpgItemDef; shop_id: RpgShopId; price: number; stock: number | null };
+  const [addOpen, setAddOpen] = useState(false);
+  const [addQuery, setAddQuery] = useState('');
+  const [addPage, setAddPage] = useState(0);
+  const [addDrafts, setAddDrafts] = useState<DraftAddItem[]>([]);
+  const [picking, setPicking] = useState<RpgItemDef | null>(null);
+  const [pickShopId, setPickShopId] = useState<RpgShopId>('arms_forge');
+  const [pickPrice, setPickPrice] = useState('100');
+  const [pickUnlimited, setPickUnlimited] = useState(true);
+  const [pickStock, setPickStock] = useState('1');
 
   // 編集モーダル
   const [editing, setEditing] = useState<RpgShopListing | null>(null);
@@ -104,6 +113,105 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
     setEditPrice(String(l.price));
     setEditStock(l.stock === null ? '' : String(l.stock));
     setEditActive(l.is_active);
+  };
+
+  const openAddModal = () => {
+    setAddOpen(true);
+    setAddQuery('');
+    setAddPage(0);
+    setPicking(null);
+  };
+
+  const openPickItem = (it: RpgItemDef) => {
+    const existing = addDrafts.find((d) => d.item.id === it.id);
+    setPicking(it);
+    setPickShopId(existing?.shop_id ?? defaultShopIdForItemType(it.type));
+    setPickPrice(String(existing?.price ?? 100));
+    if (existing && existing.stock !== null) {
+      setPickUnlimited(false);
+      setPickStock(String(existing.stock));
+    } else {
+      setPickUnlimited(true);
+      setPickStock('1');
+    }
+  };
+
+  const savePickToDraft = () => {
+    if (!picking) return;
+    const p = Number(pickPrice);
+    if (!Number.isInteger(p) || p < 1) {
+      toast.error('値段は 1 以上の整数で決めてください');
+      return;
+    }
+    let st: number | null = null;
+    if (!pickUnlimited) {
+      const s = Number(pickStock);
+      if (!Number.isInteger(s) || s < 1) {
+        toast.error('個数は 1 以上の整数で決めてください');
+        return;
+      }
+      st = s;
+    }
+    setAddDrafts((cur) => {
+      const idx = cur.findIndex((d) => d.item.id === picking.id);
+      const nextItem: DraftAddItem = { item: picking, shop_id: pickShopId, price: p, stock: st };
+      if (idx >= 0) {
+        const copy = [...cur];
+        copy[idx] = nextItem;
+        return copy;
+      }
+      return [...cur, nextItem];
+    });
+    setPicking(null);
+  };
+
+  const submitAddDrafts = async () => {
+    if (addDrafts.length === 0) return;
+    setBusy('add_batch');
+    const failed: DraftAddItem[] = [];
+    let okCount = 0;
+    try {
+      for (const d of addDrafts) {
+        const res = await memberFetch(`/api/member/guilds/${guildId}/rpg/staff`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'shop_save',
+            id: null,
+            listing: {
+              item_id: d.item.id,
+              shop_id: d.shop_id,
+              faction_only: null,
+              price: d.price,
+              stock: d.stock,
+              min_rank: 'none',
+              sort: 0,
+              is_active: true,
+            },
+          }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          failed.push(d);
+          toast.error(`${d.item.name}: ${body.error || `HTTP ${res.status}`}`);
+        } else {
+          okCount++;
+        }
+      }
+      if (okCount > 0) {
+        toast.success(`${okCount} 件を運営ショップに追加しました`);
+        await load();
+      }
+      setAddDrafts(failed);
+      if (failed.length === 0) {
+        setAddOpen(false);
+        setPicking(null);
+      }
+    } catch (e: any) {
+      toast.error(e?.message || '追加できませんでした');
+    } finally {
+      setBusy(null);
+    }
   };
 
   if (denied) return <div className={`${card} text-sm text-zinc-400`}>{denied}</div>;
@@ -289,64 +397,284 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
           <p className="text-xs text-zinc-500">まだ何も並んでいません。</p>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-zinc-800 pt-3">
-          <select
-            aria-label="足す品物"
-            value={newItem}
-            onChange={(e) => {
-              const id = e.target.value;
-              setNewItem(id);
-              const found = view.items.find((x) => x.id === id);
-              if (found) setNewShopId(defaultShopIdForItemType(found.type));
-            }}
-            className={input}
-          >
-            <option value="">品物を選ぶ</option>
-            {view.items.map((it) => (
-              <option key={it.id} value={it.id}>
-                {it.name}
-              </option>
-            ))}
-          </select>
-          <select aria-label="足す店舗" value={newShopId} onChange={(e) => setNewShopId(e.target.value as RpgShopId)} className={input}>
-            {PURCHASE_SHOP_IDS.map((sid) => (
-              <option key={sid} value={sid}>
-                {SHOP_DEFS[sid].name}
-              </option>
-            ))}
-          </select>
-          <input
-            aria-label="足す品物の値段"
-            type="number"
-            min={1}
-            placeholder="値段"
-            value={newPrice}
-            onChange={(e) => setNewPrice(e.target.value)}
-            className={`${input} w-24`}
-          />
+        <div className="flex items-center justify-between gap-2 border-t border-zinc-800 pt-3">
+          <span className="text-[11px] text-zinc-500">
+            {addDrafts.length > 0 ? `未追加の選択中: ${addDrafts.length} 件` : 'マス目から品物を選んで追加できます'}
+          </span>
           <button
-            disabled={!!busy || !newItem}
-            onClick={async () => {
-              const ok = await act(
-                'new',
-                {
-                  action: 'shop_save',
-                  id: null,
-                  listing: { item_id: newItem, shop_id: newShopId, faction_only: null, price: Number(newPrice), stock: null, min_rank: 'none', sort: 0, is_active: true },
-                },
-                '運営ショップに足しました'
-              );
-              if (ok) {
-                setNewItem('');
-                setNewPrice('');
-              }
-            }}
-            className={`${btn} bg-emerald-600 hover:bg-emerald-500 text-white`}
+            type="button"
+            disabled={!!busy}
+            onClick={openAddModal}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-black text-white transition"
           >
-            足す
+            <Plus className="w-4 h-4" />
+            追加する
           </button>
         </div>
       </div>
+
+      {/* アイテム追加モーダル（マス目表示＋複数選択カート） */}
+      {addOpen && (() => {
+        const q = addQuery.trim().toLowerCase();
+        const candidates = view.items.filter(
+          (it) => !q || it.name.toLowerCase().includes(q) || RPG_ITEM_TYPE_LABELS[it.type].toLowerCase().includes(q)
+        );
+        const addTotalPages = Math.max(1, Math.ceil(candidates.length / PAGE_SIZE));
+        const safeAddPage = Math.min(addPage, addTotalPages - 1);
+        const pageCandidates = candidates.slice(safeAddPage * PAGE_SIZE, (safeAddPage + 1) * PAGE_SIZE);
+        const draftMap = new Map(addDrafts.map((d) => [d.item.id, d]));
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" onClick={() => setAddOpen(false)}>
+            <div
+              className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl bg-zinc-900 border border-zinc-700 p-5 space-y-4 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  {picking && (
+                    <button
+                      type="button"
+                      onClick={() => setPicking(null)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-white"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" /> 戻る
+                    </button>
+                  )}
+                  <h3 className="text-sm font-black text-white">
+                    {picking ? `${picking.name} の設定` : '運営ショップにアイテムを追加'}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAddOpen(false)}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
+                  aria-label="閉じる"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {picking ? (
+                <div className="space-y-4">
+                  <div className="flex flex-col items-center gap-2 pt-1">
+                    <RpgItemIcon item={picking} size="lg" />
+                    <div className="text-lg font-black text-white text-center">{picking.name}</div>
+                    <span className="px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300 text-[10px] font-bold">
+                      {RPG_ITEM_TYPE_LABELS[picking.type]}
+                    </span>
+                    {picking.desc && (
+                      <p className="text-xs text-zinc-400 text-center leading-relaxed max-w-sm">{picking.desc}</p>
+                    )}
+                  </div>
+
+                  <div className="space-y-3 rounded-2xl bg-zinc-950/80 border border-zinc-800 p-4">
+                    <label className="flex items-center justify-between gap-2 text-xs text-zinc-300">
+                      <span>店舗</span>
+                      <select
+                        aria-label="足す店舗"
+                        value={pickShopId}
+                        onChange={(e) => setPickShopId(e.target.value as RpgShopId)}
+                        className={`${input} max-w-[220px]`}
+                      >
+                        {PURCHASE_SHOP_IDS.map((sid) => (
+                          <option key={sid} value={sid}>
+                            {SHOP_DEFS[sid].name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="flex items-center justify-between gap-2 text-xs text-zinc-300">
+                      <span>値段（{currencyName}）</span>
+                      <input
+                        aria-label="足す品物の値段"
+                        type="number"
+                        min={1}
+                        value={pickPrice}
+                        onChange={(e) => setPickPrice(e.target.value)}
+                        className={`${input} w-32 text-right`}
+                      />
+                    </label>
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs text-zinc-300">
+                        <span>個数（在庫）</span>
+                        <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
+                          <input
+                            type="checkbox"
+                            checked={pickUnlimited}
+                            onChange={(e) => setPickUnlimited(e.target.checked)}
+                          />
+                          無制限
+                        </label>
+                      </div>
+                      {!pickUnlimited && (
+                        <div className="flex items-center justify-center gap-3 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setPickStock((s) => String(Math.max(1, (Number(s) || 1) - 1)))}
+                            className="w-9 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center text-white"
+                            aria-label="個数を減らす"
+                          >
+                            <Minus className="w-4 h-4" />
+                          </button>
+                          <input
+                            aria-label="足す品物の個数"
+                            type="number"
+                            min={1}
+                            value={pickStock}
+                            onChange={(e) => setPickStock(e.target.value)}
+                            className={`${input} w-24 text-center font-bold`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setPickStock((s) => String((Number(s) || 0) + 1))}
+                            className="w-9 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center text-white"
+                            aria-label="個数を増やす"
+                          >
+                            <Plus className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={savePickToDraft}
+                    className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-xs font-black text-white flex items-center justify-center gap-1.5"
+                  >
+                    <Check className="w-4 h-4" />
+                    選択リストに入れる
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      aria-label="追加するアイテム検索"
+                      value={addQuery}
+                      onChange={(e) => {
+                        setAddQuery(e.target.value);
+                        setAddPage(0);
+                      }}
+                      placeholder="アイテム名・種類で検索"
+                      className="w-full bg-black/50 border border-zinc-700 rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder:text-zinc-500"
+                    />
+                  </div>
+
+                  {pageCandidates.length === 0 ? (
+                    <p className="text-xs text-zinc-500 text-center py-6">該当するアイテムがありません。</p>
+                  ) : (
+                    <div className="grid grid-cols-3 gap-2.5">
+                      {pageCandidates.map((it) => {
+                        const drafted = draftMap.get(it.id);
+                        return (
+                          <button
+                            key={it.id}
+                            type="button"
+                            onClick={() => openPickItem(it)}
+                            className={`relative flex flex-col items-center gap-1.5 p-2.5 rounded-2xl border text-center transition active:scale-95 ${
+                              drafted
+                                ? 'bg-emerald-500/15 border-emerald-400/70'
+                                : 'bg-zinc-950/80 border-zinc-700/80 hover:border-emerald-500/60 hover:bg-zinc-900'
+                            }`}
+                          >
+                            {drafted && (
+                              <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-emerald-500/30 text-emerald-200 text-[9px] font-black">
+                                {drafted.stock === null ? '選択中' : `${drafted.stock}個`}
+                              </span>
+                            )}
+                            <RpgItemIcon item={it} size="md" />
+                            <span className="text-xs font-bold text-white leading-tight line-clamp-2 min-h-[2rem] flex items-center">
+                              {it.name}
+                            </span>
+                            <span className="text-[10px] text-zinc-400">
+                              {drafted ? `${yen(drafted.price)} ${currencyName}` : RPG_ITEM_TYPE_LABELS[it.type]}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {addTotalPages > 1 && (
+                    <div className="flex items-center justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setAddPage((p) => Math.max(0, p - 1))}
+                        disabled={safeAddPage === 0}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-xs font-bold text-white border border-zinc-700"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" /> 前のページ
+                      </button>
+                      <span className="text-xs font-bold text-zinc-400">
+                        {safeAddPage + 1} / {addTotalPages}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setAddPage((p) => Math.min(addTotalPages - 1, p + 1))}
+                        disabled={safeAddPage >= addTotalPages - 1}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-xs font-bold text-white border border-zinc-700"
+                      >
+                        次のページ <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {/* 選択済みリスト＆まとめて追加 */}
+                  <div className="border-t border-zinc-800 pt-3 space-y-2.5">
+                    <div className="text-xs font-bold text-zinc-300">
+                      選択中のアイテム（{addDrafts.length} 件）
+                    </div>
+                    {addDrafts.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                        {addDrafts.map((d) => (
+                          <div
+                            key={d.item.id}
+                            className="inline-flex items-center gap-1.5 pl-1.5 pr-1 py-1 rounded-xl bg-zinc-950 border border-emerald-500/40 text-[11px]"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => openPickItem(d.item)}
+                              className="inline-flex items-center gap-1.5 text-white hover:text-emerald-200"
+                            >
+                              <RpgItemIcon item={d.item} size="sm" />
+                              <span className="font-bold">{d.item.name}</span>
+                              <span className="text-zinc-400">
+                                {d.stock === null ? '無制限' : `${d.stock}個`}・{yen(d.price)}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setAddDrafts((cur) => cur.filter((x) => x.item.id !== d.item.id))}
+                              className="p-0.5 rounded text-zinc-500 hover:text-rose-300"
+                              aria-label={`${d.item.name} を外す`}
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      disabled={addDrafts.length === 0 || !!busy}
+                      onClick={submitAddDrafts}
+                      className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-xs font-black text-white flex items-center justify-center gap-1.5"
+                    >
+                      {busy === 'add_batch' && <Loader2 className="w-4 h-4 animate-spin" />}
+                      {addDrafts.length > 0 ? `追加する（${addDrafts.length} 件）` : 'アイテムを選択してください'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 編集モーダル */}
       {editing && (
