@@ -292,6 +292,7 @@ class EconomyBot(commands.Bot):
             "cogs.api_notify",
             "cogs.doumori",
             "cogs.referral",
+            "cogs.rpg_bot",
         ]
         for cog in cogs_to_load:
             try:

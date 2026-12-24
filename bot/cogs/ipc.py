@@ -140,6 +140,15 @@ class IPC(commands.Cog):
                                 print(f"[IPC] Sent {n} RPG event reward notices for guild {guild_id}")
                             except Exception as e:
                                 print(f"[IPC ERROR] Failed to send RPG event reward notices: {e}")
+                        elif panel_type == "rpg_raid_notify":
+                            # RPG のレイドボス状況を指定チャンネルへ告知する
+                            try:
+                                from cogs.rpg_notify import notify_raid_announcement
+                                ch_id = int(req.get("channel_id") or 0)
+                                ok = await notify_raid_announcement(guild, ch_id)
+                                print(f"[IPC] Raid announcement sent={ok} for guild {guild_id} ch={ch_id}")
+                            except Exception as e:
+                                print(f"[IPC ERROR] Failed to send RPG raid announcement: {e}")
                         elif panel_type == "reload_call_board":
                             try:
                                 print(f"[IPC] Processed reload_call_board for guild {guild_id}")
