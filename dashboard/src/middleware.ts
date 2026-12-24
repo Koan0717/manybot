@@ -232,18 +232,59 @@ export async function middleware(request: NextRequest) {
       }
 
       // Role-based restrictions
-      if (role === 'shop' && !pathname.includes('/shop') && pathname !== `/dashboard/${guildId}`) {
+      const isReadOnly = request.method === 'GET' || request.method === 'HEAD';
+      const isCommonAuthApi = pathname.startsWith('/api/auth/');
+      const isCommonGuildReadApi =
+        isReadOnly &&
+        (pathname === `/api/guilds/${guildId}/status` ||
+          pathname === `/api/guilds/${guildId}/channels` ||
+          pathname === `/api/guilds/${guildId}/health` ||
+          pathname === `/api/guilds/${guildId}/sync-status`);
+
+      if (role === 'shop') {
+        const isAllowedShopPage =
+          pathname === `/dashboard/${guildId}` ||
+          pathname === `/dashboard/${guildId}/shop` ||
+          pathname.startsWith(`/dashboard/${guildId}/shop/`) ||
+          pathname === `/dashboard/${guildId}/rpg/shop` ||
+          pathname.startsWith(`/dashboard/${guildId}/rpg/shop/`);
+        const isAllowedShopApi =
+          isCommonAuthApi ||
+          isCommonGuildReadApi ||
+          pathname === `/api/guilds/${guildId}/shop` ||
+          pathname.startsWith(`/api/guilds/${guildId}/shop/`) ||
+          pathname === `/api/guilds/${guildId}/rpg/shop` ||
+          pathname.startsWith(`/api/guilds/${guildId}/rpg/shop/`) ||
+          (isReadOnly &&
+            (pathname === `/api/guilds/${guildId}/roles` ||
+              pathname === `/api/guilds/${guildId}/settings` ||
+              pathname === `/api/guilds/${guildId}/rpg/items`));
         if (pathname.startsWith('/api/')) {
-          return NextResponse.json({ error: 'ショップ設定の権限しかありません' }, { status: 403 });
+          if (!isAllowedShopApi) {
+            return NextResponse.json({ error: 'ショップ設定の権限しかありません' }, { status: 403 });
+          }
+        } else if (!isAllowedShopPage) {
+          return NextResponse.redirect(new URL(`/dashboard/${guildId}/shop`, request.url));
         }
-        return NextResponse.redirect(new URL(`/dashboard/${guildId}/shop`, request.url));
       }
-      
-      if (role === 'gambling' && !pathname.includes('/gambling') && pathname !== `/dashboard/${guildId}`) {
+
+      if (role === 'gambling') {
+        const isAllowedGamblingPage =
+          pathname === `/dashboard/${guildId}` ||
+          pathname === `/dashboard/${guildId}/gambling` ||
+          pathname.startsWith(`/dashboard/${guildId}/gambling/`);
+        const isAllowedGamblingApi =
+          isCommonAuthApi ||
+          isCommonGuildReadApi ||
+          pathname === `/api/guilds/${guildId}/gambling` ||
+          pathname.startsWith(`/api/guilds/${guildId}/gambling/`);
         if (pathname.startsWith('/api/')) {
-          return NextResponse.json({ error: 'ギャンブル設定の権限しかありません' }, { status: 403 });
+          if (!isAllowedGamblingApi) {
+            return NextResponse.json({ error: 'ギャンブル設定の権限しかありません' }, { status: 403 });
+          }
+        } else if (!isAllowedGamblingPage) {
+          return NextResponse.redirect(new URL(`/dashboard/${guildId}/gambling`, request.url));
         }
-        return NextResponse.redirect(new URL(`/dashboard/${guildId}/gambling`, request.url));
       }
 
       // サーバー作成（ロール・チャンネルの一括作成）はアドミンだけ
