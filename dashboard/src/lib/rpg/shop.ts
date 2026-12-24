@@ -232,18 +232,21 @@ export async function deleteListing(pool: Pool, guildId: string, id: string, onW
   });
 }
 
-export type BuyResult = { ok: true; balance: number; item: RpgItemDef; paid: number } | { ok: false; error: string; status: number };
+export type BuyResult = { ok: true; balance: number; item: RpgItemDef; paid: number; qty: number } | { ok: false; error: string; status: number };
 
-/** 1つ買う。残高・在庫・ランク・派閥限定・派閥割引をサーバー側で検証し、1トランザクションで購入する */
+/** 指定個数買う（既定 1、1..99）。残高・在庫・ランク・派閥限定・派閥割引をサーバー側で検証し、1トランザクションで購入する */
 export async function buyListing(
   pool: Pool,
   guildId: string,
   userId: string,
   listingId: string,
   rank: RpgRank,
-  faction: RpgFactionState = 'none'
+  faction: RpgFactionState = 'none',
+  rawQty = 1
 ): Promise<BuyResult> {
   if (!/^\d{1,19}$/.test(listingId)) return { ok: false, error: 'その商品はありません', status: 404 };
+  if (!isInt(rawQty, 1, 99)) return { ok: false, error: '個数は 1〜99 の整数にしてください', status: 400 };
+  const qty = rawQty;
   await ensureRpgSchema(pool);
   return withTransaction(pool, async (client) => {
     const r = await client.query(
@@ -259,7 +262,9 @@ export async function buyListing(
     }
     if (!rankAtLeast(rank, l.min_rank)) return { ok: false, error: `${RPG_RANK_LABELS[l.min_rank]}以上で買えます`, status: 403 } as const;
     if (l.stock !== null && l.stock <= 0) return { ok: false, error: '売り切れです', status: 409 } as const;
-    const { discounted_price: pay } = effectiveShopPrice(l, faction);
+    if (l.stock !== null && l.stock < qty) return { ok: false, error: `在庫が足りません（残り ${l.stock} 個）`, status: 409 } as const;
+    const { discounted_price: unitPay } = effectiveShopPrice(l, faction);
+    const pay = unitPay * qty;
     await client.query('INSERT INTO users (guild_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [guildId, userId]);
     const up = await client.query('UPDATE users SET balance = balance - $1 WHERE guild_id = $2 AND user_id = $3 AND balance >= $1 RETURNING balance', [
       pay,
@@ -267,9 +272,9 @@ export async function buyListing(
       userId,
     ]);
     if (!up.rowCount) return { ok: false, error: '通貨が足りません', status: 400 } as const;
-    if (l.stock !== null) await client.query('UPDATE rpg_shop SET stock = stock - 1 WHERE guild_id = $1 AND id = $2', [guildId, listingId]);
-    await addItems(client, guildId, userId, [{ item_id: l.item.id, qty: 1 }], new Map([[l.item.id, l.item]]), `shop:${listingId}`);
-    return { ok: true, balance: Number(up.rows[0].balance), item: l.item, paid: pay } as const;
+    if (l.stock !== null) await client.query('UPDATE rpg_shop SET stock = stock - $3 WHERE guild_id = $1 AND id = $2', [guildId, listingId, qty]);
+    await addItems(client, guildId, userId, [{ item_id: l.item.id, qty }], new Map([[l.item.id, l.item]]), `shop:${listingId}`);
+    return { ok: true, balance: Number(up.rows[0].balance), item: l.item, paid: pay, qty } as const;
   });
 }
 

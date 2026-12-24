@@ -2,12 +2,15 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
-import { Loader2, Pencil, Plus, Save, Store, Trash2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LayoutGrid, List, Loader2, Pencil, Plus, Save, Store, Trash2, X } from 'lucide-react';
+import RpgItemIcon from '@/components/RpgItemIcon';
 import { RPG_ITEM_TYPE_LABELS, RPG_RANKS, RPG_RANK_LABELS, type RpgItemDef, type RpgRank } from '@/lib/rpg/items';
 import { FACTION_DEFS, RPG_FACTIONS, type RpgFaction } from '@/lib/rpg/factions';
 import type { RpgShopListing } from '@/lib/rpg/shop';
 import { PURCHASE_SHOP_IDS, SHOP_DEFS, defaultShopIdForItemType, type RpgShopId } from '@/lib/rpg/shops';
 import { Section, adminApi, btnGhost, btnPrimary, input, loadCurrencyName } from '../ui';
+
+const PAGE_SIZE = 12;
 
 interface Form {
   id: string | null;
@@ -41,6 +44,8 @@ export default function RpgShopManager({ guildId, onCurrency }: { guildId: strin
   const [currency, setCurrency] = useState('コイン');
   const [form, setForm] = useState<Form | null>(null);
   const [saving, setSaving] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [page, setPage] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -118,6 +123,9 @@ export default function RpgShopManager({ guildId, onCurrency }: { guildId: strin
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((cur) => (cur ? { ...cur, [k]: v } : cur));
   // 編集中の出品の品物が非表示でも選べるように残す
   const choices = items.filter((i) => i.is_active || i.id === form?.item_id);
+  const totalPages = listings ? Math.max(1, Math.ceil(listings.length / PAGE_SIZE)) : 1;
+  const safePage = Math.min(page, totalPages - 1);
+  const pageListings = listings ? listings.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE) : [];
 
   return (
     <div className="space-y-6">
@@ -205,9 +213,31 @@ export default function RpgShopManager({ guildId, onCurrency }: { guildId: strin
         icon={Store}
         title="出品の一覧"
         right={
-          <button onClick={() => setForm(newForm())} disabled={!items.length} className={btnPrimary}>
-            <Plus className="w-3.5 h-3.5" /> 追加
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="inline-flex rounded-lg bg-zinc-950 border border-zinc-800 p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold transition ${
+                  viewMode === 'list' ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" /> 行表示
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold transition ${
+                  viewMode === 'grid' ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" /> マス目表示
+              </button>
+            </div>
+            <button onClick={() => setForm(newForm())} disabled={!items.length} className={btnPrimary}>
+              <Plus className="w-3.5 h-3.5" /> 追加
+            </button>
+          </div>
         }
       >
         {!listings ? (
@@ -216,30 +246,111 @@ export default function RpgShopManager({ guildId, onCurrency }: { guildId: strin
           </div>
         ) : listings.length === 0 ? (
           <p className="py-6 text-center text-sm text-zinc-500">まだ何も並んでいません。「追加」から品物を並べてください。</p>
+        ) : viewMode === 'grid' ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+              {pageListings.map((l) => (
+                <div
+                  key={l.id}
+                  className={`flex flex-col items-center gap-2 p-3 rounded-2xl border text-center ${
+                    l.is_active ? 'bg-zinc-950/80 border-zinc-700/80' : 'bg-zinc-950/40 border-zinc-800 opacity-50'
+                  }`}
+                >
+                  <RpgItemIcon item={l.item} size="md" />
+                  <div className="text-sm font-bold text-white leading-tight line-clamp-2 min-h-[2.25rem] flex items-center">
+                    {l.item.name}
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-1">
+                    {l.shop_id && SHOP_DEFS[l.shop_id] && (
+                      <span className="font-tech text-[10px] px-1.5 py-0.5 rounded bg-cyan-950/70 text-cyan-300">{SHOP_DEFS[l.shop_id].name}</span>
+                    )}
+                    {l.faction_only && (
+                      <span className="font-tech text-[10px] px-1.5 py-0.5 rounded bg-violet-950/70 text-violet-300">{FACTION_DEFS[l.faction_only].shortName}</span>
+                    )}
+                  </div>
+                  <div className="text-xs font-bold text-emerald-300">
+                    {l.price.toLocaleString('ja-JP')} {currency}
+                  </div>
+                  <div className="text-[11px] text-zinc-400">
+                    {!l.is_active ? '非表示' : l.stock === null ? '在庫 無制限' : `在庫 ${l.stock}`}
+                  </div>
+                  <div className="flex w-full gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setForm(toForm(l))}
+                      className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-white"
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> 編集
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => remove(l)}
+                      className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-red-800 text-zinc-400 hover:text-white"
+                      title="ショップから外す"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {totalPages > 1 && (
+              <div className="flex items-center justify-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  disabled={safePage === 0}
+                  className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-xs font-bold text-white border border-zinc-700"
+                >
+                  <ChevronLeft className="w-4 h-4" /> 前のページ
+                </button>
+                <span className="text-xs font-bold text-zinc-400">
+                  {safePage + 1} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+                  disabled={safePage >= totalPages - 1}
+                  className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-xs font-bold text-white border border-zinc-700"
+                >
+                  次のページ <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
         ) : (
           <ul className="divide-y divide-zinc-800">
             {listings.map((l) => (
-              <li key={l.id} className={`flex items-center justify-between gap-3 py-2 ${l.is_active ? '' : 'opacity-40'}`}>
-                <span className="flex items-center gap-2 min-w-0">
-                  <span className="w-3 h-3 rounded-sm shrink-0" style={{ background: l.item.color }} />
-                  <span className="text-white truncate">{l.item.name}</span>
-                  <span className="font-tech text-[10px] px-1.5 rounded bg-zinc-800 text-zinc-300">{RPG_ITEM_TYPE_LABELS[l.item.type]}</span>
-                  {l.shop_id && SHOP_DEFS[l.shop_id] && (
-                    <span className="font-tech text-[10px] px-1.5 rounded bg-cyan-950/70 text-cyan-300">{SHOP_DEFS[l.shop_id].name}</span>
-                  )}
-                  {l.faction_only && (
-                    <span className="font-tech text-[10px] px-1.5 rounded bg-violet-950/70 text-violet-300">{FACTION_DEFS[l.faction_only].shortName}限定</span>
-                  )}
-                  {l.min_rank !== 'none' && <span className="font-tech text-[10px] text-amber-300">{RPG_RANK_LABELS[l.min_rank]}以上</span>}
-                  {!l.is_active && <span className="font-tech text-[10px] text-zinc-400">非表示</span>}
+              <li key={l.id} className={`flex items-center justify-between gap-3 py-2.5 ${l.is_active ? '' : 'opacity-45'}`}>
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <RpgItemIcon item={l.item} size="sm" />
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-white font-bold truncate">{l.item.name}</span>
+                      <span className="font-tech text-[10px] px-1.5 rounded bg-zinc-800 text-zinc-300">{RPG_ITEM_TYPE_LABELS[l.item.type]}</span>
+                      {l.shop_id && SHOP_DEFS[l.shop_id] && (
+                        <span className="font-tech text-[10px] px-1.5 rounded bg-cyan-950/70 text-cyan-300">{SHOP_DEFS[l.shop_id].name}</span>
+                      )}
+                      {l.faction_only && (
+                        <span className="font-tech text-[10px] px-1.5 rounded bg-violet-950/70 text-violet-300">{FACTION_DEFS[l.faction_only].shortName}限定</span>
+                      )}
+                      {l.min_rank !== 'none' && <span className="font-tech text-[10px] text-amber-300">{RPG_RANK_LABELS[l.min_rank]}以上</span>}
+                      {!l.is_active && <span className="font-tech text-[10px] text-zinc-400">非表示</span>}
+                    </span>
+                  </span>
                 </span>
-                <span className="flex items-center gap-4 shrink-0">
+                <span className="flex items-center gap-3 shrink-0">
                   <span className="font-tech text-xs text-zinc-400">{l.stock === null ? '在庫 無制限' : `在庫 ${l.stock}`}</span>
-                  <span className="font-tech text-sm text-emerald-300 w-28 text-right">
+                  <span className="font-tech text-sm text-emerald-300 w-24 text-right">
                     {l.price.toLocaleString('ja-JP')} {currency}
                   </span>
-                  <button onClick={() => setForm(toForm(l))} className="text-zinc-400 hover:text-white" title="編集">
-                    <Pencil className="w-4 h-4" />
+                  <button
+                    onClick={() => setForm(toForm(l))}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-white"
+                    title="編集"
+                  >
+                    <Pencil className="w-3.5 h-3.5" /> 編集
                   </button>
                   <button onClick={() => remove(l)} className="text-zinc-400 hover:text-red-400" title="ショップから外す">
                     <Trash2 className="w-4 h-4" />

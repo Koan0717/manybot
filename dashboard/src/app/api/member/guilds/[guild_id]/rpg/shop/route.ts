@@ -43,7 +43,7 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
   }
 }
 
-/** POST /api/member/guilds/[guild_id]/rpg/shop  { listing_id }  1つ買う */
+/** POST /api/member/guilds/[guild_id]/rpg/shop  { listing_id, qty? }  指定個数買う（既定1） */
 export async function POST(request: Request, { params }: { params: { guild_id: string } }) {
   const body = await request.json().catch(() => null);
   if (typeof body?.listing_id !== 'string') return jsonError('商品の指定が不正です', 400);
@@ -52,9 +52,10 @@ export async function POST(request: Request, { params }: { params: { guild_id: s
     if (!c.ok) return c.response;
     const [rank, downgraded] = await Promise.all([c.rank(), c.downgraded()]);
     const faction = await readUserFaction(c.pool, c.guildId, c.userId, c.settings, rank, c.roles, downgraded);
-    const r = await buyListing(c.pool, c.guildId, c.userId, body.listing_id, rank, faction);
+    const qty = body.qty === undefined ? 1 : Number(body.qty);
+    const r = await buyListing(c.pool, c.guildId, c.userId, body.listing_id, rank, faction, qty);
     if (!r.ok) return jsonError(r.error, r.status);
-    return NextResponse.json({ success: true, balance: r.balance, item: r.item, paid: r.paid });
+    return NextResponse.json({ success: true, balance: r.balance, item: r.item, paid: r.paid, qty: r.qty });
   } catch (e) {
     console.error('member rpg shop POST failed:', e);
     return jsonError('買えませんでした', 500);

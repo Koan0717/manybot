@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Loader2, Repeat, Store } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Minus, Plus, Repeat, ShoppingCart, Store, X } from 'lucide-react';
+import RpgItemIcon from '@/components/RpgItemIcon';
 import { memberFetch } from '@/lib/memberClient';
 import { FACTION_DEFS, type RpgFactionState } from '@/lib/rpg/factions';
-import { BASE_ITEM_DEFS, RPG_RANK_LABELS, consumableSummary, rankAtLeast, type RpgItemDef, type RpgRank } from '@/lib/rpg/items';
+import { BASE_ITEM_DEFS, RPG_ITEM_TYPE_LABELS, RPG_RANK_LABELS, consumableSummary, rankAtLeast, type RpgItemDef, type RpgRank } from '@/lib/rpg/items';
 import type { RpgShopListing } from '@/lib/rpg/shop';
 import {
   COLORLESS_EXCHANGES,
@@ -17,6 +18,8 @@ import {
   type RpgShopId,
 } from '@/lib/rpg/shops';
 import RpgEnchant from './RpgEnchant';
+
+const PAGE_SIZE = 12;
 
 const statSummary = (it: RpgItemDef) => {
   if (it.type === 'consumable' && it.effect) return consumableSummary(it.effect);
@@ -54,6 +57,9 @@ export default function RpgShop({ guildId, reloadKey, onBought }: { guildId: str
   const [group, setGroup] = useState<RpgShopGroup | 'colorless_exchange'>('equip');
   const [shopId, setShopId] = useState<RpgShopId>('arms_forge');
   const [enchantKey, setEnchantKey] = useState(0);
+  const [page, setPage] = useState(0);
+  const [selected, setSelected] = useState<RpgShopListing | null>(null);
+  const [qty, setQty] = useState(1);
 
   const load = useCallback(async () => {
     setError('');
@@ -82,6 +88,10 @@ export default function RpgShop({ guildId, reloadKey, onBought }: { guildId: str
     }
   }, [group, faction]);
 
+  useEffect(() => {
+    setPage(0);
+  }, [group, shopId]);
+
   const selectGroup = (next: RpgShopGroup | 'colorless_exchange') => {
     setGroup(next);
     if (next !== 'colorless_exchange') {
@@ -90,32 +100,36 @@ export default function RpgShop({ guildId, reloadKey, onBought }: { guildId: str
     }
   };
 
-  const buy = async (l: RpgShopListing) => {
+  const openDetail = (l: RpgShopListing) => {
+    setSelected(l);
+    setQty(1);
+  };
+
+  const buy = async (l: RpgShopListing, buyQty: number) => {
     if (!data) return;
-    const pay = l.discounted_price ?? l.price;
-    const discNote = l.discount_pct ? `（派閥${l.discount_pct}%割引）` : '';
-    if (!confirm(`${l.item.name}を ${pay.toLocaleString('ja-JP')} ${data.currency_name}${discNote} で買いますか？`)) return;
     setBusy(l.id);
     try {
       const res = await memberFetch(`/api/member/guilds/${guildId}/rpg/shop`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ listing_id: l.id }),
+        body: JSON.stringify({ listing_id: l.id, qty: buyQty }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
-      toast.success(`${l.item.name}を買いました`);
+      const boughtQty = Number(d.qty ?? buyQty);
+      toast.success(boughtQty > 1 ? `${l.item.name}を ${boughtQty} 個買いました` : `${l.item.name}を買いました`);
       setData((cur) => {
         if (!cur) return cur;
         const nextCounts = { ...(cur.material_counts ?? {}) };
-        nextCounts[l.item.id] = (nextCounts[l.item.id] ?? 0) + 1;
+        nextCounts[l.item.id] = (nextCounts[l.item.id] ?? 0) + boughtQty;
         return {
           ...cur,
           balance: d.balance,
           material_counts: nextCounts,
-          listings: cur.listings.map((x) => (x.id === l.id && x.stock !== null ? { ...x, stock: x.stock - 1 } : x)),
+          listings: cur.listings.map((x) => (x.id === l.id && x.stock !== null ? { ...x, stock: x.stock - boughtQty } : x)),
         };
       });
+      setSelected(null);
       setEnchantKey((k) => k + 1);
       onBought?.();
     } catch (e: any) {
@@ -151,8 +165,32 @@ export default function RpgShop({ guildId, reloadKey, onBought }: { guildId: str
   const shopsInGroup =
     group === 'colorless_exchange' ? [] : (Object.keys(SHOP_DEFS) as RpgShopId[]).filter((id) => SHOP_DEFS[id].group === group);
   const filteredListings = data ? data.listings.filter((l) => (l.shop_id ?? 'arms_forge') === shopId) : [];
+  const totalPages = Math.max(1, Math.ceil(filteredListings.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pageListings = filteredListings.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
   const matCounts = data?.material_counts ?? {};
   const exchanges = data?.exchanges ?? COLORLESS_EXCHANGES;
+
+  const getBuyState = (l: RpgShopListing, q: number) => {
+    const sold = l.stock !== null && l.stock <= 0;
+    const facOk = !l.faction_only || faction === l.faction_only;
+    const rankOk = data ? rankAtLeast(data.rank, l.min_rank) : true;
+    const unitPay = l.discounted_price ?? l.price;
+    const totalPay = unitPay * q;
+    const stockShort = l.stock !== null && l.stock < q;
+    const reason = sold
+      ? '売り切れ'
+      : !facOk
+        ? `${FACTION_DEFS[l.faction_only!].name}限定`
+        : !rankOk
+          ? `${RPG_RANK_LABELS[l.min_rank]}以上で買えます`
+          : stockShort
+            ? `在庫が足りません（残り ${l.stock} 個）`
+            : data && data.balance < totalPay
+              ? '通貨が足りません'
+              : '';
+    return { sold, facOk, rankOk, unitPay, totalPay, reason };
+  };
 
   return (
     <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-4 space-y-3">
@@ -270,62 +308,180 @@ export default function RpgShop({ guildId, reloadKey, onBought }: { guildId: str
           ) : filteredListings.length === 0 ? (
             <p className="text-xs text-zinc-400">この店舗にはまだ何も並んでいません。</p>
           ) : (
-            <ul className="space-y-2">
-              {filteredListings.map((l) => {
-                const sold = l.stock !== null && l.stock <= 0;
-                const facOk = !l.faction_only || faction === l.faction_only;
-                const rankOk = rankAtLeast(data.rank, l.min_rank);
-                const pay = l.discounted_price ?? l.price;
-                const reason = sold
-                  ? '売り切れ'
-                  : !facOk
-                    ? `${FACTION_DEFS[l.faction_only!].name}限定`
-                    : !rankOk
-                      ? `${RPG_RANK_LABELS[l.min_rank]}以上で買えます`
-                      : data.balance < pay
-                        ? '通貨が足りません'
-                        : '';
-                const stat = statSummary(l.item);
-                return (
-                  <li key={l.id} className="flex items-center justify-between gap-2 text-sm">
-                    <span className="min-w-0">
-                      <span className="flex items-center gap-1.5 flex-wrap">
-                        <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: l.item.color }} />
-                        <span className="truncate font-medium">{l.item.name}</span>
-                        {stat && <span className="text-[11px] text-sky-300">{stat}</span>}
-                        {l.faction_only && (
-                          <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 text-[10px]">
-                            {FACTION_DEFS[l.faction_only].shortName}限定
-                          </span>
-                        )}
-                        {l.discount_pct ? (
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
-                            {l.discount_pct}%OFF
-                          </span>
-                        ) : null}
-                        {l.stock !== null && !sold && <span className="text-[10px] text-zinc-500">残り{l.stock}</span>}
-                      </span>
-                      <span className="block text-[11px] text-zinc-500 truncate">{reason || l.item.desc}</span>
-                    </span>
+            <div className="space-y-3">
+              {/* マス目表示（3列×最大4行＝12件/ページ） */}
+              <div className="grid grid-cols-3 gap-2.5">
+                {pageListings.map((l) => {
+                  const st = getBuyState(l, 1);
+                  const unavailable = st.sold || !st.facOk || !st.rankOk;
+                  return (
                     <button
+                      key={l.id}
                       type="button"
-                      onClick={() => buy(l)}
-                      disabled={!!reason || busy !== null}
-                      className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-xs font-bold text-white"
+                      onClick={() => openDetail(l)}
+                      className={`group relative flex flex-col items-center gap-1.5 p-2.5 rounded-2xl border text-center transition active:scale-95 ${
+                        unavailable
+                          ? 'bg-zinc-950/60 border-zinc-800 opacity-55'
+                          : 'bg-zinc-950/80 border-zinc-700/80 hover:border-emerald-500/70 hover:bg-zinc-900'
+                      }`}
                     >
-                      {busy === l.id && <Loader2 className="w-3 h-3 animate-spin" />}
                       {l.discount_pct ? (
-                        <span className="line-through opacity-60 text-[10px] mr-0.5">{l.price.toLocaleString('ja-JP')}</span>
+                        <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-300 text-[9px] font-black">
+                          -{l.discount_pct}%
+                        </span>
+                      ) : l.faction_only ? (
+                        <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-violet-500/25 text-violet-300 text-[9px] font-bold">
+                          {FACTION_DEFS[l.faction_only].shortName}
+                        </span>
                       ) : null}
-                      {pay.toLocaleString('ja-JP')} {data.currency_name}
+                      <RpgItemIcon item={l.item} size="md" />
+                      <span className="text-xs font-bold text-white leading-tight line-clamp-2 min-h-[2rem] flex items-center">
+                        {l.item.name}
+                      </span>
+                      <span className="text-[11px] font-bold text-emerald-300">
+                        {st.sold ? '売り切れ' : `${st.unitPay.toLocaleString('ja-JP')} ${data.currency_name}`}
+                      </span>
                     </button>
-                  </li>
-                );
-              })}
-            </ul>
+                  );
+                })}
+              </div>
+
+              {/* 前のページ / 次のページ */}
+              {totalPages > 1 && (
+                <div className="flex items-center justify-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => Math.max(0, p - 1))}
+                    disabled={safePage === 0}
+                    className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-xs font-bold text-white border border-zinc-700"
+                  >
+                    <ChevronLeft className="w-4 h-4" /> 前のページ
+                  </button>
+                  <span className="text-xs font-bold text-zinc-400">
+                    {safePage + 1} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+                    disabled={safePage >= totalPages - 1}
+                    className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-xs font-bold text-white border border-zinc-700"
+                  >
+                    次のページ <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
           )}
         </>
       )}
+
+      {/* アイテム詳細・購入モーダル */}
+      {selected && data && (() => {
+        const st = getBuyState(selected, qty);
+        const stat = statSummary(selected.item);
+        const maxQty = selected.stock === null ? 99 : Math.max(1, Math.min(99, selected.stock));
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" onClick={() => setSelected(null)}>
+            <div
+              className="w-full max-w-sm rounded-3xl bg-zinc-900 border border-zinc-700 p-5 space-y-4 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* 上部: アイコン */}
+              <div className="relative flex flex-col items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSelected(null)}
+                  className="absolute top-0 right-0 p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
+                  aria-label="閉じる"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+                <RpgItemIcon item={selected.item} size="lg" />
+                <div className="text-lg font-black text-white text-center">{selected.item.name}</div>
+                <div className="flex flex-wrap justify-center gap-1.5">
+                  <span className="px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300 text-[10px] font-bold">
+                    {RPG_ITEM_TYPE_LABELS[selected.item.type]}
+                  </span>
+                  {selected.shop_id && SHOP_DEFS[selected.shop_id] && (
+                    <span className="px-2 py-0.5 rounded-full bg-cyan-950/80 text-cyan-300 text-[10px] font-bold">
+                      {SHOP_DEFS[selected.shop_id].name}
+                    </span>
+                  )}
+                  {selected.faction_only && (
+                    <span className="px-2 py-0.5 rounded-full bg-violet-500/25 text-violet-300 text-[10px] font-bold">
+                      {FACTION_DEFS[selected.faction_only].name}限定
+                    </span>
+                  )}
+                  {selected.discount_pct ? (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/25 text-emerald-300 text-[10px] font-bold">
+                      派閥{selected.discount_pct}%OFF
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+
+              {/* 中部: 説明・内容 */}
+              <div className="rounded-2xl bg-zinc-950/80 border border-zinc-800 p-3.5 space-y-2 text-xs">
+                {stat && <div className="font-bold text-sky-300">{stat}</div>}
+                <p className="text-zinc-300 leading-relaxed">{selected.item.desc || '説明はありません。'}</p>
+                <div className="flex flex-wrap justify-between gap-2 pt-2 border-t border-zinc-800/80 text-zinc-400">
+                  <span>
+                    価格:{' '}
+                    {selected.discount_pct ? (
+                      <span className="line-through opacity-60 mr-1">{selected.price.toLocaleString('ja-JP')}</span>
+                    ) : null}
+                    <strong className="text-emerald-300">{st.unitPay.toLocaleString('ja-JP')} {data.currency_name}</strong>
+                  </span>
+                  <span>在庫: {selected.stock === null ? '無制限' : `残り ${selected.stock}`}</span>
+                </div>
+                {selected.min_rank !== 'none' && (
+                  <div className="text-amber-300 font-bold">条件: {RPG_RANK_LABELS[selected.min_rank]}以上</div>
+                )}
+              </div>
+
+              {/* 下部: 個数選択・購入ボタン */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between rounded-2xl bg-zinc-950/80 border border-zinc-800 px-3 py-2">
+                  <span className="text-xs font-bold text-zinc-400">個数</span>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setQty((q) => Math.max(1, q - 1))}
+                      disabled={qty <= 1 || st.sold}
+                      className="w-8 h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 flex items-center justify-center text-white"
+                      aria-label="減らす"
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <span className="w-8 text-center text-sm font-black text-white">{qty}</span>
+                    <button
+                      type="button"
+                      onClick={() => setQty((q) => Math.min(maxQty, q + 1))}
+                      disabled={qty >= maxQty || st.sold}
+                      className="w-8 h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 flex items-center justify-center text-white"
+                      aria-label="増やす"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {st.reason && <p className="text-center text-xs font-bold text-rose-300">{st.reason}</p>}
+
+                <button
+                  type="button"
+                  onClick={() => buy(selected, qty)}
+                  disabled={!!st.reason || busy !== null}
+                  className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-black text-sm flex items-center justify-center gap-2 transition"
+                >
+                  {busy === selected.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShoppingCart className="w-4 h-4" />}
+                  合計 {st.totalPay.toLocaleString('ja-JP')} {data.currency_name} で購入
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
