@@ -2,10 +2,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Hammer, Loader2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Hammer, Loader2 } from 'lucide-react';
+import RpgItemIcon from '@/components/RpgItemIcon';
 import { memberFetch } from '@/lib/memberClient';
 import type { RpgRecipe } from '@/lib/rpg/crafting';
 import { RPG_RANK_LABELS, rankAtLeast, type RpgItemDef, type RpgRank } from '@/lib/rpg/items';
+
+const RECIPE_PAGE_SIZE = 9;
+const RADIAL_MAX = 6;
 
 interface CraftData {
   recipes: RpgRecipe[];
@@ -17,13 +21,14 @@ interface CraftData {
 }
 
 /**
- * RPG の「工房」。素材を使ってレシピで品物を作る。
- * reloadKey が変わったら読み直す（素材が増えた・減ったとき）。作れたら onCrafted を呼ぶ。
+ * RPG の「工房」。完成品を中央に置き、周囲に必要な素材アイコンを円形配置（7個以上は下グリッドに自動切替）。
  */
 export default function RpgCraft({ guildId, reloadKey, onCrafted }: { guildId: string; reloadKey?: number; onCrafted?: () => void }) {
   const [data, setData] = useState<CraftData | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string>('');
+  const [page, setPage] = useState(0);
 
   const load = useCallback(async () => {
     setError('');
@@ -32,6 +37,7 @@ export default function RpgCraft({ guildId, reloadKey, onCrafted }: { guildId: s
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
       setData(d);
+      setSelectedId((cur) => (d.recipes?.some((r: RpgRecipe) => r.id === cur) ? cur : d.recipes?.[0]?.id ?? ''));
     } catch (e: any) {
       const msg = e?.message || '通信に失敗しました';
       setError(msg);
@@ -43,12 +49,23 @@ export default function RpgCraft({ guildId, reloadKey, onCrafted }: { guildId: s
     load();
   }, [load, reloadKey]);
 
-  const name = (id: string) => data?.items[id]?.name ?? id;
+  const itemOf = (id: string): RpgItemDef =>
+    data?.items[id] ?? {
+      id,
+      name: id,
+      type: 'material',
+      desc: '',
+      color: '#888888',
+      stats: { hp: 0, atk: 0, mag: 0, def: 0 },
+      min_rank: 'none',
+      is_active: true,
+    };
 
   const make = async (r: RpgRecipe) => {
     if (!data) return;
+    const out = itemOf(r.output.item_id);
     const costText = r.cost > 0 ? `（${r.cost.toLocaleString('ja-JP')} ${data.currency_name} かかります）` : '';
-    if (!confirm(`${name(r.output.item_id)}を作りますか？${costText}`)) return;
+    if (!confirm(`${out.name}を作りますか？${costText}`)) return;
     setBusy(r.id);
     try {
       const res = await memberFetch(`/api/member/guilds/${guildId}/rpg/craft`, {
@@ -68,9 +85,15 @@ export default function RpgCraft({ guildId, reloadKey, onCrafted }: { guildId: s
     }
   };
 
+  const recipes = data?.recipes ?? [];
+  const totalPages = Math.max(1, Math.ceil(recipes.length / RECIPE_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pageRecipes = recipes.slice(safePage * RECIPE_PAGE_SIZE, (safePage + 1) * RECIPE_PAGE_SIZE);
+  const active = recipes.find((r) => r.id === selectedId) ?? recipes[0] ?? null;
+
   return (
     <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-4 space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1.5 text-sm font-bold">
           <Hammer className="w-4 h-4 text-orange-300" /> 工房（素材から作る）
         </div>
@@ -80,6 +103,7 @@ export default function RpgCraft({ guildId, reloadKey, onCrafted }: { guildId: s
           </div>
         )}
       </div>
+
       {error && !data ? (
         <div className="flex items-center justify-between gap-2 text-xs text-rose-300 py-2">
           <span>読み込めませんでした: {error}</span>
@@ -91,60 +115,203 @@ export default function RpgCraft({ guildId, reloadKey, onCrafted }: { guildId: s
         <div className="flex justify-center py-4 text-zinc-500">
           <Loader2 className="w-4 h-4 animate-spin" />
         </div>
-      ) : data.recipes.length === 0 ? (
+      ) : recipes.length === 0 || !active ? (
         <p className="text-xs text-zinc-400">今は作れるレシピがありません。</p>
       ) : (
-        <ul className="space-y-2">
-          {data.recipes.map((r) => {
-            const enough = r.inputs.every((i) => (data.have[i.item_id] ?? 0) >= i.qty);
-            const rankOk = rankAtLeast(data.rank, r.min_rank);
+        <div className="space-y-3">
+          {/* レシピ選択マス目 */}
+          <div className="grid grid-cols-3 gap-2">
+            {pageRecipes.map((r) => {
+              const out = itemOf(r.output.item_id);
+              const isSelected = active.id === r.id;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setSelectedId(r.id)}
+                  className={`flex items-center gap-2 p-2 rounded-xl border text-left transition ${
+                    isSelected
+                      ? 'bg-orange-500/15 border-orange-400/70 text-white'
+                      : 'bg-zinc-950/80 border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                  }`}
+                >
+                  <RpgItemIcon item={out} size="sm" />
+                  <span className="text-xs font-bold leading-tight line-clamp-2">
+                    {out.name}
+                    {r.output.qty > 1 ? ` ×${r.output.qty}` : ''}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {totalPages > 1 && (
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+                disabled={safePage === 0}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-xs font-bold text-white border border-zinc-700"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" /> 前のページ
+              </button>
+              <span className="text-xs font-bold text-zinc-400">
+                {safePage + 1} / {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+                disabled={safePage >= totalPages - 1}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-xs font-bold text-white border border-zinc-700"
+              >
+                次のページ <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* 完成品＋周囲の素材ステージ */}
+          {(() => {
+            const out = itemOf(active.output.item_id);
+            const enough = active.inputs.every((i) => (data.have[i.item_id] ?? 0) >= i.qty);
+            const rankOk = rankAtLeast(data.rank, active.min_rank);
             const reason = !rankOk
-              ? `${RPG_RANK_LABELS[r.min_rank]}以上で作れます`
+              ? `${RPG_RANK_LABELS[active.min_rank]}以上で作れます`
               : !enough
                 ? '素材が足りません'
-                : data.balance < r.cost
+                : data.balance < active.cost
                   ? '通貨が足りません'
                   : '';
-            const out = data.items[r.output.item_id];
+
+            const useRadial = active.inputs.length <= RADIAL_MAX;
+            const cx = 50;
+            const cy = 55;
+            const rx = 34;
+            const ry = 36;
+            const positioned = active.inputs.map((inp, idx) => {
+              const angle = -Math.PI / 2 + (2 * Math.PI * idx) / Math.max(1, active.inputs.length);
+              return {
+                inp,
+                item: itemOf(inp.item_id),
+                have: data.have[inp.item_id] ?? 0,
+                x: cx + Math.cos(angle) * rx,
+                y: cy + Math.sin(angle) * ry,
+              };
+            });
+
             return (
-              <li key={r.id} className="flex items-center justify-between gap-2 text-sm">
-                <span className="min-w-0">
-                  <span className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: out?.color ?? '#888' }} />
-                    <span className="truncate">
-                      {name(r.output.item_id)}
-                      {r.output.qty > 1 ? ` ×${r.output.qty}` : ''}
-                    </span>
-                  </span>
-                  <span className="block text-[11px] text-zinc-400">
-                    {r.inputs.map((i) => {
-                      const h = data.have[i.item_id] ?? 0;
-                      return (
-                        <span key={i.item_id} className={`mr-2 ${h >= i.qty ? 'text-emerald-300' : 'text-zinc-500'}`}>
-                          {name(i.item_id)} {h}/{i.qty}
+              <div className="space-y-3">
+                {useRadial ? (
+                  <div
+                    className="relative h-[410px] rounded-2xl border border-zinc-700/70 overflow-hidden"
+                    style={{
+                      background: 'radial-gradient(circle at center, rgba(245,158,11,0.12) 0%, rgba(9,9,11,0.96) 70%)',
+                    }}
+                  >
+                    <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
+                      <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill="none" stroke="rgba(245,158,11,0.18)" strokeWidth="0.4" strokeDasharray="1.5 1.5" />
+                      {positioned.map((p) => {
+                        const ok = p.have >= p.inp.qty;
+                        return (
+                          <line
+                            key={p.inp.item_id}
+                            x1={cx}
+                            y1={cy}
+                            x2={p.x}
+                            y2={p.y}
+                            stroke={ok ? 'rgba(16,185,129,0.65)' : 'rgba(244,63,94,0.45)'}
+                            strokeWidth="0.6"
+                            strokeDasharray={ok ? undefined : '1.4 1.2'}
+                          />
+                        );
+                      })}
+                    </svg>
+
+                    <div
+                      className="absolute z-10 flex flex-col items-center gap-1.5 text-center"
+                      style={{ left: `${cx}%`, top: `${cy}%`, transform: 'translate(-50%, -50%)' }}
+                    >
+                      <RpgItemIcon item={out} size="lg" />
+                      <div className="text-sm font-black text-white">
+                        {out.name}
+                        {active.output.qty > 1 ? ` ×${active.output.qty}` : ''}
+                      </div>
+                      {active.cost > 0 ? (
+                        <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">
+                          費用 {active.cost.toLocaleString('ja-JP')} {data.currency_name}
                         </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">完成品</span>
+                      )}
+                    </div>
+
+                    {positioned.map((p) => {
+                      const ok = p.have >= p.inp.qty;
+                      return (
+                        <div
+                          key={p.inp.item_id}
+                          className="absolute z-10 flex flex-col items-center gap-1 text-center w-24"
+                          style={{ left: `${p.x}%`, top: `${p.y}%`, transform: 'translate(-50%, -50%)' }}
+                        >
+                          <RpgItemIcon item={p.item} size="md" />
+                          <span className="text-[11px] font-bold text-white leading-tight drop-shadow">{p.item.name}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-black border bg-zinc-950/90 ${
+                              ok ? 'text-emerald-300 border-emerald-500/50' : 'text-rose-300 border-rose-500/45'
+                            }`}
+                          >
+                            {p.have}/{p.inp.qty}
+                          </span>
+                        </div>
                       );
                     })}
-                    {r.cost > 0 && (
-                      <span className="text-amber-200">
-                        {r.cost.toLocaleString('ja-JP')} {data.currency_name}
-                      </span>
-                    )}
-                  </span>
-                  {reason && <span className="block text-[11px] text-zinc-500">{reason}</span>}
-                </span>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-zinc-700/70 bg-zinc-950/80 p-4 space-y-4">
+                    <div className="flex flex-col items-center gap-1.5 text-center">
+                      <RpgItemIcon item={out} size="lg" />
+                      <div className="text-sm font-black text-white">
+                        {out.name}
+                        {active.output.qty > 1 ? ` ×${active.output.qty}` : ''}
+                      </div>
+                      {active.cost > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">
+                          費用 {active.cost.toLocaleString('ja-JP')} {data.currency_name}
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                      {positioned.map((p) => {
+                        const ok = p.have >= p.inp.qty;
+                        return (
+                          <div key={p.inp.item_id} className="flex flex-col items-center gap-1 p-2 rounded-xl bg-zinc-900/70 border border-zinc-800 text-center">
+                            <RpgItemIcon item={p.item} size="sm" />
+                            <span className="text-[11px] font-bold text-white leading-tight">{p.item.name}</span>
+                            <span className={`text-[10px] font-black ${ok ? 'text-emerald-300' : 'text-rose-300'}`}>
+                              {p.have}/{p.inp.qty}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {reason && <p className="text-center text-xs font-bold text-rose-300">{reason}</p>}
+
                 <button
-                  onClick={() => make(r)}
+                  type="button"
+                  onClick={() => make(active)}
                   disabled={!!reason || busy !== null}
-                  aria-label={`${name(r.output.item_id)}を作る`}
-                  className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-40 text-xs font-bold text-white"
+                  aria-label={`${out.name}を作る`}
+                  className="w-full py-3 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-40 text-xs font-black text-white flex items-center justify-center gap-1.5"
                 >
-                  {busy === r.id && <Loader2 className="w-3 h-3 animate-spin" />} 作る
+                  {busy === active.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {out.name} を作る
                 </button>
-              </li>
+              </div>
             );
-          })}
-        </ul>
+          })()}
+        </div>
       )}
     </div>
   );

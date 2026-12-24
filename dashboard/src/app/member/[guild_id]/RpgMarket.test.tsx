@@ -1,14 +1,14 @@
 /**
- * メンバー画面「市場」カード: 出品中の一覧・買う・自分の出品の取り下げ・持ち物から出品する。
+ * メンバー画面「市場」カード: プレイヤー検索→一覧→購入モーダル、自分の出品の編集・取り下げ、新規出品。
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-hot-toast', async () => (await import('@/test/mocks')).hotToast());
 
-const herb = { id: 'herb', name: '薬草', type: 'material', rank: 'common', stats: { hp: 0, atk: 0, mag: 0, def: 0 }, desc: '', hidden: false };
-const sword = { ...herb, id: 'sword', name: '銅の剣', type: 'weapon' };
-const title = { ...herb, id: 'hero', name: '勇者', type: 'title' };
+const herb = { id: 'herb', name: '薬草', type: 'material', color: '#22c55e', rank: 'common', stats: { hp: 0, atk: 0, mag: 0, def: 0 }, desc: '', hidden: false };
+const sword = { ...herb, id: 'sword', name: '銅の剣', type: 'weapon', color: '#f59e0b' };
+const title = { ...herb, id: 'hero', name: '勇者', type: 'title', color: '#a855f7' };
 const calls: { path: string; method: string; body: any }[] = [];
 let market: any;
 
@@ -49,27 +49,51 @@ describe('市場カード', () => {
   });
   afterEach(cleanup);
 
-  it('出品中の品物と値段、自分の出品を出す', async () => {
+  it('出品者一覧・自分の出品・手数料を出す', async () => {
     await act(async () => {
       render(<RpgMarket guildId="1" currencyName="コイン" />);
     });
-    const rows = screen.getAllByRole('listitem').map((li) => li.textContent);
-    expect(rows[0]).toMatch(/薬草.*ミナ.*500 コイン/);
-    expect(rows[1]).toMatch(/銅の剣.*自分の出品.*900/);
+    expect(screen.getByText('ミナ')).toBeTruthy();
+    expect(screen.getByText(/銅の剣/)).toBeTruthy();
     expect(screen.getByText(/手数料 5%/)).toBeTruthy();
   });
 
-  it('買う・取り下げるを送る', async () => {
+  it('プレイヤーを選んで買い、自分の出品を編集・取り下げする', async () => {
     const onChanged = vi.fn();
     await act(async () => {
       render(<RpgMarket guildId="1" currencyName="コイン" onChanged={onChanged} />);
     });
+    // 出品者を開く
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /買う/ }));
+      fireEvent.click(screen.getByText('ミナ'));
+    });
+    // 商品マスを押して詳細モーダルから購入
+    await act(async () => {
+      fireEvent.click(screen.getByText('薬草'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /500 コイン で買う/ }));
     });
     expect(calls.find((c) => c.path.endsWith('/market/buy'))?.body).toEqual({ id: '30' });
+
+    // 自分の出品を編集して値段変更
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /取り下げ/ }));
+      fireEvent.click(screen.getByRole('button', { name: '編集' }));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('銅の剣 の出品価格'), { target: { value: '1200' } });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    });
+    expect(calls.find((c) => c.path.endsWith('/market/update'))?.body).toEqual({ id: '31', price: 1200 });
+
+    // 取り下げ
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '編集' }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '取り下げ' }));
     });
     expect(calls.find((c) => c.path.endsWith('/market/cancel'))?.body).toEqual({ id: '31' });
     expect(onChanged).toHaveBeenCalled();

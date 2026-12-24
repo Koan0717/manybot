@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Hammer, Loader2, Sparkles } from 'lucide-react';
+import RpgItemIcon from '@/components/RpgItemIcon';
 import { memberFetch } from '@/lib/memberClient';
 import { ENCHANT_DEFS, ENCHANT_IDS, ENHANCE_TABLE, MAX_ENHANCE_LV, isEnchantId, totalGearBonus, type RpgEnchantId } from '@/lib/rpg/enchant';
 import type { RpgOwnedItem } from '@/lib/rpg/inventory';
@@ -26,7 +27,7 @@ const bonusText = (b: { stats: { hp: number; atk: number; mag: number; def: numb
   return parts.join(' ');
 };
 
-/** 強化工房｜エンチャント（装備の +1〜+10 強化と10種の刻印付与） */
+/** 強化工房｜エンチャント（魔法陣の中央に対象装備を配置し、刻印を選んで付与） */
 export default function RpgEnchant({
   guildId,
   currencyName,
@@ -44,6 +45,7 @@ export default function RpgEnchant({
 }) {
   const [gears, setGears] = useState<RpgOwnedItem[] | null>(null);
   const [selectedId, setSelectedId] = useState<string>('');
+  const [selectedEnchant, setSelectedEnchant] = useState<RpgEnchantId>('flame');
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -94,7 +96,11 @@ export default function RpgEnchant({
   const doEnchant = async (enchantId: RpgEnchantId) => {
     if (!target) return;
     const def = ENCHANT_DEFS[enchantId];
-    if (target.enchant_id && !confirm(`現在の刻印「${isEnchantId(target.enchant_id) ? ENCHANT_DEFS[target.enchant_id].name : target.enchant_id}」を「${def.name}」で上書きしますか？`)) return;
+    if (
+      target.enchant_id &&
+      !confirm(`現在の刻印「${isEnchantId(target.enchant_id) ? ENCHANT_DEFS[target.enchant_id].name : target.enchant_id}」を「${def.name}」で上書きしますか？`)
+    )
+      return;
     setBusy(`enc:${enchantId}`);
     try {
       const res = await memberFetch(`/api/member/guilds/${guildId}/rpg/enchant`, {
@@ -132,6 +138,11 @@ export default function RpgEnchant({
   const needMatHave = nextStep ? materialCounts[nextStep.material_id] ?? 0 : 0;
   const canEnhance = !!nextStep && balance >= nextStep.cost && needMatHave >= nextStep.material_qty;
 
+  const encDef = ENCHANT_DEFS[selectedEnchant];
+  const encHave = materialCounts[encDef.material_id] ?? 0;
+  const isCurrent = target?.enchant_id === selectedEnchant;
+  const canApply = !!target && balance >= encDef.cost && encHave >= encDef.material_qty && !isCurrent;
+
   return (
     <div className="space-y-4">
       <div className="space-y-1.5">
@@ -159,9 +170,61 @@ export default function RpgEnchant({
         )}
       </div>
 
+      {/* 魔法陣ステージ */}
+      {target && (
+        <div
+          className="relative h-72 rounded-2xl border border-zinc-700/70 flex flex-col items-center justify-center overflow-hidden"
+          style={{
+            background: `radial-gradient(circle at center, ${encDef.color}36 0%, rgba(9,9,11,0.94) 68%)`,
+          }}
+        >
+          <span className="absolute top-2.5 left-3 text-[10px] font-bold text-zinc-400">対象装備を魔法陣の中央に配置</span>
+
+          <svg
+            viewBox="0 0 260 260"
+            fill="none"
+            className="absolute w-64 h-64 pointer-events-none animate-[spin_28s_linear_infinite]"
+          >
+            <circle cx="130" cy="130" r="120" stroke={encDef.color} strokeOpacity="0.55" strokeWidth="1.6" />
+            <circle cx="130" cy="130" r="108" stroke={encDef.color} strokeOpacity="0.35" strokeWidth="1" strokeDasharray="6 6" />
+            <polygon points="130,22 224,184 36,184" stroke={encDef.color} strokeOpacity="0.48" strokeWidth="1.4" />
+            <polygon points="130,238 224,76 36,76" stroke={encDef.color} strokeOpacity="0.48" strokeWidth="1.4" />
+            <circle cx="130" cy="22" r="4" fill={encDef.color} />
+            <circle cx="224" cy="184" r="4" fill={encDef.color} />
+            <circle cx="36" cy="184" r="4" fill={encDef.color} />
+            <circle cx="130" cy="238" r="4" fill={encDef.color} />
+            <circle cx="224" cy="76" r="4" fill={encDef.color} />
+            <circle cx="36" cy="76" r="4" fill={encDef.color} />
+          </svg>
+
+          <svg
+            viewBox="0 0 200 200"
+            fill="none"
+            className="absolute w-48 h-48 pointer-events-none animate-[spin_20s_linear_infinite_reverse]"
+          >
+            <circle cx="100" cy="100" r="88" stroke={encDef.color} strokeOpacity="0.45" strokeWidth="1.2" strokeDasharray="3 8" />
+            <circle cx="100" cy="100" r="64" stroke={encDef.color} strokeOpacity="0.6" strokeWidth="1.4" />
+          </svg>
+
+          <div className="relative z-10 flex flex-col items-center gap-2 text-center">
+            <RpgItemIcon item={target.item} size="lg" />
+            <div className="text-sm font-black text-white drop-shadow">
+              {target.item.name}
+              {lv > 0 ? ` +${lv}` : ''}
+            </div>
+            <div
+              className="px-2.5 py-0.5 rounded-full bg-black/70 border text-[10px] font-bold"
+              style={{ borderColor: `${encDef.color}88`, color: encDef.color }}
+            >
+              付与予定: {encDef.name}（{encDef.summary}）
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 装備強化 (+1 〜 +10) */}
       <div className="rounded-xl border border-zinc-800 bg-black/30 p-3 space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200">
             <Hammer className="w-3.5 h-3.5" /> 装備強化（+{lv} / +{MAX_ENHANCE_LV}）
           </div>
@@ -194,46 +257,65 @@ export default function RpgEnchant({
         )}
       </div>
 
-      {/* 刻印（エンチャント） */}
-      <div className="rounded-xl border border-zinc-800 bg-black/30 p-3 space-y-2">
+      {/* 刻印（エンチャント）選択 */}
+      <div className="space-y-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs font-bold text-violet-300">
-            <Sparkles className="w-3.5 h-3.5" /> 刻印（エンチャント）
+            <Sparkles className="w-3.5 h-3.5" /> 付与する刻印を選ぶ
           </div>
           <span className="text-[10px] text-zinc-500">100%成功・1枠上書き</span>
         </div>
-        <ul className="space-y-2">
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {ENCHANT_IDS.map((eid) => {
             const def = ENCHANT_DEFS[eid];
-            const matsOk = (materialCounts[def.material_id] ?? 0) >= def.material_qty;
-            const canApply = balance >= def.cost && matsOk;
-            const isCurrent = target?.enchant_id === eid;
+            const have = materialCounts[def.material_id] ?? 0;
+            const current = target?.enchant_id === eid;
+            const active = selectedEnchant === eid;
             return (
-              <li key={eid} className="flex items-center justify-between gap-2 text-xs border-t border-zinc-800/70 pt-2 first:border-t-0 first:pt-0">
-                <div className="min-w-0 space-y-0.5">
+              <button
+                key={eid}
+                type="button"
+                onClick={() => setSelectedEnchant(eid)}
+                className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition ${
+                  active ? 'bg-zinc-900' : 'bg-zinc-950/80 border-zinc-800 hover:bg-zinc-900/70'
+                }`}
+                style={active ? { borderColor: def.color, boxShadow: `0 0 14px ${def.color}33` } : undefined}
+              >
+                <span
+                  className="w-3 h-3 rounded-full shrink-0"
+                  style={{ backgroundColor: def.color, boxShadow: `0 0 8px ${def.color}` }}
+                />
+                <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-bold text-white">{def.name}</span>
-                    <span className="text-[11px] text-sky-300">{def.summary}</span>
-                    {isCurrent && <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 text-[10px]">付与中</span>}
+                    <span className="text-xs font-bold text-white">{def.name}</span>
+                    {current && <span className="px-1.5 py-0.5 rounded bg-violet-500/25 text-violet-300 text-[9px] font-bold">付与中</span>}
                   </div>
-                  <div className="text-[11px] text-zinc-400">
-                    {itemName(def.material_id)}×{def.material_qty}（所持{materialCounts[def.material_id] ?? 0}） ／{' '}
-                    {def.cost.toLocaleString('ja-JP')} {currencyName}
+                  <div className="text-[10px] text-sky-300">{def.summary}</div>
+                  <div className="text-[10px] text-zinc-500">
+                    {itemName(def.material_id)}×{def.material_qty}（所持{have}） ／ {def.cost.toLocaleString('ja-JP')} {currencyName}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => doEnchant(eid)}
-                  disabled={!canApply || busy !== null}
-                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white text-xs font-bold"
-                >
-                  {busy === `enc:${eid}` && <Loader2 className="w-3 h-3 animate-spin" />}
-                  刻印する
-                </button>
-              </li>
+              </button>
             );
           })}
-        </ul>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => doEnchant(selectedEnchant)}
+          disabled={!canApply || busy !== null}
+          className="w-full py-3 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white text-xs font-black flex items-center justify-center gap-1.5 transition"
+        >
+          {busy === `enc:${selectedEnchant}` && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+          {isCurrent
+            ? `${encDef.name} は付与済みです`
+            : encHave < encDef.material_qty
+              ? `素材が足りません（${itemName(encDef.material_id)}×${encDef.material_qty}）`
+              : balance < encDef.cost
+                ? '通貨が足りません'
+                : `${encDef.name} を刻印する（${encDef.cost.toLocaleString('ja-JP')} ${currencyName}）`}
+        </button>
       </div>
     </div>
   );

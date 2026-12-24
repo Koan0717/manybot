@@ -323,3 +323,31 @@ export async function cancelListing(pool: Pool, guildId: string, me: string, lis
     return { ok: true };
   });
 }
+
+/** 自分の出品の値段を変更する（出品中のときだけ） */
+export async function updateListingPrice(
+  pool: Pool,
+  guildId: string,
+  me: string,
+  listingId: unknown,
+  rawPrice: unknown
+): Promise<{ ok: true; price: number } | Fail> {
+  if (typeof listingId !== 'string' || !ID_RE.test(listingId)) return { ok: false, error: '出品が見つかりません', status: 404 };
+  if (!isInt(rawPrice, 1, MAX_RPG_REWARD)) return { ok: false, error: `値段は 1〜${MAX_RPG_REWARD.toLocaleString('ja-JP')} で決めてください`, status: 400 };
+  const price = rawPrice;
+  await ensureRpgSchema(pool);
+  if (await isMarketBanned(pool, guildId, me)) return { ok: false, error: '市場の利用が止められています', status: 403 };
+  return withTransaction(pool, async (client): Promise<{ ok: true; price: number } | Fail> => {
+    const r = await client.query(`SELECT ${listingCols} FROM rpg_market_listings WHERE id = $1 AND guild_id = $2 AND seller_id = $3 FOR UPDATE`, [
+      listingId,
+      guildId,
+      me,
+    ]);
+    if (!r.rows[0]) return { ok: false, error: '出品が見つかりません', status: 404 };
+    const l = toListingRow(r.rows[0]);
+    if (l.status !== 'active' || l.expired) return { ok: false, error: 'もう売れたか、取り下げられました', status: 409 };
+    await client.query(`UPDATE rpg_market_listings SET price = $1 WHERE id = $2 AND guild_id = $3 AND seller_id = $4`, [price, listingId, guildId, me]);
+    await logMarket(client, guildId, l.id, 'list', me, { item_id: l.item_id, qty: l.qty, price, edited: true });
+    return { ok: true, price };
+  });
+}

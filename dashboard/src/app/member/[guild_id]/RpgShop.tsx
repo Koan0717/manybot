@@ -18,6 +18,7 @@ import {
   type RpgShopId,
 } from '@/lib/rpg/shops';
 import RpgEnchant from './RpgEnchant';
+import RpgMarket from './RpgMarket';
 
 const PAGE_SIZE = 12;
 
@@ -54,6 +55,7 @@ export default function RpgShop({ guildId, reloadKey, onBought }: { guildId: str
   const [data, setData] = useState<ShopData | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const [shopKind, setShopKind] = useState<'server' | 'player'>('server');
   const [group, setGroup] = useState<RpgShopGroup | 'colorless_exchange'>('equip');
   const [shopId, setShopId] = useState<RpgShopId>('arms_forge');
   const [enchantKey, setEnchantKey] = useState(0);
@@ -196,7 +198,7 @@ export default function RpgShop({ guildId, reloadKey, onBought }: { guildId: str
     <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-4 space-y-3">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1.5 text-sm font-bold">
-          <Store className="w-4 h-4 text-emerald-300" /> サーバーショップ
+          <Store className="w-4 h-4 text-emerald-300" /> {shopKind === 'server' ? 'サーバーショップ' : 'プレイヤーショップ'}
         </div>
         {data && (
           <div className="text-xs text-zinc-400">
@@ -206,7 +208,39 @@ export default function RpgShop({ guildId, reloadKey, onBought }: { guildId: str
         )}
       </div>
 
-      {error && !data ? (
+      <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-zinc-950 border border-zinc-800 p-1">
+        <button
+          type="button"
+          onClick={() => setShopKind('server')}
+          className={`py-2 rounded-lg text-xs font-black transition ${
+            shopKind === 'server' ? 'bg-emerald-600 text-white' : 'text-zinc-400 hover:text-white'
+          }`}
+        >
+          サーバーショップ
+        </button>
+        <button
+          type="button"
+          onClick={() => setShopKind('player')}
+          className={`py-2 rounded-lg text-xs font-black transition ${
+            shopKind === 'player' ? 'bg-amber-500 text-zinc-900' : 'text-zinc-400 hover:text-white'
+          }`}
+        >
+          プレイヤーショップ
+        </button>
+      </div>
+
+      {shopKind === 'player' ? (
+        <RpgMarket
+          guildId={guildId}
+          currencyName={data?.currency_name ?? 'コイン'}
+          reloadKey={reloadKey}
+          embedded
+          onChanged={() => {
+            load();
+            onBought?.();
+          }}
+        />
+      ) : error && !data ? (
         <div className="flex items-center justify-between gap-2 text-xs text-rose-300 py-2">
           <span>読み込めませんでした: {error}</span>
           <button type="button" onClick={load} className="shrink-0 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-bold">
