@@ -6,7 +6,7 @@
 import type { Pool } from 'pg';
 import { withTransaction } from '@/lib/casino/db';
 import { MAX_MATERIAL, addItems, itemDefMap } from './inventory';
-import { sanitizeItemDef, type RpgItemDef } from './items';
+import { isStackableType, sanitizeItemDef, type RpgItemDef } from './items';
 import { ensureRpgSchema, lockEquip, missingItemDef, readEquipIds, type Queryable } from './server';
 import { MAX_RPG_REWARD, type RpgSettings } from './shared';
 
@@ -220,7 +220,7 @@ export async function createListing(pool: Pool, guildId: string, me: string, raw
     ]);
     if (Number(c.rows[0]?.n) >= MAX_ACTIVE_LISTINGS) return { ok: false, error: `出品できるのは同時に ${MAX_ACTIVE_LISTINGS} 件までです`, status: 400 };
     const r = await client.query(
-      `SELECT i.id::text AS id, i.item_id, i.qty, d.data FROM rpg_inventory i
+      `SELECT i.id::text AS id, i.item_id, i.qty, i.enhance_lv, i.enchant_id, d.data FROM rpg_inventory i
          LEFT JOIN rpg_item_defs d ON d.guild_id = i.guild_id AND d.id = i.item_id
         WHERE i.id = $1 AND i.guild_id = $2 AND i.user_id = $3 FOR UPDATE OF i`,
       [invId, guildId, me]
@@ -230,12 +230,14 @@ export async function createListing(pool: Pool, guildId: string, me: string, raw
     const d = sanitizeItemDef(row.data);
     if (!d) return { ok: false, error: 'この品物は出品できません', status: 400 };
     if (d.type === 'title') return { ok: false, error: '称号は出品できません', status: 400 };
+    if (Number(row.enhance_lv ?? 0) > 0 || (row.enchant_id !== null && row.enchant_id !== undefined && row.enchant_id !== ''))
+      return { ok: false, error: '強化・エンチャント済みの装備は市場に出品できません', status: 400 };
     const have = Number(row.qty);
-    if (d.type !== 'material' && qty !== 1) return { ok: false, error: '武器・防具・魔導書は1個ずつ出品します', status: 400 };
+    if (!isStackableType(d.type) && qty !== 1) return { ok: false, error: '武器・防具・魔装具・魔導書は1個ずつ出品します', status: 400 };
     if (qty > have) return { ok: false, error: '数が足りません', status: 400 };
     await lockEquip(client, guildId, me);
     const eq = await readEquipIds(client, guildId, me);
-    if ([eq.weapon, eq.armor, eq.title].includes(invId)) return { ok: false, error: '装備中の品物は出品できません（外してから出してください）', status: 400 };
+    if ([eq.weapon, eq.armor, eq.accessory, eq.title].includes(invId)) return { ok: false, error: '装備中の品物は出品できません（外してから出してください）', status: 400 };
     if (qty === have) await client.query('DELETE FROM rpg_inventory WHERE id = $1', [invId]);
     else await client.query('UPDATE rpg_inventory SET qty = qty - $1 WHERE id = $2', [qty, invId]);
     const ins = await client.query(
@@ -268,7 +270,7 @@ export async function buyMarketListing(pool: Pool, guildId: string, me: string, 
       if (!item) return { ok: false, error: 'この品物は今は買えません', status: 409 };
       if (await isMarketBanned(client, guildId, l.seller_id))
         return { ok: false, error: '出品した人が市場の利用を止められているため、今は買えません', status: 409 };
-      if (item.type === 'material') {
+      if (isStackableType(item.type)) {
         // 持てる数を超えると品物だけが消えるので、先に確かめる（addItems と同じ順番待ち）
         await client.query("SELECT pg_advisory_xact_lock(hashtext($1 || ':' || $2 || ':' || $3))", [guildId, me, l.item_id]);
         const h = await client.query('SELECT COALESCE(SUM(qty), 0)::int AS n FROM rpg_inventory WHERE guild_id = $1 AND user_id = $2 AND item_id = $3', [

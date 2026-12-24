@@ -7,7 +7,7 @@ import type { Pool } from 'pg';
 import { withTransaction } from '@/lib/casino/db';
 import { idsFrom } from '@/lib/webAccess';
 import { addItems, itemDefMap, listItemDefs } from './inventory';
-import type { RpgItemDef } from './items';
+import { isStackableType, type RpgItemDef } from './items';
 import { expireListings, listingCols, lockBalances, logMarket, retryable, returnListing, toListingRow } from './market';
 import { ensureRpgSchema, lockEquip, readEquipIds, type Queryable } from './server';
 import { deleteListing, listShop, saveListing, type RpgShopListing } from './shop';
@@ -87,7 +87,7 @@ export async function revertSale(pool: Pool, guildId: string, actor: string, id:
       if (l.status !== 'sold' || !l.buyer_id) return { ok: false, error: '売れた取引だけ取り消せます', status: 409 };
       const buyer = l.buyer_id;
       const def = defs.get(l.item_id);
-      const material = def?.type === 'material';
+      const material = def ? isStackableType(def.type) : false;
 
       // 1. 買った人がまだ品物を持っているか（確かめるだけ。ここでは何も動かさない）
       if (material) await client.query("SELECT pg_advisory_xact_lock(hashtext($1 || ':' || $2 || ':' || $3))", [guildId, buyer, l.item_id]);
@@ -99,7 +99,7 @@ export async function revertSale(pool: Pool, guildId: string, actor: string, id:
       const eq = material ? null : await readEquipIds(client, guildId, buyer);
       const rows = inv.rows
         .map((x: any) => ({ id: String(x.id), qty: Number(x.qty) }))
-        .filter((x: { id: string }) => !eq || ![eq.weapon, eq.armor, eq.title].includes(x.id));
+        .filter((x: { id: string }) => !eq || ![eq.weapon, eq.armor, eq.accessory, eq.title].includes(x.id));
       const take: { id: string; qty: number; all: boolean }[] = [];
       let need = l.qty;
       for (const row of rows) {
