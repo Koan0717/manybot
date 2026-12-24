@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import TokenProvider from "./TokenProvider";
 
@@ -8,6 +8,12 @@ import { ACTIVITY_STASH_SCRIPT } from "@/lib/activityStash";
 export const metadata: Metadata = {
   title: "Many Dashboard",
   description: "Web Dashboard for Many BOT",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

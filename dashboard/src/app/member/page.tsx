@@ -229,7 +229,7 @@ export default function MemberHome() {
     const guild = state.guilds.find((g) => g.id === circleGuildId);
     const icon = guild ? guildIconUrl(guild) : null;
     return (
-      <main className="min-h-screen bg-zinc-950 text-white p-4 md:p-8 flex flex-col">
+      <main className="min-h-screen bg-zinc-950 text-white px-4 pb-4 pt-[max(3rem,calc(env(safe-area-inset-top,0px)+1rem))] md:p-8 flex flex-col">
         <div className="max-w-md w-full mx-auto">
           <header className="flex items-center gap-3 mb-10">
             <img src={state.user.avatar_url} alt="" className="w-11 h-11 rounded-full ring-2 ring-zinc-800" />
@@ -273,7 +273,7 @@ export default function MemberHome() {
   }
 
   return (
-    <main className="min-h-screen bg-zinc-950 text-white p-4 md:p-8">
+    <main className="min-h-screen bg-zinc-950 text-white px-4 pb-4 pt-[max(3rem,calc(env(safe-area-inset-top,0px)+1rem))] md:p-8">
       <div className="max-w-2xl mx-auto">
         <header className="flex items-center gap-3 mb-8">
           <img src={state.user.avatar_url} alt="" className="w-11 h-11 rounded-full ring-2 ring-zinc-800" />

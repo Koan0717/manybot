@@ -365,9 +365,9 @@ export default function RpgPage() {
   }
 
   return (
-    <main className="fixed inset-0 bg-[#07051a] text-white flex flex-col items-center select-none touch-none overflow-hidden">
-      <div className="w-full max-w-[960px] flex items-center justify-between px-3 py-2 text-xs text-zinc-400">
-        <button onClick={() => router.push(`/member/${guildId}`)} className="flex items-center gap-1 hover:text-white">
+    <main className="fixed inset-0 bg-[#07051a] text-white flex flex-col items-center select-none touch-none overflow-hidden pt-[max(2.75rem,env(safe-area-inset-top,0px))] md:pt-0 [@media(orientation:landscape)_and_(max-height:540px)]:pt-1 pb-[env(safe-area-inset-bottom,0px)]">
+      <div className="w-full max-w-[960px] flex items-center justify-between px-3 py-1 text-sm text-zinc-400">
+        <button onClick={() => router.push(`/member/${guildId}`)} className="flex items-center gap-1.5 min-h-[44px] px-2 -ml-1 rounded-lg hover:text-white active:bg-zinc-800/70 transition-colors">
           <ArrowLeft className="w-4 h-4" /> もどる
         </button>
         <span className="font-bold tracking-widest text-amber-200/80">{info?.settings.title ?? 'ELYSIA'}</span>
@@ -378,14 +378,17 @@ export default function RpgPage() {
             g.muted = !g.muted;
             setMuted(g.muted);
           }}
-          className="flex items-center gap-1 hover:text-white"
+          className="flex items-center justify-center min-w-[44px] min-h-[44px] -mr-1 rounded-lg hover:text-white active:bg-zinc-800/70 transition-colors"
           aria-label="音のオン・オフ"
         >
-          {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
         </button>
       </div>
 
-      <div className="flex-1 min-h-0 w-full flex items-center justify-center px-2">
+      <div
+        className="flex-1 min-h-0 w-full flex items-center justify-center sm:px-2"
+        style={{ containerType: 'size' }}
+      >
         {!info ? (
           <Loader2 className="w-8 h-8 animate-spin text-amber-300" />
         ) : (
@@ -393,15 +396,22 @@ export default function RpgPage() {
             ref={canvasRef}
             width={W}
             height={H}
-            className="max-w-full max-h-full border-2 border-amber-700/40 rounded"
-            style={{ imageRendering: 'pixelated', aspectRatio: `${W} / ${H}`, width: 'min(100%, calc((100dvh - 230px) * 4 / 3), 960px)' }}
+            className="border-y sm:border-2 border-amber-700/40 sm:rounded"
+            style={{
+              imageRendering: 'pixelated',
+              aspectRatio: `${W} / ${H}`,
+              width: 'min(100cqw, calc(100cqh * 4 / 3), 960px)',
+              height: 'auto',
+            }}
           />
         )}
       </div>
 
-      {/* タッチ操作のボタン（スマホ・Discordアプリ用。PCでもクリックで使える） */}
-      <div className={`w-full max-w-[640px] flex items-center justify-between px-6 pb-5 pt-2 ${touch ? '' : 'opacity-80'}`}>
-        <div className="grid grid-cols-3 grid-rows-3 w-40 h-40 gap-1">
+      {/* タッチ操作のボタン（スマホ・Discordアプリ用。横持ち時は画面下左右に半透明で重ねて表示領域を広げる） */}
+      <div
+        className={`w-full max-w-[640px] flex items-center justify-between px-4 sm:px-6 pb-4 pt-2 [@media(orientation:landscape)_and_(max-height:540px)]:fixed [@media(orientation:landscape)_and_(max-height:540px)]:inset-x-0 [@media(orientation:landscape)_and_(max-height:540px)]:bottom-0 [@media(orientation:landscape)_and_(max-height:540px)]:max-w-none [@media(orientation:landscape)_and_(max-height:540px)]:pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] [@media(orientation:landscape)_and_(max-height:540px)]:px-[max(1rem,env(safe-area-inset-left,0px))] [@media(orientation:landscape)_and_(max-height:540px)]:pointer-events-none [@media(orientation:landscape)_and_(max-height:540px)]:opacity-65 ${touch ? '' : 'opacity-80'}`}
+      >
+        <div className="grid grid-cols-3 grid-rows-3 w-40 h-40 [@media(orientation:landscape)_and_(max-height:540px)]:w-32 [@media(orientation:landscape)_and_(max-height:540px)]:h-32 gap-1 pointer-events-auto">
           <div />
           <PadButton label="▲" {...pad('up')} />
           <div />
@@ -412,23 +422,23 @@ export default function RpgPage() {
           <PadButton label="▼" {...pad('down')} />
           <div />
         </div>
-        <div className="hidden sm:block text-[11px] text-zinc-500 text-center leading-relaxed">
+        <div className="hidden sm:block [@media(orientation:landscape)_and_(max-height:540px)]:hidden text-[11px] text-zinc-500 text-center leading-relaxed">
           移動: 十字キー / WASD
           <br />
           決定・話す: Z / Enter
           <br />
           メニュー・もどる: X / Esc
         </div>
-        <div className="flex items-end gap-4">
+        <div className="flex items-end gap-4 [@media(orientation:landscape)_and_(max-height:540px)]:gap-3 pointer-events-auto">
           <button
             {...pad('b')}
-            className="w-16 h-16 rounded-full bg-sky-900/70 border-2 border-sky-500/60 text-xl font-black active:scale-95 active:bg-sky-700"
+            className="w-16 h-16 [@media(orientation:landscape)_and_(max-height:540px)]:w-14 [@media(orientation:landscape)_and_(max-height:540px)]:h-14 rounded-full bg-sky-900/70 border-2 border-sky-500/60 text-xl font-black active:scale-95 active:bg-sky-700"
           >
             B
           </button>
           <button
             {...pad('a')}
-            className="w-20 h-20 mb-6 rounded-full bg-rose-900/70 border-2 border-rose-500/60 text-2xl font-black active:scale-95 active:bg-rose-700"
+            className="w-20 h-20 mb-6 [@media(orientation:landscape)_and_(max-height:540px)]:w-16 [@media(orientation:landscape)_and_(max-height:540px)]:h-16 [@media(orientation:landscape)_and_(max-height:540px)]:mb-4 rounded-full bg-rose-900/70 border-2 border-rose-500/60 text-2xl font-black active:scale-95 active:bg-rose-700"
           >
             A
           </button>
