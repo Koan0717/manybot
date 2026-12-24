@@ -6,12 +6,16 @@ import { toast } from 'react-hot-toast';
 import { Loader2, Pencil, Plus, Save, Store, Trash2, X } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import { RPG_ITEM_TYPE_LABELS, RPG_RANKS, RPG_RANK_LABELS, type RpgItemDef, type RpgRank } from '@/lib/rpg/items';
+import { FACTION_DEFS, RPG_FACTIONS, type RpgFaction } from '@/lib/rpg/factions';
 import type { RpgShopListing } from '@/lib/rpg/shop';
+import { PURCHASE_SHOP_IDS, SHOP_DEFS, defaultShopIdForItemType, type RpgShopId } from '@/lib/rpg/shops';
 import { Section, adminApi, btnGhost, btnPrimary, input, loadCurrencyName } from '../ui';
 
 interface Form {
   id: string | null;
   item_id: string;
+  shop_id: RpgShopId;
+  faction_only: RpgFaction | '';
   price: string;
   /** 空欄 = 無制限 */
   stock: string;
@@ -23,6 +27,8 @@ interface Form {
 const toForm = (l: RpgShopListing): Form => ({
   id: l.id,
   item_id: l.item.id,
+  shop_id: l.shop_id ?? defaultShopIdForItemType(l.item.type),
+  faction_only: l.faction_only ?? '',
   price: String(l.price),
   stock: l.stock === null ? '' : String(l.stock),
   min_rank: l.min_rank,
@@ -58,15 +64,20 @@ export default function RpgShopAdminPage() {
     loadCurrencyName(guildId).then(setCurrency);
   }, [load, guildId]);
 
-  const newForm = (): Form => ({
-    id: null,
-    item_id: items.find((i) => i.is_active)?.id ?? '',
-    price: '100',
-    stock: '',
-    min_rank: 'none',
-    sort: '0',
-    is_active: true,
-  });
+  const newForm = (): Form => {
+    const first = items.find((i) => i.is_active);
+    return {
+      id: null,
+      item_id: first?.id ?? '',
+      shop_id: first ? defaultShopIdForItemType(first.type) : 'arms_forge',
+      faction_only: '',
+      price: '100',
+      stock: '',
+      min_rank: 'none',
+      sort: '0',
+      is_active: true,
+    };
+  };
 
   const intOrNull = (s: string) => (s.trim() === '' ? null : Number(s));
   const save = async () => {
@@ -81,7 +92,7 @@ export default function RpgShopAdminPage() {
     try {
       await adminApi(`/api/guilds/${guildId}/rpg/shop`, 'PUT', {
         id: form.id,
-        listing: { item_id: form.item_id, price, stock, min_rank: form.min_rank, sort, is_active: form.is_active },
+        listing: { item_id: form.item_id, shop_id: form.shop_id, faction_only: form.faction_only || null, price, stock, min_rank: form.min_rank, sort, is_active: form.is_active },
       });
       toast.success('保存しました');
       setForm(null);
@@ -123,10 +134,39 @@ export default function RpgShopAdminPage() {
           <div className="grid md:grid-cols-3 gap-4">
             <label className="block md:col-span-3">
               <span className="font-tech text-xs text-zinc-400">品物（品物ページで作ったもの）</span>
-              <select className={input} value={form.item_id} onChange={(e) => set('item_id', e.target.value)}>
+              <select
+                className={input}
+                value={form.item_id}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  const found = choices.find((x) => x.id === id);
+                  setForm((cur) => (cur ? { ...cur, item_id: id, ...(cur.id === null && found ? { shop_id: defaultShopIdForItemType(found.type) } : {}) } : cur));
+                }}
+              >
                 {choices.map((i) => (
                   <option key={i.id} value={i.id}>
                     {i.name}（{RPG_ITEM_TYPE_LABELS[i.type]}）{i.is_active ? '' : ' ※非表示'}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block md:col-span-2">
+              <span className="font-tech text-xs text-zinc-400">陳列店舗</span>
+              <select className={input} value={form.shop_id} onChange={(e) => set('shop_id', e.target.value as RpgShopId)}>
+                {PURCHASE_SHOP_IDS.map((sid) => (
+                  <option key={sid} value={sid}>
+                    {SHOP_DEFS[sid].name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="font-tech text-xs text-zinc-400">派閥限定</span>
+              <select className={input} value={form.faction_only} onChange={(e) => set('faction_only', e.target.value as RpgFaction | '')}>
+                <option value="">全派閥</option>
+                {RPG_FACTIONS.map((f) => (
+                  <option key={f} value={f}>
+                    {FACTION_DEFS[f].name}限定
                   </option>
                 ))}
               </select>
@@ -192,6 +232,12 @@ export default function RpgShopAdminPage() {
                   <span className="w-3 h-3 rounded-sm shrink-0" style={{ background: l.item.color }} />
                   <span className="text-white truncate">{l.item.name}</span>
                   <span className="font-tech text-[10px] px-1.5 rounded bg-zinc-800 text-zinc-300">{RPG_ITEM_TYPE_LABELS[l.item.type]}</span>
+                  {l.shop_id && SHOP_DEFS[l.shop_id] && (
+                    <span className="font-tech text-[10px] px-1.5 rounded bg-cyan-950/70 text-cyan-300">{SHOP_DEFS[l.shop_id].name}</span>
+                  )}
+                  {l.faction_only && (
+                    <span className="font-tech text-[10px] px-1.5 rounded bg-violet-950/70 text-violet-300">{FACTION_DEFS[l.faction_only].shortName}限定</span>
+                  )}
                   {l.min_rank !== 'none' && <span className="font-tech text-[10px] text-amber-300">{RPG_RANK_LABELS[l.min_rank]}以上</span>}
                   {!l.is_active && <span className="font-tech text-[10px] text-zinc-400">非表示</span>}
                 </span>

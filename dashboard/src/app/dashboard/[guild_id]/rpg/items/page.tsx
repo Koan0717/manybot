@@ -12,6 +12,9 @@ import {
   RPG_ITEM_TYPE_LABELS,
   RPG_RANKS,
   RPG_RANK_LABELS,
+  consumableSummary,
+  isGearType,
+  type RpgConsumableEffect,
   type RpgItemDef,
   type RpgItemType,
   type RpgSpellSpec,
@@ -29,17 +32,19 @@ const blank = (): RpgItemDef => ({
   min_rank: 'none',
   is_active: true,
 });
-const isGear = (t: RpgItemType) => t === 'weapon' || t === 'armor';
+const isGear = (t: RpgItemType) => isGearType(t);
 
 const DEFAULT_SPELL: RpgSpellSpec = { name: '', mp: 5, kind: 'attack', target: 'one', power: 20, desc: '', color: '#9ad8ff' };
 
 const spellText = (sp: RpgSpellSpec) =>
   `魔法「${sp.name}」${sp.kind === 'heal' ? '回復' : sp.target === 'all' ? '全体攻撃' : '攻撃'} 威力${sp.power} MP${sp.mp}`;
 
-const statText = (it: RpgItemDef) =>
-  RPG_STAT_KEYS.filter((k) => it.stats[k])
-    .map((k) => `${RPG_STAT_LABELS[k]}${it.stats[k] > 0 ? '+' : ''}${it.stats[k]}`)
-    .join(' ');
+const statText = (it: RpgItemDef) => {
+  if (it.type === 'consumable' && it.effect) return consumableSummary(it.effect);
+  const parts = RPG_STAT_KEYS.filter((k) => it.stats[k]).map((k) => `${RPG_STAT_LABELS[k]}${it.stats[k] > 0 ? '+' : ''}${it.stats[k]}`);
+  if (it.spd) parts.push(`速${it.spd > 0 ? '+' : ''}${it.spd}`);
+  return parts.join(' ');
+};
 
 /** RPG の品物（武器・防具・素材・称号）の定義。ショップやイベント報酬で配る品物はここで作る */
 export default function RpgItemsPage() {
@@ -68,7 +73,13 @@ export default function RpgItemsPage() {
     if (edit.isNew && items?.some((x) => x.id === it.id)) return toast.error('同じ ID の品物があります');
     setSaving(true);
     try {
-      const item = { ...it, stats: isGear(it.type) ? it.stats : EMPTY_ALLOC, spell: it.type === 'tome' ? (it.spell ?? DEFAULT_SPELL) : undefined };
+      const item = {
+        ...it,
+        stats: isGear(it.type) ? it.stats : EMPTY_ALLOC,
+        spd: isGear(it.type) ? (it.spd ?? 0) : undefined,
+        spell: it.type === 'tome' ? (it.spell ?? DEFAULT_SPELL) : undefined,
+        effect: it.type === 'consumable' ? (it.effect ?? { hp: 40 }) : undefined,
+      };
       await adminApi(`/api/guilds/${guildId}/rpg/items`, 'PUT', { item });
       toast.success('保存しました');
       setEdit(null);
@@ -159,10 +170,11 @@ export default function RpgItemsPage() {
               <span className="text-sm text-zinc-300">表示する（ショップ・報酬で選べる）</span>
             </label>
             {edit.item.type === 'tome' && <SpellFields spell={edit.item.spell ?? DEFAULT_SPELL} onChange={(sp) => set('spell', sp)} />}
+            {edit.item.type === 'consumable' && <ConsumableFields effect={edit.item.effect ?? {}} onChange={(eff) => set('effect', eff)} />}
             {isGear(edit.item.type) && (
               <div className="md:col-span-2">
                 <span className="font-tech text-xs text-zinc-400">装備したときの上乗せ（マイナスも可）</span>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-1">
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-2 mt-1">
                   {RPG_STAT_KEYS.map((k) => (
                     <label key={k} className="block">
                       <span className="text-[11px] text-zinc-500">{RPG_STAT_LABELS[k]}</span>
@@ -176,6 +188,17 @@ export default function RpgItemsPage() {
                       />
                     </label>
                   ))}
+                  <label className="block">
+                    <span className="text-[11px] text-zinc-500">素早さ</span>
+                    <input
+                      type="number"
+                      className={input}
+                      value={edit.item.spd ?? 0}
+                      min={-99}
+                      max={999}
+                      onChange={(e) => set('spd', Math.round(Number(e.target.value) || 0))}
+                    />
+                  </label>
                 </div>
               </div>
             )}
@@ -320,6 +343,78 @@ function SpellFields({ spell, onChange }: { spell: RpgSpellSpec; onChange: (sp: 
         <span className="font-tech text-xs text-zinc-400">説明（{SPELL_LIMITS.desc}文字まで）</span>
         <input className={input} value={spell.desc} maxLength={SPELL_LIMITS.desc} onChange={(e) => set('desc', e.target.value)} />
       </label>
+    </div>
+  );
+}
+
+/** 消耗品の効果入力欄 */
+function ConsumableFields({ effect, onChange }: { effect: RpgConsumableEffect; onChange: (eff: RpgConsumableEffect) => void }) {
+  const num = (k: 'hp' | 'mp' | 'atk_buff' | 'def_buff' | 'spd_buff' | 'dmg' | 'debuff', v: string) => {
+    const n = Math.max(0, Math.round(Number(v) || 0));
+    const next = { ...effect };
+    if (n > 0) next[k] = n;
+    else delete next[k];
+    onChange(next);
+  };
+  const flag = (k: 'cure' | 'escape' | 'boss_only', v: boolean) => {
+    const next = { ...effect };
+    if (v) next[k] = true;
+    else delete next[k];
+    onChange(next);
+  };
+  return (
+    <div className="md:col-span-2 grid md:grid-cols-4 gap-3 border border-emerald-900/50 rounded-lg p-3">
+      <span className="md:col-span-4 font-tech text-xs text-emerald-300">消耗品の効果（1つ以上設定してください）</span>
+      <label className="block">
+        <span className="text-[11px] text-zinc-400">HP回復</span>
+        <input type="number" min={0} max={9999} className={input} value={effect.hp ?? 0} onChange={(e) => num('hp', e.target.value)} />
+      </label>
+      <label className="block">
+        <span className="text-[11px] text-zinc-400">MP回復</span>
+        <input type="number" min={0} max={999} className={input} value={effect.mp ?? 0} onChange={(e) => num('mp', e.target.value)} />
+      </label>
+      <label className="block">
+        <span className="text-[11px] text-zinc-400">攻撃威力</span>
+        <input type="number" min={0} max={999} className={input} value={effect.dmg ?? 0} onChange={(e) => num('dmg', e.target.value)} />
+      </label>
+      <label className="block">
+        <span className="text-[11px] text-zinc-400">攻撃/弱体対象</span>
+        <select
+          className={input}
+          value={effect.dmg_target ?? 'one'}
+          onChange={(e) => onChange({ ...effect, dmg_target: e.target.value as 'one' | 'all' })}
+        >
+          <option value="one">敵単体</option>
+          <option value="all">敵全体</option>
+        </select>
+      </label>
+      <label className="block">
+        <span className="text-[11px] text-zinc-400">攻魔バフ(T)</span>
+        <input type="number" min={0} max={20} className={input} value={effect.atk_buff ?? 0} onChange={(e) => num('atk_buff', e.target.value)} />
+      </label>
+      <label className="block">
+        <span className="text-[11px] text-zinc-400">防御バフ(T)</span>
+        <input type="number" min={0} max={20} className={input} value={effect.def_buff ?? 0} onChange={(e) => num('def_buff', e.target.value)} />
+      </label>
+      <label className="block">
+        <span className="text-[11px] text-zinc-400">素早さバフ(T)</span>
+        <input type="number" min={0} max={20} className={input} value={effect.spd_buff ?? 0} onChange={(e) => num('spd_buff', e.target.value)} />
+      </label>
+      <label className="block">
+        <span className="text-[11px] text-zinc-400">敵弱体(T)</span>
+        <input type="number" min={0} max={20} className={input} value={effect.debuff ?? 0} onChange={(e) => num('debuff', e.target.value)} />
+      </label>
+      <div className="md:col-span-4 flex flex-wrap gap-4 pt-1 text-xs text-zinc-300">
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={!!effect.cure} onChange={(e) => flag('cure', e.target.checked)} /> 状態回復
+        </label>
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={!!effect.escape} onChange={(e) => flag('escape', e.target.checked)} /> 戦闘離脱
+        </label>
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={!!effect.boss_only} onChange={(e) => flag('boss_only', e.target.checked)} /> ボス戦専用
+        </label>
+      </div>
     </div>
   );
 }
