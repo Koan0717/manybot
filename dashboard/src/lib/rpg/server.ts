@@ -68,6 +68,12 @@ const RPG_TABLES = [
   'rpg_market_log',
   'rpg_staff_log',
   'rpg_market_bans',
+  'rpg_labyrinth_state',
+  'rpg_raids',
+  'rpg_raid_contributions',
+  'rpg_colosseum_progress',
+  'rpg_expeditions',
+  'rpg_legendary_unlocks',
 ];
 const RPG_PROFILE_COLUMNS = ['equip_weapon', 'equip_armor', 'equip_accessory', 'equip_title', 'spells', 'job', 'faction', 'dark_style', 'pvp_opt_out'];
 const RPG_INVENTORY_COLUMNS = ['enhance_lv', 'enchant_id'];
@@ -323,6 +329,86 @@ async function applyRpgSchemaDdl(pool: Pool): Promise<void> {
       by_id BIGINT,
       reason TEXT NOT NULL DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (guild_id, user_id)
+    )
+  `);
+  // 第3弾エンドコンテンツ（無限迷宮・討伐戦レイド・コロシアム・秘境探索・伝説武具図鑑）
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_labyrinth_state (
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      display_name TEXT NOT NULL DEFAULT '',
+      best_floor INTEGER NOT NULL DEFAULT 0,
+      daily_date TEXT NOT NULL DEFAULT '',
+      daily_count INTEGER NOT NULL DEFAULT 0,
+      active_run JSONB NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (guild_id, user_id)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_raids (
+      guild_id BIGINT NOT NULL,
+      week_key TEXT NOT NULL,
+      boss_id TEXT NOT NULL,
+      max_hp BIGINT NOT NULL,
+      cur_hp BIGINT NOT NULL,
+      defeated_at TIMESTAMPTZ NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (guild_id, week_key)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_raid_contributions (
+      guild_id BIGINT NOT NULL,
+      week_key TEXT NOT NULL,
+      user_id BIGINT NOT NULL,
+      display_name TEXT NOT NULL DEFAULT '',
+      faction TEXT NULL,
+      total_damage BIGINT NOT NULL DEFAULT 0,
+      daily_date TEXT NOT NULL DEFAULT '',
+      daily_count INTEGER NOT NULL DEFAULT 0,
+      reward_claimed BOOLEAN NOT NULL DEFAULT FALSE,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (guild_id, week_key, user_id)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_colosseum_progress (
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      display_name TEXT NOT NULL DEFAULT '',
+      rank_idx INTEGER NOT NULL DEFAULT 0,
+      streak INTEGER NOT NULL DEFAULT 0,
+      points INTEGER NOT NULL DEFAULT 0,
+      claimed_ranks JSONB NOT NULL DEFAULT '[]'::jsonb,
+      daily_date TEXT NOT NULL DEFAULT '',
+      daily_count INTEGER NOT NULL DEFAULT 0,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (guild_id, user_id)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_expeditions (
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      area_id TEXT NOT NULL,
+      duration_hours INTEGER NOT NULL,
+      strategy TEXT NOT NULL,
+      started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      ends_at TIMESTAMPTZ NOT NULL,
+      completed_count INTEGER NOT NULL DEFAULT 0,
+      active BOOLEAN NOT NULL DEFAULT TRUE,
+      PRIMARY KEY (guild_id, user_id)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rpg_legendary_unlocks (
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      unlocked_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+      claimed_milestones JSONB NOT NULL DEFAULT '[]'::jsonb,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       PRIMARY KEY (guild_id, user_id)
     )
   `);
