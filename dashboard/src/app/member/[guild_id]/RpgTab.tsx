@@ -132,7 +132,16 @@ export default function RpgTab({ guildId, info, onProfile }: { guildId: string; 
         </div>
       )}
 
-      {info.profile && <RpgFaction guildId={guildId} profile={info.profile} onChange={onProfile} />}
+      {info.profile && (
+        <RpgFaction
+          guildId={guildId}
+          profile={info.profile}
+          onChange={(p) => {
+            onProfile?.(p);
+            setShopKey((k) => k + 1);
+          }}
+        />
+      )}
 
       {info.profile && <RpgStats guildId={guildId} settings={s} currencyName={info.currency_name} profile={info.profile} onChange={onProfile} />}
 

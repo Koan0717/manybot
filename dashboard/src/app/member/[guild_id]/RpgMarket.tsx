@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import { Loader2, Store } from 'lucide-react';
 import { memberFetch } from '@/lib/memberClient';
 import type { RpgOwnedItem } from '@/lib/rpg/inventory';
-import { RPG_ITEM_TYPE_LABELS } from '@/lib/rpg/items';
+import { RPG_ITEM_TYPE_LABELS, isStackableType } from '@/lib/rpg/items';
 import type { MarketListingView, MarketOverview } from '@/lib/rpg/market';
 
 const yen = (n: number) => n.toLocaleString('ja-JP');
@@ -82,7 +82,7 @@ export default function RpgMarket({
     }
   };
 
-  const sellable = items.filter((it) => it.item.type !== 'title' && !it.equipped);
+  const sellable = items.filter((it) => it.item.type !== 'title' && !it.equipped && !(it.enhance_lv && it.enhance_lv > 0) && !it.enchant_id);
   const chosen = sellable.find((it) => it.inv_id === invId);
   const submit = async () => {
     if (!chosen) return toast.error('出品する品物を選んでください');
@@ -166,7 +166,7 @@ export default function RpgMarket({
           )}
           {!market.banned && (
             <div className="space-y-2 border-t border-zinc-800 pt-3">
-              <div className="text-xs text-zinc-400">出品する（称号と装備中の品物は出せません）</div>
+              <div className="text-xs text-zinc-400">出品する（称号・装備中・強化や刻印済みの品物は出せません）</div>
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   aria-label="出品する品物"
@@ -185,7 +185,7 @@ export default function RpgMarket({
                     </option>
                   ))}
                 </select>
-                {chosen?.item.type === 'material' && chosen.qty > 1 && (
+                {chosen && isStackableType(chosen.item.type) && chosen.qty > 1 && (
                   <input
                     aria-label="数"
                     type="number"
