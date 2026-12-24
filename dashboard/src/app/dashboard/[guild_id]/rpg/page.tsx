@@ -9,6 +9,7 @@ import {
   Gift,
   Hammer,
   Loader2,
+  Megaphone,
   Package,
   Store,
   RotateCcw,
@@ -55,6 +56,7 @@ export default function RpgSettingsPage() {
   const [roles, setRoles] = useState<GuildRole[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [notifyingRaid, setNotifyingRaid] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -76,6 +78,29 @@ export default function RpgSettingsPage() {
   }, [guildId]);
 
   const set = <K extends keyof RpgSettings>(k: K, v: RpgSettings[K]) => setS((p) => ({ ...p, [k]: v }));
+
+  const handleRaidNotify = async () => {
+    const channelId = (s.raid_notify_channel_id ?? '').trim();
+    if (!/^\d{17,20}$/.test(channelId)) {
+      toast.error('有効なチャンネルID（17〜20桁の数字）を入力してください');
+      return;
+    }
+    setNotifyingRaid(true);
+    try {
+      const res = await fetch(`/api/guilds/${guildId}/rpg/raid/notify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channel_id: channelId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      toast.success('レイド告知を Bot に送信依頼しました！');
+    } catch (e: any) {
+      toast.error(`告知の送信依頼に失敗しました: ${e.message}`);
+    } finally {
+      setNotifyingRaid(false);
+    }
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -297,6 +322,36 @@ export default function RpgSettingsPage() {
             />
           </label>
         </div>
+      </Section>
+
+      <Section icon={Megaphone} title="レイド告知（Discord連携）">
+        <p className="font-tech text-xs text-zinc-500 mb-4">
+          今週のレイドボスのHP・与ダメージ上位・派閥対抗ランキングを、指定した Discord チャンネルへ Bot が告知します。
+        </p>
+        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
+          <label className="block flex-1">
+            <span className="font-tech text-xs text-zinc-400">告知先チャンネルID（17〜20桁の数字）</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              placeholder="例: 123456789012345678"
+              className={input}
+              value={s.raid_notify_channel_id ?? ''}
+              onChange={(e) => set('raid_notify_channel_id', e.target.value.replace(/[^\d]/g, '') || null)}
+            />
+          </label>
+          <button
+            type="button"
+            onClick={handleRaidNotify}
+            disabled={notifyingRaid}
+            className="mecha-clip-sm inline-flex items-center justify-center gap-2 bg-rose-700 hover:bg-rose-600 text-white font-mecha font-bold text-sm py-2 px-5 border border-rose-400/30 disabled:opacity-60 whitespace-nowrap"
+          >
+            {notifyingRaid ? <Loader2 className="w-4 h-4 animate-spin" /> : <Megaphone className="w-4 h-4" />} 今すぐ告知する
+          </button>
+        </div>
+        <p className="font-tech text-[11px] text-zinc-500 mt-2">
+          チャンネルIDを記憶させるには、下部の「保存する」ボタンも押してください。
+        </p>
       </Section>
 
       <Section icon={Shield} title="派閥（ロール連動）">
