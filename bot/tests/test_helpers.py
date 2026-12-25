@@ -58,15 +58,48 @@ def test_admin_role_by_setting_permission_or_name():
 
 
 def test_evaluator_tier():
-    bot = FakeBot({GID: {"EVALUATOR_TIER2_ROLE_IDS": [2], "EVALUATOR_TIER1_ROLE_IDS": [1]}})
+    bot = FakeBot({GID: {
+        "EVALUATOR_MANAGER_ROLE_IDS": [4],
+        "EVALUATOR_TIER2_ROLE_IDS": [2],
+        "EVALUATOR_TIER1_ROLE_IDS": [1],
+        "EVALUATOR_APPRENTICE_ROLE_IDS": [5],
+    }})
 
     def tier(member):
         guild = member.guild  # noqa: F841
         return helpers.get_evaluator_tier(bot, member)
     assert tier(fake_member(GID, admin=True)) == 3
+    assert tier(fake_member(GID, role_ids=[4])) == 3
     assert tier(fake_member(GID, role_ids=[2])) == 2
     assert tier(fake_member(GID, role_ids=[1])) == 1
+    assert tier(fake_member(GID, role_ids=[5])) == 1
     assert tier(fake_member(GID, role_ids=[9])) == 0
+
+
+def test_evaluator_rank():
+    bot = FakeBot({GID: {
+        "ADMIN_ROLE_IDS": [99],
+        "EVALUATOR_MANAGER_ROLE_IDS": [4],
+        "EVALUATOR_TIER3_ROLE_IDS": [3],
+        "EVALUATOR_TIER2_ROLE_IDS": [2],
+        "EVALUATOR_ROLE_IDS": [1],
+        "EVALUATOR_APPRENTICE_ROLE_IDS": [5],
+    }})
+
+    def rank(member):
+        guild = member.guild  # noqa: F841
+        return helpers.get_evaluator_rank(bot, member)
+    assert rank(fake_member(GID, role_ids=[4])) == "manager"
+    assert rank(fake_member(GID, role_ids=[4, 3])) == "manager"
+    assert rank(fake_member(GID, role_ids=[4], admin=True)) == "manager"
+    assert rank(fake_member(GID, role_ids=[99, 4])) == "manager"
+    assert rank(fake_member(GID, admin=True)) == "tier3"
+    assert rank(fake_member(GID, role_ids=[99])) == "tier3"
+    assert rank(fake_member(GID, role_ids=[3])) == "tier3"
+    assert rank(fake_member(GID, role_ids=[2])) == "tier2"
+    assert rank(fake_member(GID, role_ids=[1])) == "tier1"
+    assert rank(fake_member(GID, role_ids=[5])) == "apprentice"
+    assert rank(fake_member(GID, role_ids=[9])) is None
 
 
 def test_new_member_role_ids_merge_new_and_legacy_settings():
