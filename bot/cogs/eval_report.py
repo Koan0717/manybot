@@ -471,7 +471,7 @@ class EvalReportFormView(discord.ui.View):
             self.stop()
             await interaction.response.edit_message(content="このシートは削除されました。", embed=None, view=None)
             return
-        # 記入した人の階級（上級・中級・初級・見習い）に送信先があればそちら、無ければシートの送信先。
+        # 記入した人の階級（統括・上級・中級・初級・見習い）に送信先があればそちら、無ければシートの送信先。
         # 階級の送信先が消されていたときも、シートの送信先に送る
         rank = get_evaluator_rank(self.bot, interaction.user)
         channel = None

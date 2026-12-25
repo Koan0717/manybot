@@ -246,6 +246,9 @@ def get_evaluator_tier(bot, user: discord.Member) -> int:
     admin_ids = get_setting(bot, "ADMIN_ROLE_IDS") or []
     if any(rid in admin_ids for rid in user_role_ids): return 3
     
+    manager_ids = get_setting(bot, "EVALUATOR_MANAGER_ROLE_IDS") or []
+    if any(rid in manager_ids for rid in user_role_ids): return 3
+    
     tier3_ids = get_setting(bot, "EVALUATOR_TIER3_ROLE_IDS") or []
     if any(rid in tier3_ids for rid in user_role_ids): return 3
     
