@@ -23,6 +23,8 @@ export const ROLE_SETTINGS: RoleSetting[] = [
   { key: 'EVALUATOR_ROLE_IDS', label: '初級評価員ロール', multiple: true },
   { key: 'EVALUATOR_TIER2_ROLE_IDS', label: '中級評価員ロール', multiple: true },
   { key: 'EVALUATOR_TIER3_ROLE_IDS', label: '上級評価員ロール', multiple: true },
+  // 評価員として扱う（権限は上級と同じ）。評価シートの送信先を分けられる
+  { key: 'EVALUATOR_MANAGER_ROLE_IDS', label: '評価員統括ロール', multiple: true },
   { key: 'EVALUATOR_MENTION_ROLE_IDS', label: '評価員メンション用ロール', multiple: true },
   // 評価員として扱う（権限は初級と同じ）。評価シートの送信先を初級と分けられる
   { key: 'EVALUATOR_APPRENTICE_ROLE_IDS', label: '見習い評価員ロール', multiple: true },

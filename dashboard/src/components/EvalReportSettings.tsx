@@ -321,7 +321,7 @@ export default function EvalReportSettings({ guildId, channels }: { guildId: str
       <div className="space-y-2">
         <label className="block text-sm font-semibold text-white">評価員の階級ごとの送信先</label>
         <p className="text-xs text-zinc-400">
-          記入した人の階級（基本設定の上級・中級・初級・見習い評価員ロール）に応じて送信先を分けます。複数の階級を持つ人は一番上の階級、管理者は上級として扱います。
+          記入した人の階級（基本設定の評価員統括・上級・中級・初級・見習い評価員ロール）に応じて送信先を分けます。複数の階級を持つ人は一番上の階級、管理者は上級（評価員統括ロールを持つ場合は統括）として扱います。
           空欄の階級は上の送信先チャンネルに送ります。
         </p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

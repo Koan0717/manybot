@@ -11,8 +11,9 @@ export const DEFAULT_PANEL_TITLE = '📋 評価シート';
 export const DEFAULT_PANEL_DESCRIPTION = '評価員は下のボタンから仮メンの評価シートを記入できます。';
 export const DEFAULT_BUTTON_LABEL = '評価シートを書く';
 
-// 評価員の階級（Bot側 helpers.EVALUATOR_RANKS と同じキー）。基本設定の上級・中級・初級・見習い評価員ロールで決まる（初級は EVALUATOR_ROLE_IDS）
+// 評価員の階級（Bot側 helpers.EVALUATOR_RANKS と同じキー）。基本設定の評価員統括・上級・中級・初級・見習い評価員ロールで決まる（初級は EVALUATOR_ROLE_IDS）
 export const EVALUATOR_TIERS = [
+  { tier: 'manager', label: '評価員統括' },
   { tier: 'tier3', label: '上級評価員' },
   { tier: 'tier2', label: '中級評価員' },
   { tier: 'tier1', label: '初級評価員' },

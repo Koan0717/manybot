@@ -13,7 +13,7 @@ export interface ServerBuildCategory {
 
 const EVALUATORS = [
   'EVALUATOR_ROLE_IDS', 'EVALUATOR_APPRENTICE_ROLE_IDS', 'EVALUATOR_TIER2_ROLE_IDS', 'EVALUATOR_TIER3_ROLE_IDS',
-  'EVALUATOR_MENTION_ROLE_IDS',
+  'EVALUATOR_MANAGER_ROLE_IDS', 'EVALUATOR_MENTION_ROLE_IDS',
 ];
 
 export const SERVER_BUILD_CATEGORIES: ServerBuildCategory[] = [
@@ -33,6 +33,7 @@ export const SERVER_BUILD_CATEGORIES: ServerBuildCategory[] = [
 /** 「おすすめの名前を入れる」で入れるロール名 */
 export const SUGGESTED_ROLE_NAMES: Record<string, string> = {
   ADMIN_ROLE_IDS: '🛡️ 運営',
+  EVALUATOR_MANAGER_ROLE_IDS: '⚖️ 評価員統括',
   EVALUATOR_TIER3_ROLE_IDS: '⚖️ 上級評価員',
   EVALUATOR_TIER2_ROLE_IDS: '⚖️ 中級評価員',
   EVALUATOR_APPRENTICE_ROLE_IDS: '🔰 見習い評価員',
