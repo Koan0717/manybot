@@ -36,7 +36,7 @@ export interface RpgInfo {
 }
 
 /** メンバー画面の「RPG」タブ。あらすじ・進み具合・報酬と「プレイする」ボタン */
-export default function RpgTab({ guildId, info, onProfile }: { guildId: string; info: RpgInfo; onProfile?: (p: RpgProfileView) => void }) {
+export default function RpgTab({ guildId, info, onProfile, onAvatar }: { guildId: string; info: RpgInfo; onProfile?: (p: RpgProfileView) => void; onAvatar?: (avatar: RpgCharacter | null) => void }) {
   const router = useRouter();
   const s = info.settings;
   const save = info.save;
@@ -177,6 +177,7 @@ export default function RpgTab({ guildId, info, onProfile }: { guildId: string; 
         attr={save?.attr}
         initialAllowed={s.allow_custom_avatar}
         initialAvatar={info.avatar}
+        onChange={onAvatar}
       />
 
       {rewards.length > 0 && (

@@ -19,12 +19,14 @@ export default function RpgAvatar({
   defaultOpen = false,
   initialAllowed,
   initialAvatar,
+  onChange,
 }: {
   guildId: string;
   attr?: RpgSave['attr'];
   defaultOpen?: boolean;
   initialAllowed?: boolean;
   initialAvatar?: RpgCharacter | null;
+  onChange?: (avatar: RpgCharacter | null) => void;
 }) {
   const hasInitial = initialAllowed !== undefined && initialAvatar !== undefined;
   const [allowed, setAllowed] = useState<boolean | null>(hasInitial ? initialAllowed : null);
@@ -69,10 +71,12 @@ export default function RpgAvatar({
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || '保存できませんでした');
+      const nextAvatar: RpgCharacter | null = d.avatar ?? null;
       clearRpgInfoCache(guildId);
-      setSaved(d.avatar ?? null);
-      setDraft(d.avatar ?? null);
-      toast.success('マイキャラを保存しました。ゲームを開き直すと反映されます');
+      setSaved(nextAvatar);
+      setDraft(nextAvatar);
+      onChange?.(nextAvatar);
+      toast.success('マイキャラを保存しました。ゲームを開くと反映されます');
     } catch (e: any) {
       toast.error(e.message);
     } finally {
