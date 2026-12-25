@@ -275,7 +275,13 @@ export default function MemberGuildPage() {
             <Loader2 className="w-6 h-6 animate-spin" />
           </div>
         ) : tab === 'profile' ? (
-          <ProfileTab guildId={guildId} profile={profile} rpg={rpg} onRpgProfile={(p) => setRpg((r) => (r ? { ...r, profile: p } : r))} />
+          <ProfileTab
+            guildId={guildId}
+            profile={profile}
+            rpg={rpg}
+            onRpgProfile={(p) => setRpg((r) => (r ? { ...r, profile: p } : r))}
+            onRpgAvatar={(avatar) => setRpg((r) => (r ? { ...r, avatar } : r))}
+          />
         ) : tab === 'transfer' ? (
           <TransferPanel
             guildId={guildId}
@@ -311,7 +317,12 @@ export default function MemberGuildPage() {
         ) : tab === 'games' && games ? (
           <Games key={guildId} guildId={guildId} info={games} onChanged={refreshProfile} openGameId={openGameId} onOpened={() => setOpenGameId(null)} />
         ) : tab === 'rpg' && rpg ? (
-          <RpgTab guildId={guildId} info={rpg} onProfile={(p) => setRpg((r) => (r ? { ...r, profile: p } : r))} />
+          <RpgTab
+            guildId={guildId}
+            info={rpg}
+            onProfile={(p) => setRpg((r) => (r ? { ...r, profile: p } : r))}
+            onAvatar={(avatar) => setRpg((r) => (r ? { ...r, avatar } : r))}
+          />
         ) : tab === 'staff' && rpg?.staff_role ? (
           <RpgStaff key={guildId} guildId={guildId} currencyName={rpg.currency_name} />
         ) : tab === 'api' && apiNotify ? (

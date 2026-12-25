@@ -9,6 +9,7 @@ import RpgAvatar from './RpgAvatar';
 import RpgStats from './RpgStats';
 import type { RpgInfo } from './RpgTab';
 import type { RpgProfileView } from '@/lib/rpg/server';
+import type { RpgCharacter } from '@/lib/rpg/shared';
 import { fmt, type LevelStat, type Profile } from './profile';
 
 function LevelBar({ label, stat }: { label: string; stat: LevelStat }) {
@@ -35,11 +36,13 @@ export default function ProfileTab({
   profile,
   rpg,
   onRpgProfile,
+  onRpgAvatar,
 }: {
   guildId: string;
   profile: Profile;
   rpg?: RpgInfo | null;
   onRpgProfile?: (p: RpgProfileView) => void;
+  onRpgAvatar?: (avatar: RpgCharacter | null) => void;
 }) {
   const [entering, setEntering] = useState<'admin' | 'shop' | 'gambling' | null>(null);
 
@@ -145,6 +148,7 @@ export default function ProfileTab({
           attr={rpg.save?.attr}
           initialAllowed={rpg.settings.allow_custom_avatar}
           initialAvatar={rpg.avatar}
+          onChange={onRpgAvatar}
         />
       )}
 
