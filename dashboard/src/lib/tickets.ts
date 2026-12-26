@@ -165,6 +165,55 @@ export function formatSurveyAnswer(val: string | string[] | undefined): string {
   return val ?? '';
 }
 
+
+export type StampPriceMode = 'uniform' | 'per_staff';
+
+export function normalizeStampPriceMode(raw: unknown): StampPriceMode {
+  return raw === 'per_staff' ? 'per_staff' : 'uniform';
+}
+
+export function normalizeStampPrice(raw: unknown): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.floor(n);
+}
+
+export function normalizeStampStaffPrices(raw: unknown): Record<string, number> {
+  let parsed = raw;
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return {};
+  }
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+    const id = String(k).trim();
+    if (!/^\d+$/.test(id)) continue;
+    if (v === '' || v === null || v === undefined) continue;
+    const price = Number(v);
+    if (!Number.isFinite(price) || price < 0) continue;
+    out[id] = Math.floor(price);
+  }
+  return out;
+}
+
+export function resolveStampPrice(
+  mode: StampPriceMode,
+  defaultPrice: number,
+  staffPrices: Record<string, number>,
+  staffUserId: string
+): number {
+  if (mode === 'per_staff' && Object.prototype.hasOwnProperty.call(staffPrices, staffUserId)) {
+    return normalizeStampPrice(staffPrices[staffUserId]);
+  }
+  return normalizeStampPrice(defaultPrice);
+}
+
 const ensuredPools = new WeakSet<Pool>();
 
 /**
@@ -197,6 +246,9 @@ export async function ensureTicketSchema(pool: Pool) {
     `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS output_channel_id BIGINT`,
     `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS survey_questions JSONB DEFAULT '[]'::jsonb`,
     `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS single_response_only BOOLEAN DEFAULT FALSE`,
+    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_price_mode TEXT DEFAULT 'uniform'`,
+    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_default_price INTEGER DEFAULT 0`,
+    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_staff_prices JSONB DEFAULT '{}'::jsonb`,
     `ALTER TABLE custom_ticket_panels DROP CONSTRAINT IF EXISTS custom_ticket_panels_pkey`,
     `DROP INDEX IF EXISTS idx_custom_ticket_panels_channel_id`,
     `CREATE UNIQUE INDEX IF NOT EXISTS idx_custom_ticket_panels_id ON custom_ticket_panels (id)`,

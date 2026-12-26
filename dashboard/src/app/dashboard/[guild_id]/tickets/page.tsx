@@ -8,7 +8,11 @@ import RoleSelect from '@/components/RoleSelect';
 import {
   cleanSurveyQuestions,
   newSurveyQuestion,
+  normalizeStampPrice,
+  normalizeStampPriceMode,
+  normalizeStampStaffPrices,
   normalizeSurveyQuestions,
+  type StampPriceMode,
   type SurveyTicketQuestion,
 } from '@/lib/tickets';
 import SurveyQuestionEditor from './SurveyQuestionEditor';
@@ -21,6 +25,10 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
   const [channels, setChannels] = useState<any[]>([]);
   const [outputChannels, setOutputChannels] = useState<any[]>([]);
   const [roles, setRoles] = useState<any[]>([]);
+  const [guildMembers, setGuildMembers] = useState<any[]>([]);
+  const [currencyName, setCurrencyName] = useState('コイン');
+  const [stampStaffAddId, setStampStaffAddId] = useState('');
+  const [stampRoleIds, setStampRoleIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,6 +52,9 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
     output_channel_id: '',
     survey_questions: [] as SurveyTicketQuestion[],
     single_response_only: false,
+    stamp_price_mode: 'uniform' as StampPriceMode,
+    stamp_default_price: 0,
+    stamp_staff_prices: {} as Record<string, number>,
   });
   const [saving, setSaving] = useState(false);
 
@@ -51,8 +62,10 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
     Promise.all([
       fetch(`/api/guilds/${guildId}/tickets`).then(res => res.ok ? res.json() : []),
       fetch(`/api/guilds/${guildId}/channels`).then(res => res.ok ? res.json() : []),
-      fetch(`/api/guilds/${guildId}/roles`).then(res => res.ok ? res.json() : [])
-    ]).then(([panelsData, channelsData, rolesData]: [any, any, any]) => {
+      fetch(`/api/guilds/${guildId}/roles`).then(res => res.ok ? res.json() : []),
+      fetch(`/api/guilds/${guildId}/member-list`).then(res => res.ok ? res.json() : null).catch(() => null),
+      fetch(`/api/guilds/${guildId}/settings`).then(res => res.ok ? res.json() : null).catch(() => null),
+    ]).then(([panelsData, channelsData, rolesData, memberListData, settingsData]: [any, any, any, any, any]) => {
       setPanels(Array.isArray(panelsData) ? panelsData : []);
       if (Array.isArray(channelsData)) {
         setChannels(channelsData.filter((c: any) => c.type === 0 || c.type === 15)); // Text & forum channels
@@ -60,6 +73,27 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
       }
       if (Array.isArray(rolesData)) {
         setRoles(rolesData.filter((r: any) => r.id !== guildId));
+      }
+      if (memberListData && Array.isArray(memberListData.members)) {
+        setGuildMembers(memberListData.members);
+        if (memberListData.currency_name) {
+          setCurrencyName(String(memberListData.currency_name));
+        }
+      }
+      if (settingsData && typeof settingsData === 'object') {
+        if (settingsData.CURRENCY_NAME) {
+          setCurrencyName(String(settingsData.CURRENCY_NAME).replace(/^"|"$/g, ''));
+        }
+        const ids: string[] = [];
+        if (Array.isArray(settingsData.EMBLEM_MASTER_ROLE_IDS)) {
+          ids.push(...settingsData.EMBLEM_MASTER_ROLE_IDS.map(String));
+        } else if (settingsData.EMBLEM_MASTER_ROLE_ID) {
+          ids.push(String(settingsData.EMBLEM_MASTER_ROLE_ID));
+        }
+        if (settingsData.EMBLEM_MANAGER_ROLE_ID) {
+          ids.push(String(settingsData.EMBLEM_MANAGER_ROLE_ID));
+        }
+        setStampRoleIds(Array.from(new Set(ids.filter(Boolean))));
       }
     }).catch(err => {
       console.error(err);
@@ -110,6 +144,9 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
         output_channel_id: panel.output_channel_id ? String(panel.output_channel_id) : '',
         survey_questions: normalizeSurveyQuestions(panel.survey_questions),
         single_response_only: panel.single_response_only === true,
+        stamp_price_mode: normalizeStampPriceMode(panel.stamp_price_mode),
+        stamp_default_price: normalizeStampPrice(panel.stamp_default_price),
+        stamp_staff_prices: normalizeStampStaffPrices(panel.stamp_staff_prices),
       });
     } else {
       setEditingPanel(null);
@@ -129,6 +166,9 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
         output_channel_id: '',
         survey_questions: [],
         single_response_only: false,
+        stamp_price_mode: 'uniform',
+        stamp_default_price: 0,
+        stamp_staff_prices: {},
       });
     }
     setIsModalOpen(true);
@@ -203,6 +243,9 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
           output_channel_id: data.output_channel_id ?? submitFormData.output_channel_id,
           survey_questions: data.survey_questions ?? submitFormData.survey_questions,
           single_response_only: data.single_response_only ?? submitFormData.single_response_only,
+          stamp_price_mode: data.stamp_price_mode ?? submitFormData.stamp_price_mode,
+          stamp_default_price: data.stamp_default_price ?? submitFormData.stamp_default_price,
+          stamp_staff_prices: data.stamp_staff_prices ?? submitFormData.stamp_staff_prices,
         };
         // Update local list
         setPanels(prev => {
@@ -401,6 +444,18 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
                     {panel.panel_type === 'reservation' && (
                       <p>指名できる担当者: {panel.staff_role_ids?.length || 0} 個のロール</p>
                     )}
+                    {['stamp', 'stamp_req', 'emblem_req'].includes(panel.panel_type) && (
+                      <p>
+                        料金設定:{' '}
+                        <span className="text-amber-300 font-bold">
+                          {panel.stamp_price_mode === 'per_staff'
+                            ? `担当者ごと (個別 ${Object.keys(panel.stamp_staff_prices || {}).length}名 / 基本 ${Number(panel.stamp_default_price || 0).toLocaleString()} ${currencyName})`
+                            : Number(panel.stamp_default_price || 0) > 0
+                              ? `全員統一 ${Number(panel.stamp_default_price).toLocaleString()} ${currencyName}`
+                              : '無料 (0)'}
+                        </span>
+                      </p>
+                    )}
                     <p>メンション: {panel.mention_role_ids?.length || 0} 個のロール</p>
                     <p>利用可能: {panel.target_role_ids?.length ? `${panel.target_role_ids.length} 個のロール` : '全員'}</p>
                   </div>
@@ -597,6 +652,164 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
                       questions={formData.survey_questions}
                       onChange={(survey_questions) => setFormData({ ...formData, survey_questions })}
                     />
+                  </div>
+                )}
+
+                {['stamp', 'stamp_req', 'emblem_req'].includes(formData.panel_type) && (
+                  <div className="space-y-4 border border-amber-700/50 bg-amber-950/15 rounded-lg p-4">
+                    <div>
+                      <p className="text-sm text-amber-300 font-bold font-tech">💰 スタンプ制作の料金設定</p>
+                      <p className="text-xs text-zinc-400 mt-1 font-tech">
+                        担当者を選んだ後、「〇〇{currencyName}かかりますがよろしいでしょうか？」と確定・キャンセルボタンを表示します。
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, stamp_price_mode: 'uniform' })}
+                        className={`px-3 py-2 rounded-lg border text-sm font-bold transition-colors font-tech ${
+                          formData.stamp_price_mode === 'uniform'
+                            ? 'bg-amber-600/25 border-amber-500 text-amber-200'
+                            : 'bg-zinc-900 border-zinc-700 text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        全員統一
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, stamp_price_mode: 'per_staff' })}
+                        className={`px-3 py-2 rounded-lg border text-sm font-bold transition-colors font-tech ${
+                          formData.stamp_price_mode === 'per_staff'
+                            ? 'bg-amber-600/25 border-amber-500 text-amber-200'
+                            : 'bg-zinc-900 border-zinc-700 text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        担当者ごとに設定
+                      </button>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm text-zinc-300 mb-1 font-tech">
+                        {formData.stamp_price_mode === 'uniform'
+                          ? `統一料金 (${currencyName})`
+                          : `基本料金 (${currencyName}・個別未設定の担当者に適用)`}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={formData.stamp_default_price}
+                        onChange={(e) => setFormData({ ...formData, stamp_default_price: normalizeStampPrice(e.target.value) })}
+                        className="w-full bg-zinc-900 border border-zinc-700 rounded px-3 py-2 text-white font-mono focus:outline-none focus:border-amber-500"
+                        placeholder="0"
+                      />
+                      <p className="text-xs text-zinc-500 mt-1 font-tech">0 にすると無料扱いになります。</p>
+                    </div>
+
+                    {formData.stamp_price_mode === 'per_staff' && (() => {
+                      const roleMatchedIds = new Set(
+                        guildMembers
+                          .filter((m: any) => Array.isArray(m.roles) && m.roles.some((r: any) => stampRoleIds.includes(String(r.id))))
+                          .map((m: any) => String(m.id))
+                      );
+                      const configuredIds = Object.keys(formData.stamp_staff_prices || {});
+                      const visibleIds = Array.from(new Set([...Array.from(roleMatchedIds), ...configuredIds]));
+                      const addableMembers = guildMembers.filter((m: any) => !visibleIds.includes(String(m.id)));
+
+                      return (
+                        <div className="space-y-2 pt-2 border-t border-amber-800/30">
+                          <p className="text-xs text-zinc-300 font-bold font-tech">担当者ごとの金額</p>
+                          {visibleIds.length === 0 ? (
+                            <p className="text-xs text-zinc-500 font-tech">
+                              下のリストから担当者を追加して個別の金額を設定してください。
+                            </p>
+                          ) : (
+                            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                              {visibleIds.map((uid) => {
+                                const member = guildMembers.find((m: any) => String(m.id) === uid);
+                                const hasCustom = Object.prototype.hasOwnProperty.call(formData.stamp_staff_prices || {}, uid);
+                                return (
+                                  <div key={uid} className="flex items-center gap-2 bg-zinc-900/80 border border-zinc-700/80 rounded-lg px-3 py-2">
+                                    <div className="min-w-0 flex-1">
+                                      <p className="text-sm text-white truncate font-tech">{member?.display_name || uid}</p>
+                                      {member?.username && (
+                                        <p className="text-[11px] text-zinc-500 truncate">@{member.username}</p>
+                                      )}
+                                    </div>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      value={hasCustom ? formData.stamp_staff_prices[uid] : ''}
+                                      placeholder={String(formData.stamp_default_price)}
+                                      onChange={(e) => {
+                                        const next = { ...(formData.stamp_staff_prices || {}) };
+                                        if (e.target.value === '') {
+                                          delete next[uid];
+                                        } else {
+                                          next[uid] = normalizeStampPrice(e.target.value);
+                                        }
+                                        setFormData({ ...formData, stamp_staff_prices: next });
+                                      }}
+                                      className="w-28 bg-zinc-800 border border-zinc-700 rounded px-2.5 py-1.5 text-sm text-white text-right font-mono focus:outline-none focus:border-amber-500"
+                                    />
+                                    <span className="text-xs text-zinc-400 whitespace-nowrap font-tech">{currencyName}</span>
+                                    {hasCustom && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const next = { ...(formData.stamp_staff_prices || {}) };
+                                          delete next[uid];
+                                          setFormData({ ...formData, stamp_staff_prices: next });
+                                        }}
+                                        className="text-xs text-zinc-500 hover:text-red-400 px-1"
+                                        title="個別設定を解除（基本料金に戻す）"
+                                      >
+                                        ✕
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {addableMembers.length > 0 && (
+                            <div className="flex gap-2 pt-1">
+                              <select
+                                value={stampStaffAddId}
+                                onChange={(e) => setStampStaffAddId(e.target.value)}
+                                className="flex-1 bg-zinc-900 border border-zinc-700 rounded px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500 font-tech"
+                              >
+                                <option value="">メンバーを追加...</option>
+                                {addableMembers.map((m: any) => (
+                                  <option key={m.id} value={String(m.id)}>
+                                    {m.display_name} (@{m.username})
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                disabled={!stampStaffAddId}
+                                onClick={() => {
+                                  if (!stampStaffAddId) return;
+                                  setFormData({
+                                    ...formData,
+                                    stamp_staff_prices: {
+                                      ...(formData.stamp_staff_prices || {}),
+                                      [stampStaffAddId]: formData.stamp_default_price,
+                                    },
+                                  });
+                                  setStampStaffAddId('');
+                                }}
+                                className="px-3 py-1.5 rounded bg-zinc-700 hover:bg-zinc-600 disabled:opacity-40 text-white text-xs font-bold font-tech"
+                              >
+                                追加
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
 

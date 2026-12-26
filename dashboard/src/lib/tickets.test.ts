@@ -4,7 +4,11 @@ import {
   MAX_SURVEY_QUESTIONS,
   cleanSurveyQuestions,
   formatSurveyAnswer,
+  normalizeStampPrice,
+  normalizeStampPriceMode,
+  normalizeStampStaffPrices,
   normalizeSurveyQuestions,
+  resolveStampPrice,
 } from './tickets';
 
 describe('tickets survey helpers', () => {
@@ -102,5 +106,42 @@ describe('tickets survey helpers', () => {
     expect(formatSurveyAnswer(['土', '日'])).toBe('土、日');
     expect(formatSurveyAnswer('回答テキスト')).toBe('回答テキスト');
     expect(formatSurveyAnswer(undefined)).toBe('');
+  });
+});
+
+describe('stamp ticket pricing helpers', () => {
+  it('normalizeStampPriceMode は per_staff のみ維持し、それ以外は uniform にする', () => {
+    expect(normalizeStampPriceMode('per_staff')).toBe('per_staff');
+    expect(normalizeStampPriceMode('uniform')).toBe('uniform');
+    expect(normalizeStampPriceMode('invalid')).toBe('uniform');
+  });
+
+  it('normalizeStampPrice は負数・非数を0、小数を切り捨てにする', () => {
+    expect(normalizeStampPrice(500)).toBe(500);
+    expect(normalizeStampPrice('1200.9')).toBe(1200);
+    expect(normalizeStampPrice(-100)).toBe(0);
+    expect(normalizeStampPrice('abc')).toBe(0);
+  });
+
+  it('normalizeStampStaffPrices は不正キーと負数を除外する', () => {
+    expect(
+      normalizeStampStaffPrices(
+        JSON.stringify({
+          '123456789012345678': 800,
+          '234567890123456789': -50,
+          'not-a-id': 300,
+        })
+      )
+    ).toEqual({
+      '123456789012345678': 800,
+    });
+  });
+
+  it('resolveStampPrice はモードに応じて個別料金または統一料金を返す', () => {
+    const overrides = { '111': 1200, '222': 0 };
+    expect(resolveStampPrice('uniform', 500, overrides, '111')).toBe(500);
+    expect(resolveStampPrice('per_staff', 500, overrides, '111')).toBe(1200);
+    expect(resolveStampPrice('per_staff', 500, overrides, '222')).toBe(0);
+    expect(resolveStampPrice('per_staff', 500, overrides, '333')).toBe(500);
   });
 });
