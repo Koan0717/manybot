@@ -46,7 +46,7 @@ export async function GET(
       `SELECT id, channel_id, panel_title, panel_description, button_label, button_emoji,
               mention_role_ids, target_role_ids, staff_role_ids, ticket_prefix, panel_type,
               forum_post_title, forum_post_content, output_channel_id, survey_questions, single_response_only,
-              stamp_price_mode, stamp_default_price, stamp_staff_prices,
+              stamp_payment_enabled, stamp_price_mode, stamp_default_price, stamp_staff_prices,
               (SELECT COUNT(*) FROM survey_ticket_responses r WHERE r.panel_id = custom_ticket_panels.id) AS response_count
        FROM custom_ticket_panels
        WHERE guild_id = $1::bigint OR channel_id = ANY($2::bigint[])
@@ -63,6 +63,7 @@ export async function GET(
       output_channel_id: row.output_channel_id ? String(row.output_channel_id) : '',
       survey_questions: normalizeSurveyQuestions(row.survey_questions),
       single_response_only: row.single_response_only === true,
+      stamp_payment_enabled: row.stamp_payment_enabled === true,
       stamp_price_mode: normalizeStampPriceMode(row.stamp_price_mode),
       stamp_default_price: normalizeStampPrice(row.stamp_default_price),
       stamp_staff_prices: normalizeStampStaffPrices(row.stamp_staff_prices),
@@ -104,6 +105,7 @@ export async function POST(
         output_channel_id,
         survey_questions,
         single_response_only,
+        stamp_payment_enabled,
         stamp_price_mode,
         stamp_default_price,
         stamp_staff_prices,
@@ -135,6 +137,7 @@ export async function POST(
         cleanedSingleResponseOnly = Boolean(single_response_only);
       }
 
+      const cleanedStampPaymentEnabled = Boolean(stamp_payment_enabled);
       const cleanedStampPriceMode = normalizeStampPriceMode(stamp_price_mode);
       const cleanedStampDefaultPrice = normalizeStampPrice(stamp_default_price);
       const cleanedStampStaffPrices = normalizeStampStaffPrices(stamp_staff_prices);
@@ -156,6 +159,7 @@ export async function POST(
         cleanedOutputChannelId,
         JSON.stringify(cleanedQuestions),
         cleanedSingleResponseOnly,
+        cleanedStampPaymentEnabled,
         cleanedStampPriceMode,
         cleanedStampDefaultPrice,
         JSON.stringify(cleanedStampStaffPrices),
@@ -171,7 +175,7 @@ export async function POST(
             mention_role_ids = $6, target_role_ids = $7, ticket_prefix = $8, panel_type = $9, staff_role_ids = $11,
             forum_post_title = $12, forum_post_content = $13,
             output_channel_id = $14, survey_questions = $15::jsonb, single_response_only = $16,
-            stamp_price_mode = $17, stamp_default_price = $18, stamp_staff_prices = $19::jsonb
+            stamp_payment_enabled = $17, stamp_price_mode = $18, stamp_default_price = $19, stamp_staff_prices = $20::jsonb
            WHERE id = $10 AND (guild_id = $1 OR guild_id IS NULL)
            RETURNING id`,
           [guildId, ...values.slice(0, 8), panel_id, ...values.slice(8)]
@@ -186,8 +190,8 @@ export async function POST(
             guild_id, channel_id, panel_title, panel_description, button_label, button_emoji,
             mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids,
             forum_post_title, forum_post_content, output_channel_id, survey_questions, single_response_only,
-            stamp_price_mode, stamp_default_price, stamp_staff_prices
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17, $18, $19::jsonb)
+            stamp_payment_enabled, stamp_price_mode, stamp_default_price, stamp_staff_prices
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17, $18, $19, $20::jsonb)
           RETURNING id`,
           [guildId, channel_id, ...values]
         );
@@ -210,6 +214,7 @@ export async function POST(
         output_channel_id: cleanedOutputChannelId || '',
         survey_questions: cleanedQuestions,
         single_response_only: cleanedSingleResponseOnly,
+        stamp_payment_enabled: cleanedStampPaymentEnabled,
         stamp_price_mode: cleanedStampPriceMode,
         stamp_default_price: cleanedStampDefaultPrice,
         stamp_staff_prices: cleanedStampStaffPrices,

@@ -52,6 +52,7 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
     output_channel_id: '',
     survey_questions: [] as SurveyTicketQuestion[],
     single_response_only: false,
+    stamp_payment_enabled: false,
     stamp_price_mode: 'uniform' as StampPriceMode,
     stamp_default_price: 0,
     stamp_staff_prices: {} as Record<string, number>,
@@ -144,6 +145,7 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
         output_channel_id: panel.output_channel_id ? String(panel.output_channel_id) : '',
         survey_questions: normalizeSurveyQuestions(panel.survey_questions),
         single_response_only: panel.single_response_only === true,
+        stamp_payment_enabled: panel.stamp_payment_enabled === true,
         stamp_price_mode: normalizeStampPriceMode(panel.stamp_price_mode),
         stamp_default_price: normalizeStampPrice(panel.stamp_default_price),
         stamp_staff_prices: normalizeStampStaffPrices(panel.stamp_staff_prices),
@@ -166,6 +168,7 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
         output_channel_id: '',
         survey_questions: [],
         single_response_only: false,
+        stamp_payment_enabled: false,
         stamp_price_mode: 'uniform',
         stamp_default_price: 0,
         stamp_staff_prices: {},
@@ -243,6 +246,7 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
           output_channel_id: data.output_channel_id ?? submitFormData.output_channel_id,
           survey_questions: data.survey_questions ?? submitFormData.survey_questions,
           single_response_only: data.single_response_only ?? submitFormData.single_response_only,
+          stamp_payment_enabled: data.stamp_payment_enabled ?? submitFormData.stamp_payment_enabled,
           stamp_price_mode: data.stamp_price_mode ?? submitFormData.stamp_price_mode,
           stamp_default_price: data.stamp_default_price ?? submitFormData.stamp_default_price,
           stamp_staff_prices: data.stamp_staff_prices ?? submitFormData.stamp_staff_prices,
@@ -448,11 +452,13 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
                       <p>
                         料金設定:{' '}
                         <span className="text-amber-300 font-bold">
-                          {panel.stamp_price_mode === 'per_staff'
-                            ? `担当者ごと (個別 ${Object.keys(panel.stamp_staff_prices || {}).length}名 / 基本 ${Number(panel.stamp_default_price || 0).toLocaleString()} ${currencyName})`
-                            : Number(panel.stamp_default_price || 0) > 0
-                              ? `全員統一 ${Number(panel.stamp_default_price).toLocaleString()} ${currencyName}`
-                              : '無料 (0)'}
+                          {!panel.stamp_payment_enabled
+                            ? 'OFF（料金確認なし）'
+                            : panel.stamp_price_mode === 'per_staff'
+                              ? `ON・担当者ごと (個別 ${Object.keys(panel.stamp_staff_prices || {}).length}名 / 基本 ${Number(panel.stamp_default_price || 0).toLocaleString()} ${currencyName})`
+                              : Number(panel.stamp_default_price || 0) > 0
+                                ? `ON・全員統一 ${Number(panel.stamp_default_price).toLocaleString()} ${currencyName}`
+                                : 'ON・無料 (0)'}
                         </span>
                       </p>
                     )}
@@ -657,13 +663,33 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
 
                 {['stamp', 'stamp_req', 'emblem_req'].includes(formData.panel_type) && (
                   <div className="space-y-4 border border-amber-700/50 bg-amber-950/15 rounded-lg p-4">
-                    <div>
-                      <p className="text-sm text-amber-300 font-bold font-tech">💰 スタンプ制作の料金設定</p>
-                      <p className="text-xs text-zinc-400 mt-1 font-tech">
-                        担当者を選んだ後、「〇〇{currencyName}かかりますがよろしいでしょうか？」と確定・キャンセルボタンを表示します。
-                      </p>
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm text-amber-300 font-bold font-tech">💰 スタンプ制作の支払い・料金設定</p>
+                        <p className="text-xs text-zinc-400 mt-1 font-tech">
+                          {formData.stamp_payment_enabled
+                            ? `ON: 担当者を選んだ後、「〇〇${currencyName}かかりますがよろしいでしょうか？」と確定・キャンセルボタンを表示します。`
+                            : 'OFF: 以前と同じく、担当者を選ぶと料金確認なしでそのまま依頼入力画面が開きます。'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={formData.stamp_payment_enabled}
+                        onClick={() => setFormData({ ...formData, stamp_payment_enabled: !formData.stamp_payment_enabled })}
+                        className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
+                          formData.stamp_payment_enabled ? 'bg-amber-500' : 'bg-zinc-700'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                            formData.stamp_payment_enabled ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
                     </div>
 
+                    {formData.stamp_payment_enabled && (<>
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
@@ -810,6 +836,7 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
                         </div>
                       );
                     })()}
+                    </>)}
                   </div>
                 )}
 
