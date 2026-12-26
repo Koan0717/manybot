@@ -14,6 +14,62 @@ from helpers import (
 from .tickets import TicketControlView
 
 
+def resolve_stamp_price(panel: dict | None, staff_user_id: int) -> int:
+    """スタンプチケットの担当者ごとの料金を解決する。"""
+    if not panel:
+        return 0
+    mode = panel.get("stamp_price_mode", "uniform")
+    try:
+        default_price = max(0, int(panel.get("stamp_default_price") or 0))
+    except (TypeError, ValueError):
+        default_price = 0
+    if mode == "per_staff":
+        staff_prices = panel.get("stamp_staff_prices") or {}
+        if isinstance(staff_prices, dict):
+            key = str(staff_user_id)
+            if key in staff_prices:
+                try:
+                    return max(0, int(staff_prices[key]))
+                except (TypeError, ValueError):
+                    pass
+    return default_price
+
+
+class EmblemConfirmView(discord.ui.View):
+    """担当者選択後に料金確認と確定・キャンセルを行うビュー。"""
+
+    def __init__(self, target_member, price: int, currency_name: str, requester_id: int):
+        super().__init__(timeout=120)
+        self.target_member = target_member
+        self.price = max(0, int(price or 0))
+        self.currency_name = currency_name or "コイン"
+        self.requester_id = requester_id
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.requester_id:
+            await interaction.response.send_message("❌ この操作は依頼者ご本人のみ行えます。", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label="確定", style=discord.ButtonStyle.success, emoji="✅")
+    async def confirm_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.price > 0:
+            balance = await database.get_balance(interaction.guild.id, interaction.user.id)
+            if balance < self.price:
+                return await interaction.response.send_message(
+                    f"❌ 残高が不足しています。（必要: **{self.price:,}{self.currency_name}** / 現在: **{balance:,}{self.currency_name}**）",
+                    ephemeral=True
+                )
+        await interaction.response.send_modal(
+            EmblemRequestModal(self.target_member, price=self.price, currency_name=self.currency_name)
+        )
+
+    @discord.ui.button(label="キャンセル", style=discord.ButtonStyle.secondary, emoji="✖️")
+    async def cancel_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.stop()
+        await interaction.response.edit_message(content="❌ スタンプ制作依頼をキャンセルしました。", view=None)
+
+
 class EmblemRequestModal(discord.ui.Modal, title='スタンプ制作依頼'):
     details = discord.ui.TextInput(
         label='依頼内容の詳細',
@@ -23,14 +79,28 @@ class EmblemRequestModal(discord.ui.Modal, title='スタンプ制作依頼'):
         max_length=500
     )
 
-    def __init__(self, target_member):
+    def __init__(self, target_member, price: int = 0, currency_name: str = "コイン"):
         super().__init__()
         self.target_member = target_member
+        self.price = max(0, int(price or 0))
+        self.currency_name = currency_name or "コイン"
 
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
         bot = interaction.client
         guild = interaction.guild
+
+        # 料金が設定されている場合は先に残高を引き落とす（失敗時は返金）
+        charged = False
+        if self.price > 0:
+            ok = await database.remove_balance(guild.id, interaction.user.id, self.price)
+            if not ok:
+                balance = await database.get_balance(guild.id, interaction.user.id)
+                return await interaction.followup.send(
+                    f"❌ 残高が不足しています。（必要: **{self.price:,}{self.currency_name}** / 現在: **{balance:,}{self.currency_name}**）",
+                    ephemeral=True
+                )
+            charged = True
         
         current_ticket_nums = []
         for c in guild.channels:
@@ -85,12 +155,14 @@ class EmblemRequestModal(discord.ui.Modal, title='スタンプ制作依頼'):
                 overwrites=overwrites,
                 reason=f"Stamp request ticket for {interaction.user.display_name}"
             )
-            
+
+            fee_text = f"{self.price:,} {self.currency_name}" if self.price > 0 else "無料"
             embed = discord.Embed(
                 title="🎨 スタンプ制作依頼チケット",
                 description=(
                     f"**依頼者:** {interaction.user.mention}\n"
-                    f"**担当者:** {self.target_member.mention}\n\n"
+                    f"**担当者:** {self.target_member.mention}\n"
+                    f"**料金:** {fee_text}\n\n"
                     f"**【依頼内容】**\n{self.details.value}\n\n"
                     "内容の確認や相談はこちらのチャンネルで行ってください。\n"
                     "完了したら下のボタンでチケットを閉じることができます。"
@@ -104,16 +176,24 @@ class EmblemRequestModal(discord.ui.Modal, title='スタンプ制作依頼'):
             
             mention_str = " ".join(mentions)
             await ticket_channel.send(content=mention_str, embed=embed, view=TicketControlView())
-            await interaction.followup.send(f"✅ チケットを作成しました: {ticket_channel.mention}", ephemeral=True)
+            paid_note = f"（**{self.price:,}{self.currency_name}**をお支払い済み）" if charged else ""
+            await interaction.followup.send(f"✅ チケットを作成しました: {ticket_channel.mention}{paid_note}", ephemeral=True)
         except discord.Forbidden:
+            if charged:
+                await database.add_balance(guild.id, interaction.user.id, self.price)
             await interaction.followup.send("❌ エラー: Botにチャンネル作成権限（チャンネルの管理）がありません。Botの権限設定を確認してください。", ephemeral=True)
         except Exception as e:
+            if charged:
+                await database.add_balance(guild.id, interaction.user.id, self.price)
             await interaction.followup.send(f"❌ エラーが発生しました: {e}", ephemeral=True)
 
 
 class EmblemSelectView(discord.ui.View):
-    def __init__(self, bot, guild):
+    def __init__(self, bot, guild, panel: dict | None = None):
         super().__init__(timeout=60)
+        self.panel = panel
+        self.currency_name = get_setting(bot, "CURRENCY_NAME", guild.id) or "コイン"
+
         master_role_ids = get_setting(bot, "EMBLEM_MASTER_ROLE_IDS", guild.id) or []
         master_roles = []
         for rid in master_role_ids:
@@ -145,10 +225,12 @@ class EmblemSelectView(discord.ui.View):
         
         options = []
         for member in sorted(member_set, key=lambda m: m.display_name):
+            price = resolve_stamp_price(self.panel, member.id)
+            price_label = f"料金: {price:,}{self.currency_name}" if price > 0 else "料金: 無料"
             options.append(discord.SelectOption(
                 label=member.display_name[:100],
                 value=str(member.id),
-                description=f"{member.name}"[:100]
+                description=f"{price_label} | @{member.name}"[:100]
             ))
         
         if not options:
@@ -173,7 +255,26 @@ class EmblemSelectView(discord.ui.View):
             if not target_member:
                 await interaction.response.send_message("メンバーが見つかりませんでした。", ephemeral=True)
                 return
-            await interaction.response.send_modal(EmblemRequestModal(target_member))
+
+            price = resolve_stamp_price(self.panel, target_member.id)
+            currency = self.currency_name
+            if price > 0:
+                msg = (
+                    f"担当者: **{target_member.display_name}**\n"
+                    f"**{price:,}{currency}**かかりますがよろしいでしょうか？"
+                )
+            else:
+                msg = (
+                    f"担当者: **{target_member.display_name}**\n"
+                    f"料金は**無料（0{currency}）**です。依頼を進めますか？"
+                )
+            confirm_view = EmblemConfirmView(
+                target_member=target_member,
+                price=price,
+                currency_name=currency,
+                requester_id=interaction.user.id,
+            )
+            await interaction.response.edit_message(content=msg, view=confirm_view)
         except Exception as e:
             if not interaction.response.is_done():
                 await interaction.response.send_message(f"❌ エラーが発生しました: {e}", ephemeral=True)
@@ -186,7 +287,8 @@ class EmblemRequestPanelView(discord.ui.View):
     @discord.ui.button(label="スタンプを依頼する", style=discord.ButtonStyle.primary, emoji="🎨", custom_id="persistent_emblem_req_btn")
     async def request_button(self, interaction: discord.Interaction, button: discord.ui.Button):
         try:
-            view = EmblemSelectView(interaction.client, interaction.guild)
+            panel = await database.get_stamp_ticket_panel(interaction.guild.id, interaction.channel.id)
+            view = EmblemSelectView(interaction.client, interaction.guild, panel=panel)
             await interaction.response.send_message("担当者を選択してください：", view=view, ephemeral=True)
         except Exception as e:
             if not interaction.response.is_done():
