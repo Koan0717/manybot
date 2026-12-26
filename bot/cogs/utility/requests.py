@@ -91,10 +91,22 @@ class EmblemRequestModal(discord.ui.Modal, title='スタンプ制作依頼'):
         bot = interaction.client
         guild = interaction.guild
 
-        # 料金が設定されている場合は先に残高を引き落とす（失敗時は返金）
+        # 料金が設定されている場合は先にBOTへ支払う（失敗時は返金）
         charged = False
+        paid_to_bot_id = None
+        bot_mention = bot.user.mention if getattr(bot, "user", None) else "BOT"
         if self.payment_enabled and self.price > 0:
-            ok = await database.remove_balance(guild.id, interaction.user.id, self.price)
+            if getattr(bot, "user", None):
+                paid_to_bot_id = bot.user.id
+                ok = await database.transfer_balance(
+                    guild.id,
+                    interaction.user.id,
+                    paid_to_bot_id,
+                    self.price,
+                    source="stamp_ticket",
+                )
+            else:
+                ok = await database.remove_balance(guild.id, interaction.user.id, self.price)
             if not ok:
                 balance = await database.get_balance(guild.id, interaction.user.id)
                 return await interaction.followup.send(
@@ -157,17 +169,16 @@ class EmblemRequestModal(discord.ui.Modal, title='スタンプ制作依頼'):
                 reason=f"Stamp request ticket for {interaction.user.display_name}"
             )
 
-            fee_line = (
-                f"**料金:** {self.price:,} {self.currency_name}\n"
-                if (self.payment_enabled and self.price > 0)
-                else ("**料金:** 無料\n" if self.payment_enabled else "")
-            )
+            if charged:
+                fee_text = f"{self.price:,} {self.currency_name}（支払い済み / 支払先: {bot_mention}）"
+            else:
+                fee_text = f"{self.price:,} {self.currency_name}" if self.price > 0 else "無料"
             embed = discord.Embed(
                 title="🎨 スタンプ制作依頼チケット",
                 description=(
                     f"**依頼者:** {interaction.user.mention}\n"
                     f"**担当者:** {self.target_member.mention}\n"
-                    f"{fee_line}\n"
+                    f"**料金:** {fee_text}\n\n"
                     f"**【依頼内容】**\n{self.details.value}\n\n"
                     "内容の確認や相談はこちらのチャンネルで行ってください。\n"
                     "完了したら下のボタンでチケットを閉じることができます。"
@@ -181,15 +192,29 @@ class EmblemRequestModal(discord.ui.Modal, title='スタンプ制作依頼'):
             
             mention_str = " ".join(mentions)
             await ticket_channel.send(content=mention_str, embed=embed, view=TicketControlView())
-            paid_note = f"（**{self.price:,}{self.currency_name}**をお支払い済み）" if charged else ""
+            if charged:
+                await ticket_channel.send(
+                    f"💰 {interaction.user.mention} 様が **{self.price:,}{self.currency_name}** を支払い済みです。（支払先: {bot_mention}）"
+                )
+            paid_note = f"（**{self.price:,}{self.currency_name}**を{bot_mention}へ支払い済み）" if charged else ""
             await interaction.followup.send(f"✅ チケットを作成しました: {ticket_channel.mention}{paid_note}", ephemeral=True)
         except discord.Forbidden:
             if charged:
-                await database.add_balance(guild.id, interaction.user.id, self.price)
+                if paid_to_bot_id:
+                    await database.transfer_balance(
+                        guild.id, paid_to_bot_id, interaction.user.id, self.price, source="stamp_ticket_refund"
+                    )
+                else:
+                    await database.add_balance(guild.id, interaction.user.id, self.price)
             await interaction.followup.send("❌ エラー: Botにチャンネル作成権限（チャンネルの管理）がありません。Botの権限設定を確認してください。", ephemeral=True)
         except Exception as e:
             if charged:
-                await database.add_balance(guild.id, interaction.user.id, self.price)
+                if paid_to_bot_id:
+                    await database.transfer_balance(
+                        guild.id, paid_to_bot_id, interaction.user.id, self.price, source="stamp_ticket_refund"
+                    )
+                else:
+                    await database.add_balance(guild.id, interaction.user.id, self.price)
             await interaction.followup.send(f"❌ エラーが発生しました: {e}", ephemeral=True)
 
 
@@ -273,9 +298,11 @@ class EmblemSelectView(discord.ui.View):
             price = resolve_stamp_price(self.panel, target_member.id)
             currency = self.currency_name
             if price > 0:
+                bot_mention = interaction.client.user.mention if getattr(interaction.client, "user", None) else "BOT"
                 msg = (
                     f"担当者: **{target_member.display_name}**\n"
-                    f"**{price:,}{currency}**かかりますがよろしいでしょうか？"
+                    f"**{price:,}{currency}**かかりますがよろしいでしょうか？\n"
+                    f"（支払先: {bot_mention}）"
                 )
             else:
                 msg = (
