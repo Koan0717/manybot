@@ -61,7 +61,7 @@ class EmblemConfirmView(discord.ui.View):
                     ephemeral=True
                 )
         await interaction.response.send_modal(
-            EmblemRequestModal(self.target_member, price=self.price, currency_name=self.currency_name)
+            EmblemRequestModal(self.target_member, price=self.price, currency_name=self.currency_name, payment_enabled=True)
         )
 
     @discord.ui.button(label="キャンセル", style=discord.ButtonStyle.secondary, emoji="✖️")
@@ -79,11 +79,12 @@ class EmblemRequestModal(discord.ui.Modal, title='スタンプ制作依頼'):
         max_length=500
     )
 
-    def __init__(self, target_member, price: int = 0, currency_name: str = "コイン"):
+    def __init__(self, target_member, price: int = 0, currency_name: str = "コイン", payment_enabled: bool = False):
         super().__init__()
         self.target_member = target_member
         self.price = max(0, int(price or 0))
         self.currency_name = currency_name or "コイン"
+        self.payment_enabled = bool(payment_enabled)
 
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
@@ -92,7 +93,7 @@ class EmblemRequestModal(discord.ui.Modal, title='スタンプ制作依頼'):
 
         # 料金が設定されている場合は先に残高を引き落とす（失敗時は返金）
         charged = False
-        if self.price > 0:
+        if self.payment_enabled and self.price > 0:
             ok = await database.remove_balance(guild.id, interaction.user.id, self.price)
             if not ok:
                 balance = await database.get_balance(guild.id, interaction.user.id)
@@ -156,13 +157,17 @@ class EmblemRequestModal(discord.ui.Modal, title='スタンプ制作依頼'):
                 reason=f"Stamp request ticket for {interaction.user.display_name}"
             )
 
-            fee_text = f"{self.price:,} {self.currency_name}" if self.price > 0 else "無料"
+            fee_line = (
+                f"**料金:** {self.price:,} {self.currency_name}\n"
+                if (self.payment_enabled and self.price > 0)
+                else ("**料金:** 無料\n" if self.payment_enabled else "")
+            )
             embed = discord.Embed(
                 title="🎨 スタンプ制作依頼チケット",
                 description=(
                     f"**依頼者:** {interaction.user.mention}\n"
                     f"**担当者:** {self.target_member.mention}\n"
-                    f"**料金:** {fee_text}\n\n"
+                    f"{fee_line}\n"
                     f"**【依頼内容】**\n{self.details.value}\n\n"
                     "内容の確認や相談はこちらのチャンネルで行ってください。\n"
                     "完了したら下のボタンでチケットを閉じることができます。"
@@ -192,6 +197,7 @@ class EmblemSelectView(discord.ui.View):
     def __init__(self, bot, guild, panel: dict | None = None):
         super().__init__(timeout=60)
         self.panel = panel
+        self.payment_enabled = bool(panel.get("stamp_payment_enabled")) if panel else False
         self.currency_name = get_setting(bot, "CURRENCY_NAME", guild.id) or "コイン"
 
         master_role_ids = get_setting(bot, "EMBLEM_MASTER_ROLE_IDS", guild.id) or []
@@ -225,12 +231,16 @@ class EmblemSelectView(discord.ui.View):
         
         options = []
         for member in sorted(member_set, key=lambda m: m.display_name):
-            price = resolve_stamp_price(self.panel, member.id)
-            price_label = f"料金: {price:,}{self.currency_name}" if price > 0 else "料金: 無料"
+            if self.payment_enabled:
+                price = resolve_stamp_price(self.panel, member.id)
+                price_label = f"料金: {price:,}{self.currency_name}" if price > 0 else "料金: 無料"
+                desc = f"{price_label} | @{member.name}"[:100]
+            else:
+                desc = f"{member.name}"[:100]
             options.append(discord.SelectOption(
                 label=member.display_name[:100],
                 value=str(member.id),
-                description=f"{price_label} | @{member.name}"[:100]
+                description=desc
             ))
         
         if not options:
@@ -254,6 +264,10 @@ class EmblemSelectView(discord.ui.View):
                     pass
             if not target_member:
                 await interaction.response.send_message("メンバーが見つかりませんでした。", ephemeral=True)
+                return
+
+            if not self.payment_enabled:
+                await interaction.response.send_modal(EmblemRequestModal(target_member, payment_enabled=False))
                 return
 
             price = resolve_stamp_price(self.panel, target_member.id)
