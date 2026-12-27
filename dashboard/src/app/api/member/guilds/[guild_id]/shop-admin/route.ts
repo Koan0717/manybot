@@ -33,7 +33,7 @@ export async function POST(request: Request, { params }: { params: { guild_id: s
   const { guildId, member, session } = access;
   try {
     if (!(await isGuildShopManager(guildId, member))) {
-      return NextResponse.json({ error: 'このサーバーのショップ統括ロールを持っていません' }, { status: 403 });
+      return NextResponse.json({ error: 'このサーバーのショップ統括ロールまたは運営管理者ロールを持っていません' }, { status: 403 });
     }
     const token = await createSession(
       {

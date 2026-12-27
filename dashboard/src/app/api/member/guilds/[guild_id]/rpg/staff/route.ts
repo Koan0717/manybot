@@ -11,7 +11,7 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
     const c = await rpgMember(request, params.guild_id);
     if (!c.ok) return c.response;
     const role = await staffRole(c.pool, c.guildId, c.roles);
-    if (!role) return jsonError('ショップの従業員・統括だけが使えます', 403);
+    if (!role) return jsonError('ショップの統括・許可された従業員だけが使えます', 403);
     return NextResponse.json({ success: true, ...(await loadStaffView(c.pool, c.guildId, role)) });
   } catch (e) {
     console.error('member rpg staff GET failed:', e);

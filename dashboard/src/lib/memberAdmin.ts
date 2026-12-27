@@ -62,8 +62,8 @@ export async function getGuildManagerFlags(
 
 export async function isGuildShopManager(guildId: string, member: DiscordGuildMember): Promise<boolean> {
   const pool = await getPool(guildId);
-  const { isShopManager } = await getGuildManagerFlags(pool, guildId, member);
-  return isShopManager;
+  const { isAdmin, isShopManager } = await getGuildManagerFlags(pool, guildId, member);
+  return isAdmin || isShopManager;
 }
 
 export async function isGuildGambleManager(guildId: string, member: DiscordGuildMember): Promise<boolean> {
