@@ -112,6 +112,7 @@ export function buildFighter(p: {
   spd_bonus?: number;
   faction?: RpgFactionState;
   faction_skill?: FactionSkillSpec | null;
+  faction_spells?: FactionSkillSpec[];
   endure_once?: boolean;
   first_strike_bonus?: number;
 }): PvpFighter {
@@ -126,8 +127,8 @@ export function buildFighter(p: {
     if (spells.some((x) => x.id === l.id)) continue;
     spells.push({ id: l.id, name: l.name, mp: l.mp, kind: l.kind, power: l.power, color: l.color });
   }
-  if (p.faction_skill && !spells.some((x) => x.id === p.faction_skill!.id)) {
-    const sk = p.faction_skill;
+  const pushFactionSkill = (sk: FactionSkillSpec) => {
+    if (spells.some((x) => x.id === sk.id)) return;
     spells.push({
       id: sk.id,
       name: sk.name,
@@ -144,7 +145,9 @@ export function buildFighter(p: {
       ...(sk.self_buff ? { self_buff: sk.self_buff } : {}),
       ...(sk.debuff ? { debuff: true } : {}),
     });
-  }
+  };
+  if (p.faction_skill) pushFactionSkill(p.faction_skill);
+  for (const sk of p.faction_spells ?? []) pushFactionSkill(sk);
   const atLeast1 = (v: number) => Math.max(1, Math.floor(v));
   return {
     user_id: p.user_id,

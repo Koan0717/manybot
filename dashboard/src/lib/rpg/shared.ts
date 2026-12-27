@@ -72,6 +72,12 @@ export interface RpgSettings {
   realloc_cost: number;
   /** 1ポイントあたりの上がり幅 */
   stat_gain: RpgAlloc;
+  /** VCランク（レベル）とRPGランク（レベル）を同期する（優先度は高い方） */
+  sync_vc_rpg_level: boolean;
+  /** VC経験値を獲得した際にRPG経験値も付与するか */
+  vc_exp_to_rpg_enabled: boolean;
+  /** VC経験値に対するRPG経験値の付与率（%） */
+  vc_exp_to_rpg_pct: number;
 }
 
 export const DEFAULT_RPG_SETTINGS: RpgSettings = {
@@ -98,6 +104,9 @@ export const DEFAULT_RPG_SETTINGS: RpgSettings = {
   market_days: 7,
   realloc_cost: 1000,
   stat_gain: { hp: 5, atk: 1, mag: 1, def: 1 },
+  sync_vc_rpg_level: false,
+  vc_exp_to_rpg_enabled: false,
+  vc_exp_to_rpg_pct: 100,
 };
 
 export const MAX_RPG_REWARD = 1_000_000;
@@ -151,6 +160,9 @@ export function normalizeRpgSettings(raw: any): RpgSettings {
       mag: int(gainRaw.mag, d.stat_gain.mag, 1, 10),
       def: int(gainRaw.def, d.stat_gain.def, 1, 10),
     },
+    sync_vc_rpg_level: typeof r.sync_vc_rpg_level === 'boolean' ? r.sync_vc_rpg_level : d.sync_vc_rpg_level,
+    vc_exp_to_rpg_enabled: typeof r.vc_exp_to_rpg_enabled === 'boolean' ? r.vc_exp_to_rpg_enabled : d.vc_exp_to_rpg_enabled,
+    vc_exp_to_rpg_pct: int(r.vc_exp_to_rpg_pct, d.vc_exp_to_rpg_pct, 1, 1000),
   };
 }
 
@@ -201,7 +213,7 @@ export interface RpgSave {
   streak: number;
 }
 
-export const MAX_RPG_LEVEL = 50;
+export const MAX_RPG_LEVEL = 200;
 
 /** ブラウザから送られたセーブデータを検査して整える（明らかにおかしい値は丸める） */
 export function sanitizeRpgSave(raw: any): RpgSave | null {

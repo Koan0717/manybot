@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import FactionRoles, { type GuildRole } from './FactionRoles';
+import FactionSpellsPanel from './FactionSpellsPanel';
 import { DEFAULT_RPG_INTRO, DEFAULT_RPG_SETTINGS, RPG_MILESTONES, RpgSettings } from '@/lib/rpg/shared';
 import { RPG_STAT_KEYS, RPG_STAT_LABELS } from '@/lib/rpg/stats';
 
@@ -365,6 +366,10 @@ export default function RpgSettingsPage() {
         <FactionRoles guildId={guildId} roles={roles} value={s.faction_roles} onChange={(v) => set('faction_roles', v)} />
       </Section>
 
+      <Section icon={Sparkles} title="派閥魔法一覧（レベル到達で習得）">
+        <FactionSpellsPanel />
+      </Section>
+
       <Section icon={Store} title="市場（メンバー同士の売り買い）">
         <div className="grid sm:grid-cols-2 gap-4">
           <label className="block">
@@ -394,6 +399,54 @@ export default function RpgSettingsPage() {
             onChange={(e) => set('pvp_daily_per_opponent', Number(e.target.value))}
           />
         </label>
+      </Section>
+
+      <Section icon={Zap} title="VC・RPGレベル連動">
+        <div className="space-y-4">
+          <label className="flex items-center justify-between gap-4 cursor-pointer">
+            <div>
+              <div className="text-sm font-bold text-white">VCランク（レベル）とRPGランク（レベル）を同期する</div>
+              <div className="font-tech text-xs text-zinc-500 mt-0.5">
+                ON にすると、VCレベルとRPGレベルのうち<strong>高い方</strong>を優先して同期し、派閥魔法の習得判定やVCポイントにも反映します。
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={s.sync_vc_rpg_level}
+              onChange={(e) => set('sync_vc_rpg_level', e.target.checked)}
+              className="w-5 h-5 accent-violet-500 shrink-0"
+            />
+          </label>
+          <div className="pt-4 border-t border-zinc-800 space-y-3">
+            <label className="flex items-center justify-between gap-4 cursor-pointer">
+              <div>
+                <div className="text-sm font-bold text-white">VC経験値を獲得した際にRPG経験値も付与する</div>
+                <div className="font-tech text-xs text-zinc-500 mt-0.5">
+                  ON にすると、通話でVC経験値を獲得したときに、下の割合でRPGゲームの経験値も加算されます。
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={s.vc_exp_to_rpg_enabled}
+                onChange={(e) => set('vc_exp_to_rpg_enabled', e.target.checked)}
+                className="w-5 h-5 accent-violet-500 shrink-0"
+              />
+            </label>
+            {s.vc_exp_to_rpg_enabled && (
+              <label className="block max-w-xs pl-1">
+                <span className="font-tech text-xs text-zinc-400">VC経験値に対するRPG経験値の付与率（%、1〜1000）</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={1000}
+                  className={input}
+                  value={s.vc_exp_to_rpg_pct}
+                  onChange={(e) => set('vc_exp_to_rpg_pct', Number(e.target.value))}
+                />
+              </label>
+            )}
+          </div>
+        </div>
       </Section>
 
       <Section icon={Zap} title="VCポイント（能力の振り分け）">

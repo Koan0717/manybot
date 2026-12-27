@@ -3,6 +3,10 @@ import {
   DARK_STYLE_LABELS,
   DARK_STYLES,
   FACTION_DEFS,
+  FACTION_LEVEL_SPELLS,
+  factionLevelSpells,
+  isFactionLevelSpellsReady,
+  unlockedFactionSpells,
   factionBonus,
   factionEndureOnce,
   factionFirstStrikeBonus,
@@ -157,5 +161,36 @@ describe('設定サニタイズとロール名提案', () => {
     expect(normalizeRpgSettings({ faction_roles: { [R1]: 'earth', [R2]: 'nope' } }).faction_roles).toEqual({
       [R1]: 'earth',
     });
+  });
+});
+
+describe('派閥のレベル到達魔法（光・炎のみ設定済み、他派閥は準備中）', () => {
+  it('光派閥と炎派閥のみ各9魔法が定義され、他派閥は準備中（空配列）', () => {
+    expect(isFactionLevelSpellsReady('light')).toBe(true);
+    expect(isFactionLevelSpellsReady('fire')).toBe(true);
+    expect(FACTION_LEVEL_SPELLS.light.map((s) => s.level)).toEqual([3, 13, 23, 43, 63, 73, 93, 113, 130]);
+    expect(FACTION_LEVEL_SPELLS.fire.map((s) => s.level)).toEqual([3, 13, 23, 43, 63, 73, 93, 113, 130]);
+    expect(FACTION_LEVEL_SPELLS.light[0].name).toBe('ルクス・ベネディクション');
+    expect(FACTION_LEVEL_SPELLS.light[8].name).toBe('エデン・オブ・エタニティ');
+    expect(FACTION_LEVEL_SPELLS.fire[0].name).toBe('フレア');
+    expect(FACTION_LEVEL_SPELLS.fire[8].name).toBe('カリオン・プロミネンス');
+
+    for (const f of ['ice', 'thunder', 'wind', 'earth', 'dark', 'colorless', 'fairy'] as const) {
+      expect(isFactionLevelSpellsReady(f)).toBe(false);
+      expect(factionLevelSpells(f)).toEqual([]);
+      expect(unlockedFactionSpells(f, 999)).toEqual([]);
+    }
+    expect(unlockedFactionSpells('none', 999)).toEqual([]);
+  });
+
+  it('unlockedFactionSpells は到達レベル以下の魔法だけ返す', () => {
+    expect(unlockedFactionSpells('light', 2)).toEqual([]);
+    expect(unlockedFactionSpells('light', 3).map((s) => s.id)).toEqual(['fac_light_lv3']);
+    expect(unlockedFactionSpells('light', 23).map((s) => s.id)).toEqual([
+      'fac_light_lv3',
+      'fac_light_lv13',
+      'fac_light_lv23',
+    ]);
+    expect(unlockedFactionSpells('fire', 130)).toHaveLength(9);
   });
 });

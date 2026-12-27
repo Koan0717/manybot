@@ -176,7 +176,7 @@ export const ATTRS: Record<RpgAttr, AttrDef> = {
   },
 };
 
-export const MAX_LEVEL = 50;
+export const MAX_LEVEL = 200;
 export const expToNext = (lv: number) => Math.floor(12 * Math.pow(lv, 1.85));
 
 export function statsAt(attr: RpgAttr, lv: number): Stats {

@@ -6,7 +6,7 @@ import { toast } from 'react-hot-toast';
 import { Heart, ImageOff, Loader2, RefreshCw, Trash2, Users } from 'lucide-react';
 import type { RpgCharacter } from '@/lib/rpg/shared';
 import PageHeader from '@/components/PageHeader';
-import { CHAPTER_LABELS, RPG_MILESTONES } from '@/lib/rpg/shared';
+import { CHAPTER_LABELS, MAX_RPG_LEVEL, RPG_MILESTONES } from '@/lib/rpg/shared';
 
 interface Player {
   user_id: string;
@@ -30,6 +30,8 @@ export default function RpgPlayersPage() {
   const [players, setPlayers] = useState<Player[] | null>(null);
   const [error, setError] = useState('');
   const [avatars, setAvatars] = useState<Record<string, RpgCharacter>>({});
+  const [levelDrafts, setLevelDrafts] = useState<Record<string, string>>({});
+  const [savingLevelId, setSavingLevelId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -48,6 +50,37 @@ export default function RpgPlayersPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const saveLevel = async (p: Player) => {
+    const raw = levelDrafts[p.user_id] ?? String(p.level);
+    const lv = Math.floor(Number(raw));
+    if (!Number.isFinite(lv) || lv < 1 || lv > MAX_RPG_LEVEL) {
+      toast.error(`レベルは 1〜${MAX_RPG_LEVEL} の整数で入力してください`);
+      return;
+    }
+    setSavingLevelId(p.user_id);
+    try {
+      const res = await fetch(`/api/guilds/${guildId}/rpg/players`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: p.user_id, level: lv }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      const spellCount = Array.isArray(data.unlocked_faction_spells) ? data.unlocked_faction_spells.length : 0;
+      toast.success(
+        spellCount > 0
+          ? `Lv${data.level} に変更しました（派閥魔法 ${spellCount}件 習得済み）`
+          : `Lv${data.level} に変更しました`
+      );
+      setLevelDrafts((prev) => ({ ...prev, [p.user_id]: String(data.level) }));
+      load();
+    } catch (e: any) {
+      toast.error(`レベルの更新に失敗しました: ${e.message}`);
+    } finally {
+      setSavingLevelId(null);
+    }
+  };
 
   const reset = async (p: Player) => {
     if (!confirm(`${p.display_name || p.user_id} さんのセーブデータを消しますか？\n（受け取り済みの報酬の記録は残ります）`)) return;
@@ -134,7 +167,27 @@ export default function RpgPlayersPage() {
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-right text-white">{p.level}</td>
+                  <td className="px-3 py-2 text-right">
+                    <div className="inline-flex items-center gap-1 justify-end">
+                      <input
+                        type="number"
+                        min={1}
+                        max={MAX_RPG_LEVEL}
+                        aria-label={`${p.display_name || p.user_id} のRPGレベル`}
+                        className="w-16 bg-black/50 border border-zinc-700 focus:border-violet-500 outline-none rounded px-1.5 py-0.5 text-xs text-white text-right font-tech"
+                        value={levelDrafts[p.user_id] ?? String(p.level)}
+                        onChange={(e) => setLevelDrafts((prev) => ({ ...prev, [p.user_id]: e.target.value }))}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => saveLevel(p)}
+                        disabled={savingLevelId === p.user_id}
+                        className="font-tech text-[10px] px-2 py-1 rounded bg-violet-700 hover:bg-violet-600 text-white disabled:opacity-50 whitespace-nowrap"
+                      >
+                        {savingLevelId === p.user_id ? '...' : '変更'}
+                      </button>
+                    </div>
+                  </td>
                   <td className="px-3 py-2 text-zinc-300">{CHAPTER_LABELS[p.chapter] ?? '-'}</td>
                   <td className="px-3 py-2">
                     <span className="inline-flex items-center gap-1 text-pink-300">
