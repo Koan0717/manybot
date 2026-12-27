@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import FactionRoles, { type GuildRole } from './FactionRoles';
+import FactionSpellsPanel from './FactionSpellsPanel';
 import { DEFAULT_RPG_INTRO, DEFAULT_RPG_SETTINGS, RPG_MILESTONES, RpgSettings } from '@/lib/rpg/shared';
 import { RPG_STAT_KEYS, RPG_STAT_LABELS } from '@/lib/rpg/stats';
 
@@ -363,6 +364,10 @@ export default function RpgSettingsPage() {
 
       <Section icon={Shield} title="派閥（ロール連動）">
         <FactionRoles guildId={guildId} roles={roles} value={s.faction_roles} onChange={(v) => set('faction_roles', v)} />
+      </Section>
+
+      <Section icon={Sparkles} title="派閥魔法一覧（レベル到達で習得）">
+        <FactionSpellsPanel />
       </Section>
 
       <Section icon={Store} title="市場（メンバー同士の売り買い）">
