@@ -14,6 +14,7 @@ export const defaultPrices = {
     "24": { price: 30000, duration_hours: 24 }
   },
   "ゲームVC": {
+    "2": { price: 2000, duration_hours: 2 },
     "6": { price: 5000, duration_hours: 6 },
     "12": { price: 10000, duration_hours: 12 }
   },
@@ -36,6 +37,7 @@ export const DEFAULT_TOGGLES = {
   DISABLE_24H_INN: false,
   DISABLE_12H_LUXURY: false,
   DISABLE_24H_LUXURY: false,
+  DISABLE_2H_GAMEVC: false,
   DISABLE_6H_GAMEVC: false,
   DISABLE_12H_GAMEVC: false,
   DISABLE_6H_GAMBLEVC: false,
@@ -50,10 +52,43 @@ export const DEFAULT_TOGGLES = {
 };
 export type RoomToggles = typeof DEFAULT_TOGGLES;
 
-// カテゴリごとの「短い方/長い方の時間ボタンOFF」設定キーと実際の時間（一般宿・高級宿は12/24時間、ゲームVC・賭博VCは6/12時間）
+// カテゴリごとの「時間ボタンOFF」設定キーと実際の時間（一般宿・高級宿は12/24時間、ゲームVCは2/6/12時間、賭博VCは6/12時間）
 export const durationCategories = [
-  { key: 'inn', label: '一般宿', color: 'text-green-400', k12: 'DISABLE_12H_INN', k24: 'DISABLE_24H_INN', hShort: 12, hLong: 24 },
-  { key: 'luxury', label: '高級宿', color: 'text-purple-400', k12: 'DISABLE_12H_LUXURY', k24: 'DISABLE_24H_LUXURY', hShort: 12, hLong: 24 },
-  { key: 'game', label: 'ゲームVC', color: 'text-blue-400', k12: 'DISABLE_6H_GAMEVC', k24: 'DISABLE_12H_GAMEVC', hShort: 6, hLong: 12 },
-  { key: 'gamble', label: '賭博VC', color: 'text-orange-400', k12: 'DISABLE_6H_GAMBLEVC', k24: 'DISABLE_12H_GAMBLEVC', hShort: 6, hLong: 12 },
+  {
+    key: 'inn',
+    label: '一般宿',
+    color: 'text-green-400',
+    options: [
+      { key: 'DISABLE_12H_INN', hours: 12 },
+      { key: 'DISABLE_24H_INN', hours: 24 },
+    ],
+  },
+  {
+    key: 'luxury',
+    label: '高級宿',
+    color: 'text-purple-400',
+    options: [
+      { key: 'DISABLE_12H_LUXURY', hours: 12 },
+      { key: 'DISABLE_24H_LUXURY', hours: 24 },
+    ],
+  },
+  {
+    key: 'game',
+    label: 'ゲームVC',
+    color: 'text-blue-400',
+    options: [
+      { key: 'DISABLE_2H_GAMEVC', hours: 2 },
+      { key: 'DISABLE_6H_GAMEVC', hours: 6 },
+      { key: 'DISABLE_12H_GAMEVC', hours: 12 },
+    ],
+  },
+  {
+    key: 'gamble',
+    label: '賭博VC',
+    color: 'text-orange-400',
+    options: [
+      { key: 'DISABLE_6H_GAMBLEVC', hours: 6 },
+      { key: 'DISABLE_12H_GAMBLEVC', hours: 12 },
+    ],
+  },
 ] as const;

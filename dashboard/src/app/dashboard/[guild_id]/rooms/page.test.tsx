@@ -101,7 +101,7 @@ describe('VCルーム・宿設定ページ', () => {
     await click(durationToggle('一般宿', 24));
     await click(screen.getByRole('button', { name: '設定を保存' }));
     const t = posts()[0].toggles;
-    expect([t.DISABLE_12H_INN, t.DISABLE_24H_INN, t.DISABLE_6H_GAMEVC, t.DISABLE_12H_GAMEVC]).toEqual([false, false, true, false]);
+    expect([t.DISABLE_12H_INN, t.DISABLE_24H_INN, t.DISABLE_2H_GAMEVC, t.DISABLE_6H_GAMEVC, t.DISABLE_12H_GAMEVC]).toEqual([false, false, false, true, false]);
   });
 
   it('料金・ロール別料金・スイッチを変えて保存する', async () => {
@@ -113,7 +113,7 @@ describe('VCルーム・宿設定ページ', () => {
     const before = priceInputs().length;
     const mainSub = screen.getByText('本・準メンバーロール 特別料金').closest('.rounded-lg')!.querySelector('input')!;
     await click(mainSub);
-    expect(priceInputs().length).toBe(before + 9);
+    expect(priceInputs().length).toBe(before + 10);
     const newMemberCard = screen.getByText('仮メンバーロール 特別料金').closest('.rounded-lg')!;
     await change(newMemberCard.querySelector('input[type=number]')!, '77');
     const mainSubCard = screen.getByText('本・準メンバーロール 特別料金').closest('.rounded-lg')!;
