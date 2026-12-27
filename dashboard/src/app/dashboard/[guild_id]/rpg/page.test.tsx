@@ -85,4 +85,21 @@ describe('RPG設定画面', () => {
     const post = calls.find((c) => c.method === 'POST' && c.url === '/api/guilds/55/rpg');
     expect(post?.body.enemy_rate).toBe(85);
   });
+
+  it('派閥魔法一覧に光・炎の習得魔法と準備中派閥が表示される', async () => {
+    mockFetch({
+      'GET /api/guilds/55/rpg': () => ({
+        json: { settings: { ...DEFAULT_RPG_SETTINGS }, currency_name: 'コイン', can_toggle_enabled: false },
+      }),
+      'GET /api/guilds/55/roles': () => ({ json: [] }),
+    });
+
+    await renderSettings();
+    expect(screen.getByText('派閥魔法一覧（レベル到達で習得）')).toBeTruthy();
+    expect(screen.getByText('ルクス・ベネディクション')).toBeTruthy();
+    expect(screen.getByText('エデン・オブ・エタニティ')).toBeTruthy();
+    expect(screen.getByText('フレア')).toBeTruthy();
+    expect(screen.getByText('カリオン・プロミネンス')).toBeTruthy();
+    expect(screen.getAllByText('準備中').length).toBeGreaterThanOrEqual(7);
+  });
 });
