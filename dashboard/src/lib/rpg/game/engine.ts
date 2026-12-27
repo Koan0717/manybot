@@ -20,7 +20,7 @@ import {
 import { Dir, LOOKS, MAPS, MapDef, NpcDef, respawnPoint } from './maps';
 import { runNpc, runSign, runOpening } from './story';
 import { renderMap, type RenderedMap } from './mapRender';
-import { buildCustomSprite, spriteDrawSize, type CustomChar } from './custom';
+import { buildCustomSprite, loadCustomChar, spriteDrawSize, type CustomChar } from './custom';
 import { buildBattleBg, buildNightCastle, BG_H } from './battleBg';
 import type { RpgLearnedSpell, RpgProfileView } from '../server';
 import { GATHER_POINTS, type RpgRecipe } from '../crafting';
@@ -504,6 +504,8 @@ interface BEnemy {
   alive: boolean;
   /** 魔物の絵の代わりに出す絵（闘技場の相手） */
   img?: HTMLCanvasElement;
+  /** img がマイキャラの画像スプライト（任意サイズ）か */
+  imgCustom?: boolean;
   /** 弱体デバフ残りターン */
   debuffTurns?: number;
 }
@@ -2020,6 +2022,8 @@ export class Game {
   private async pvpFight(start: PvpView) {
     const srv = this.o.server!;
     let v = start;
+    const foeCustom = v.foe_avatar ? await loadCustomChar(v.foe_avatar) : null;
+    const foeSprite = foeCustom ? buildCustomSprite(foeCustom, ATTRS[v.foe.attr].look) : buildPerson(ATTRS[v.foe.attr].look);
     const foe: BEnemy = {
       key: 'pvp',
       def: ENEMIES.dummy,
@@ -2033,7 +2037,8 @@ export class Game {
       flash: 0,
       dying: 0,
       alive: v.foe.hp > 0,
-      img: buildPerson(ATTRS[v.foe.attr].look)[0][0],
+      img: foeSprite[0][0],
+      imgCustom: foeSprite.custom,
     };
     this.sfx('buzz');
     await this.fadeTo(1);
@@ -3551,9 +3556,18 @@ export class Game {
     b.enemies.forEach((e, i) => {
       if (!e.alive && e.dying <= 0) return;
       const img = e.img ?? this.getMonsters()[e.def.sprite];
-      const sc = e.img ? 6 : img.width >= 48 ? 3.2 : b.enemies.length >= 3 ? 3.4 : 4;
-      const w = img.width * sc;
-      const h = img.height * sc;
+      let w: number;
+      let h: number;
+      if (e.img && e.imgCustom) {
+        const s = Math.min(160 / img.width, 160 / img.height);
+        const k = s >= 1 ? Math.floor(s) : s;
+        w = Math.round(img.width * k);
+        h = Math.round(img.height * k);
+      } else {
+        const sc = e.img ? 6 : img.width >= 48 ? 3.2 : b.enemies.length >= 3 ? 3.4 : 4;
+        w = img.width * sc;
+        h = img.height * sc;
+      }
       const x = this.enemyX(i, b.enemies.length) - w / 2;
       const bob = Math.sin(this.time / 380 + i) * 4;
       const y = FLOOR - h + 8 + bob;
@@ -3568,6 +3582,7 @@ export class Game {
         ctx.ellipse(x + w / 2, FLOOR + 2, w / 2, 12, 0, 0, Math.PI * 2);
         ctx.fill();
       }
+      if (e.imgCustom && img.width > 96) ctx.imageSmoothingEnabled = true;
       ctx.drawImage(img, Math.round(x), Math.round(y), w, h);
       ctx.restore();
       if (e.alive) {
