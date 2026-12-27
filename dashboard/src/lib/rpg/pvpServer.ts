@@ -7,8 +7,8 @@ import type { Pool, PoolClient } from 'pg';
 import { ensureCasinoTables, recordGameResult, withTransaction } from '@/lib/casino/db';
 import { buildFighter, playVsAi, sanitizeMove, startBattle, type PvpBattle, type PvpEvent, type PvpFighter, type PvpFighterState } from './battle/pvp';
 import type { RpgRank } from './items';
-import { ensureRpgSchema, loadRpgProfile } from './server';
-import { RPG_ATTRS, type RpgAttr, type RpgSettings } from './shared';
+import { ensureRpgSchema, loadPlayerCharacter, loadRpgProfile } from './server';
+import { RPG_ATTRS, type RpgAttr, type RpgCharacter, type RpgSettings } from './shared';
 
 type Fail = { ok: false; error: string; status: number };
 
@@ -25,20 +25,28 @@ export interface PvpView {
   turn: number;
   me: PvpFighterState;
   foe: PvpFighterState;
+  foe_avatar?: RpgCharacter | null;
   over: boolean;
   result: 'win' | 'lose' | 'draw' | null;
 }
 
 /** ブラウザに渡す形（乱数の状態は渡さない） */
-function toView(matchId: string, s: PvpBattle): PvpView {
+function toView(matchId: string, s: PvpBattle, foeAvatar?: RpgCharacter | null): PvpView {
   return {
     match_id: matchId,
     turn: s.turn,
     me: s.a,
     foe: s.b,
+    ...(foeAvatar !== undefined ? { foe_avatar: foeAvatar } : {}),
     over: s.over,
     result: s.winner === 'a' ? 'win' : s.winner === 'b' ? 'lose' : s.winner === 'draw' ? 'draw' : null,
   };
+}
+
+/** 相手のマイキャラ（カスタムアバター設定が有効なときだけ読む） */
+async function loadFoeAvatar(pool: Pool, guildId: string, userId: string, settings: RpgSettings): Promise<RpgCharacter | null> {
+  if (!settings.allow_custom_avatar) return null;
+  return loadPlayerCharacter(pool, guildId, userId);
 }
 
 /** セーブから名前と属性だけ読む（強さには使わない） */
@@ -162,7 +170,13 @@ export async function pvpOverview(pool: Pool, guildId: string, me: string, setti
       const losses = num(row.losses);
       return { user_id: String(row.user_id), name: nameOf(row), wins, losses, rate: wins + losses ? Math.round((wins / (wins + losses)) * 100) : 0 };
     }),
-    active: act.rows[0] ? toView(String(act.rows[0].id), act.rows[0].state) : null,
+    active: act.rows[0]
+      ? toView(
+          String(act.rows[0].id),
+          act.rows[0].state,
+          await loadFoeAvatar(pool, guildId, String((act.rows[0].state as PvpBattle).b.user_id), settings)
+        )
+      : null,
     daily_limit: limit,
   };
 }
@@ -250,7 +264,11 @@ export async function startPvpMatch(
   const them = await rankOf(opponentId);
   if (!them) return { ok: false, error: 'その人は今サーバーにいません', status: 404 };
 
-  const [a, b] = [await loadFighter(pool, guildId, me, mine, settings, me_), await loadFighter(pool, guildId, opponentId, theirs, settings, them)];
+  const [a, b, foeAvatar] = await Promise.all([
+    loadFighter(pool, guildId, me, mine, settings, me_),
+    loadFighter(pool, guildId, opponentId, theirs, settings, them),
+    loadFoeAvatar(pool, guildId, opponentId, settings),
+  ]);
   const limit = settings.pvp_daily_per_opponent;
   return withTransaction(pool, async (client): Promise<StartResult> => {
     // 同じ人が同時に挑んでも、1日の回数をすり抜けないように
@@ -268,7 +286,7 @@ export async function startPvpMatch(
       `INSERT INTO rpg_pvp_matches (guild_id, challenger_id, opponent_id, state) VALUES ($1, $2, $3, $4::jsonb) RETURNING id::text AS id`,
       [guildId, me, opponentId, JSON.stringify(state)]
     );
-    return { ok: true, view: toView(String(ins.rows[0].id), state) };
+    return { ok: true, view: toView(String(ins.rows[0].id), state, foeAvatar) };
   });
 }
 

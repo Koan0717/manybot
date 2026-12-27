@@ -152,6 +152,26 @@ describe('闘技場の一覧', () => {
     expect(JSON.stringify(o)).not.toContain('rng');
     expect(o.daily_limit).toBe(3);
   });
+  it('開始時・再開時に相手のマイキャラ（foe_avatar）を返す', async () => {
+    const avatar = { look: { hair: '#ff0000', robe: '#112233', style: 'short' } };
+    const st = startBattle(fighter('1'), fighter('2'), 5);
+    const { pool } = fakePool((sql, params) => {
+      if (/FROM rpg_saves/.test(sql) && /ANY/.test(sql)) return { rows: [save('1', 'アリス'), save('2', 'ボブ')] };
+      if (/SELECT user_id::text AS user_id, pvp_opt_out FROM rpg_profiles/.test(sql))
+        return { rows: (params[1] as string[]).map((u) => ({ user_id: u, pvp_opt_out: false })) };
+      if (/FROM rpg_characters/.test(sql) && params[1] === 'user:2') return { rows: [{ data: avatar }] };
+      if (/COUNT\(\*\)/.test(sql) && /rpg_pvp_matches/.test(sql)) return { rows: [{ n: 0 }] };
+      if (/SKIP LOCKED/.test(sql)) return { rows: [] };
+      if (/INSERT INTO rpg_pvp_matches/.test(sql)) return { rows: [{ id: '88' }] };
+      if (/FROM rpg_pvp_matches/.test(sql) && /status = 'active'/.test(sql) && !/FOR UPDATE/.test(sql))
+        return { rows: [{ id: '88', state: st }] };
+    });
+    const started = await startPvpMatch(pool, 'g', '1', '2', settings, ME, rankOf);
+    expect(started.ok).toBe(true);
+    if (started.ok) expect(started.view.foe_avatar).toEqual(avatar);
+    const ov = await pvpOverview(pool, 'g', '1', settings);
+    expect(ov.active?.foe_avatar).toEqual(avatar);
+  });
   it('挑戦を受けない設定を保存する', async () => {
     const { pool, calls } = fakePool(() => undefined);
     await setPvpOptOut(pool, 'g', '1', true);
