@@ -2,6 +2,7 @@ import type { Pool } from 'pg';
 import { withTransaction } from '@/lib/casino/db';
 import {
   RpgMilestone,
+  MAX_RPG_LEVEL,
   RpgSave,
   RpgSettings,
   RpgCharacter,
@@ -22,11 +23,13 @@ import {
   factionHealRate,
   factionOptions,
   factionSkill,
+  unlockedFactionSpells,
   isRpgFaction,
   resolveFaction,
   sanitizeDarkStyle,
   type DarkStyle,
   type FactionBonus,
+  type FactionLevelSpell,
   type FactionSkillSpec,
   type RpgFactionState,
 } from './factions';
@@ -669,6 +672,7 @@ export type RpgEquippedGear = RpgItemDef & { enhance_lv?: number; enchant_id?: s
 
 export interface RpgProfileView {
   vc_level: number;
+  rpg_level?: number;
   /** もらえるポイントの合計 */
   available: number;
   alloc: RpgAlloc;
@@ -694,6 +698,8 @@ export interface RpgProfileView {
   faction_bonus: FactionBonus;
   /** 派閥の固有スキル（未定・未所属なら null） */
   faction_skill: FactionSkillSpec | null;
+  /** レベル到達で習得した派閥魔法一覧（光・炎のみ対応、他派閥は準備中） */
+  faction_spells: FactionLevelSpell[];
   /** 闇の派閥の戦闘スタイル */
   dark_style: DarkStyle;
   /** 致命傷を1回耐える加護（土の派閥） */
@@ -775,11 +781,13 @@ const profileView = (
   reset: boolean,
   eq: EquipState,
   spells: RpgLearnedSpell[],
-  fs: FactionState
+  fs: FactionState,
+  rpgLevel?: number
 ): RpgProfileView => {
   const gearTotal = totalGearBonus([eq.equipment.weapon, eq.equipment.armor, eq.equipment.accessory]);
   return {
     vc_level: vcLevel,
+    ...(rpgLevel !== undefined ? { rpg_level: rpgLevel } : {}),
     available: availablePoints(vcLevel, settings.points_per_level),
     alloc,
     bonus: allocBonus(alloc, settings.stat_gain),
@@ -793,6 +801,7 @@ const profileView = (
     faction_options: fs.options,
     faction_bonus: factionBonus(fs.faction, fs.darkStyle),
     faction_skill: factionSkill(fs.faction),
+    faction_spells: unlockedFactionSpells(fs.faction, vcLevel),
     dark_style: fs.darkStyle,
     endure_once: factionEndureOnce(fs.faction),
     first_strike_bonus: factionFirstStrikeBonus(fs.faction),
@@ -895,6 +904,19 @@ async function readVcLevel(q: Queryable, guildId: string, userId: string, lock =
   return { vcLevel: Number.isFinite(v) && v >= 1 ? Math.floor(v) : 1, exists: !!r.rows[0] };
 }
 
+async function readRpgLevel(q: Queryable, guildId: string, userId: string): Promise<number> {
+  try {
+    const r = await q.query('SELECT level FROM rpg_saves WHERE guild_id = $1 AND user_id = $2', [guildId, userId]);
+    const v = Number(r.rows[0]?.level);
+    return Number.isFinite(v) && v >= 1 ? Math.floor(v) : 1;
+  } catch {
+    return 1;
+  }
+}
+
+const resolveEffectiveLevel = (vcLevel: number, rpgLevel: number, settings: RpgSettings): number =>
+  settings.sync_vc_rpg_level ? Math.max(vcLevel, rpgLevel) : vcLevel;
+
 async function readAlloc(q: Queryable, guildId: string, userId: string, lock = false): Promise<RpgAlloc> {
   const r = await q.query(`SELECT alloc FROM rpg_profiles WHERE guild_id = $1 AND user_id = $2${lock ? ' FOR UPDATE' : ''}`, [guildId, userId]);
   return sanitizeAlloc(r.rows[0]?.alloc) ?? { ...EMPTY_ALLOC };
@@ -922,21 +944,23 @@ export async function loadRpgProfile(
   downgraded = false
 ): Promise<RpgProfileView> {
   await ensureRpgSchema(pool);
-  const [{ vcLevel }, alloc, ids, fs, spellIds] = await Promise.all([
+  const [{ vcLevel }, rpgLevel, alloc, ids, fs, spellIds] = await Promise.all([
     readVcLevel(pool, guildId, userId),
+    settings.sync_vc_rpg_level ? readRpgLevel(pool, guildId, userId) : Promise.resolve(1),
     readAlloc(pool, guildId, userId),
     readEquipIds(pool, guildId, userId),
     readFaction(pool, guildId, userId, settings, rank, roles, downgraded),
     readSpellIds(pool, guildId, userId),
   ]);
+  const effectiveLevel = resolveEffectiveLevel(vcLevel, rpgLevel, settings);
   const [eq, spells] = await Promise.all([
     readEquipment(pool, guildId, userId, ids, rank),
     readLearnedSpellsByIds(pool, guildId, spellIds),
   ]);
-  const view = profileView(vcLevel, alloc, settings, false, eq, spells, fs);
+  const view = profileView(effectiveLevel, alloc, settings, false, eq, spells, fs, settings.sync_vc_rpg_level ? rpgLevel : undefined);
   if (allocTotal(alloc) > view.available) {
     await writeAlloc(pool, guildId, userId, { ...EMPTY_ALLOC });
-    return profileView(vcLevel, { ...EMPTY_ALLOC }, settings, true, eq, spells, fs);
+    return profileView(effectiveLevel, { ...EMPTY_ALLOC }, settings, true, eq, spells, fs, settings.sync_vc_rpg_level ? rpgLevel : undefined);
   }
   return view;
 }
@@ -956,8 +980,10 @@ export async function saveRpgAlloc(
   await ensureRpgSchema(pool);
   return withTransaction(pool, async (client) => {
     const { vcLevel } = await readVcLevel(client, guildId, userId, true);
+    const rpgLevel = settings.sync_vc_rpg_level ? await readRpgLevel(client, guildId, userId) : 1;
+    const effectiveLevel = resolveEffectiveLevel(vcLevel, rpgLevel, settings);
     const current = await readAlloc(client, guildId, userId, true);
-    const available = availablePoints(vcLevel, settings.points_per_level);
+    const available = availablePoints(effectiveLevel, settings.points_per_level);
     // 今の振り分けが多すぎる（VC レベルが下がった）ときは、白紙からの振り分けとして扱い、無料にする
     const base = allocTotal(current) > available ? { ...EMPTY_ALLOC } : current;
     const plan = planAllocChange(base, next, available, settings.realloc_cost);
@@ -980,7 +1006,7 @@ export async function saveRpgAlloc(
     const eq = await readEquipment(client, guildId, userId, await readEquipIds(client, guildId, userId), rank);
     const spells = await readLearnedSpells(client, guildId, userId);
     const fs = await readFaction(client, guildId, userId, settings, rank, opts.roles ?? [], opts.downgraded ?? false);
-    return { ok: true, profile: profileView(vcLevel, next, settings, false, eq, spells, fs), cost: plan.cost, balance } as const;
+    return { ok: true, profile: profileView(effectiveLevel, next, settings, false, eq, spells, fs, settings.sync_vc_rpg_level ? rpgLevel : undefined), cost: plan.cost, balance } as const;
   });
 }
 
@@ -1035,4 +1061,51 @@ export async function saveRpgFaction(
     );
   }
   return { ok: true, profile: await loadRpgProfile(pool, guildId, userId, settings, rank, roles, downgraded) };
+}
+
+/**
+ * 運営がプレイヤーの RPG レベルを直接設定する。
+ * sync_vc_rpg_level が ON の場合は users.vc_level も高い方へ同期する。
+ * 返り値にそのレベルまでに解放される派閥魔法（unlocked_faction_spells）を含める。
+ */
+export async function setRpgPlayerLevel(
+  pool: Pool,
+  guildId: string,
+  userId: string,
+  rawLevel: number,
+  settings: RpgSettings,
+  rank: RpgRank = 'none',
+  roles: string[] = [],
+  downgraded = false
+): Promise<{ ok: true; level: number; unlocked_faction_spells: FactionLevelSpell[] } | { ok: false; error: string; status: number }> {
+  const n = Math.floor(Number(rawLevel));
+  if (!Number.isFinite(n) || n < 1 || n > MAX_RPG_LEVEL) {
+    return { ok: false, error: `レベルは 1〜${MAX_RPG_LEVEL} の整数で指定してください`, status: 400 };
+  }
+  await ensureRpgSchema(pool);
+  return withTransaction(pool, async (client) => {
+    const cur = await client.query('SELECT data FROM rpg_saves WHERE guild_id = $1 AND user_id = $2 FOR UPDATE', [guildId, userId]);
+    if (!cur.rows[0]) {
+      return { ok: false, error: 'このプレイヤーのセーブデータが見つかりません', status: 404 };
+    }
+    const save = sanitizeRpgSave(cur.rows[0].data);
+    if (!save) {
+      return { ok: false, error: 'セーブデータが不正です', status: 400 };
+    }
+    const nextSave: RpgSave = { ...save, lv: n, exp: 0 };
+    await client.query(
+      'UPDATE rpg_saves SET data = $3::jsonb, level = $4, updated_at = NOW() WHERE guild_id = $1 AND user_id = $2',
+      [guildId, userId, JSON.stringify(nextSave), n]
+    );
+    if (settings.sync_vc_rpg_level) {
+      await client.query(
+        `INSERT INTO users (guild_id, user_id, vc_level) VALUES ($1, $2, $3)
+         ON CONFLICT (guild_id, user_id) DO UPDATE SET vc_level = GREATEST(COALESCE(users.vc_level, 1), $3)`,
+        [guildId, userId, n]
+      );
+    }
+    const fs = await readFaction(client, guildId, userId, settings, rank, roles, downgraded);
+    const unlocked = unlockedFactionSpells(fs.faction, n);
+    return { ok: true, level: n, unlocked_faction_spells: unlocked };
+  });
 }

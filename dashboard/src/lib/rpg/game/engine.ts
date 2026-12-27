@@ -858,6 +858,7 @@ export class Game {
     for (const sp of this.o.profile?.spells ?? []) if (!list.includes(sp.id)) list.push(sp.id);
     const fs = this.o.profile?.faction_skill;
     if (fs && !list.includes(fs.id)) list.push(fs.id);
+    for (const sp of this.o.profile?.faction_spells ?? []) if (!list.includes(sp.id)) list.push(sp.id);
     return list;
   }
 
@@ -865,6 +866,8 @@ export class Game {
   spellDef(id: string): SpellDef & Partial<Omit<FactionSkillSpec, 'target'>> {
     const fs = this.o.profile?.faction_skill;
     if (fs && fs.id === id) return fs;
+    const fsp = this.o.profile?.faction_spells?.find((s) => s.id === id);
+    if (fsp) return fsp;
     return SPELLS[id] ?? this.o.profile?.spells?.find((s) => s.id === id) ?? UNKNOWN_SPELL;
   }
 
