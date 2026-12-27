@@ -19,6 +19,9 @@ export default function ShopSettingsPage({ params }: { params: { guild_id: strin
   const [error, setError] = useState<string | null>(null);
   const [rpgEnabled, setRpgEnabled] = useState(false);
   const [activeTab, setActiveTab] = useState<'shop' | 'rpg'>('shop');
+  const [rpgEmpView, setRpgEmpView] = useState(false);
+  const [rpgEmpEdit, setRpgEmpEdit] = useState(false);
+  const [savingRpgPerm, setSavingRpgPerm] = useState(false);
   
   // Panel state
   const [selectedChannelId, setSelectedChannelId] = useState<string>('');
@@ -44,10 +47,17 @@ export default function ShopSettingsPage({ params }: { params: { guild_id: strin
       fetch(`/api/guilds/${guildId}/shop`).then(res => res.ok ? res.json() : []),
       fetch(`/api/guilds/${guildId}/roles`).then(res => res.ok ? res.json() : []),
       fetch(`/api/guilds/${guildId}/channels`).then(res => res.ok ? res.json() : []),
-      fetch(`/api/guilds/${guildId}/status`, { cache: 'no-store' }).then(res => res.ok ? res.json() : null)
-    ]).then(([itemsData, rolesData, channelsData, statusData]: [any, any, any, any]) => {
+      fetch(`/api/guilds/${guildId}/status`, { cache: 'no-store' }).then(res => res.ok ? res.json() : null),
+      fetch(`/api/guilds/${guildId}/settings`, { cache: 'no-store' }).then(res => res.ok ? res.json() : null)
+    ]).then(([itemsData, rolesData, channelsData, statusData, settingsData]: [any, any, any, any, any]) => {
       setItems(Array.isArray(itemsData) ? itemsData : []);
       if (statusData?.rpg_enabled === true) setRpgEnabled(true);
+      if (settingsData) {
+        const editOn = settingsData.SHOP_RPG_EMPLOYEE_EDIT === true;
+        const viewOn = settingsData.SHOP_RPG_EMPLOYEE_VIEW === true || editOn;
+        setRpgEmpEdit(editOn);
+        setRpgEmpView(viewOn);
+      }
       if (!rolesData.error) {
         setRoles(rolesData.filter((r: any) => r.id !== guildId)); // exclude @everyone
       }
@@ -61,6 +71,34 @@ export default function ShopSettingsPage({ params }: { params: { guild_id: strin
       setLoading(false);
     });
   }, [guildId]);
+
+  const updateRpgEmpPerms = async (nextView: boolean, nextEdit: boolean) => {
+    const finalEdit = nextEdit;
+    const finalView = nextEdit ? true : nextView;
+    const prevView = rpgEmpView;
+    const prevEdit = rpgEmpEdit;
+    setRpgEmpView(finalView);
+    setRpgEmpEdit(finalEdit);
+    setSavingRpgPerm(true);
+    try {
+      const res = await fetch(`/api/guilds/${guildId}/settings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          SHOP_RPG_EMPLOYEE_VIEW: finalView,
+          SHOP_RPG_EMPLOYEE_EDIT: finalEdit,
+        }),
+      });
+      if (!res.ok) throw new Error('save failed');
+      toast.success('RPGショップの従業員権限を保存しました');
+    } catch {
+      setRpgEmpView(prevView);
+      setRpgEmpEdit(prevEdit);
+      toast.error('設定の保存に失敗しました');
+    } finally {
+      setSavingRpgPerm(false);
+    }
+  };
 
   const handleDelete = async (itemId: number) => {
     if (!confirm('本当にこのアイテムを削除しますか？')) return;
@@ -226,7 +264,78 @@ export default function ShopSettingsPage({ params }: { params: { guild_id: strin
       )}
 
       {activeTab === 'rpg' && rpgEnabled ? (
-        <RpgShopManager guildId={guildId} />
+        <div className="space-y-6">
+          <div className="mecha-clip mecha-grid-bg bg-neutral-900/80 border border-zinc-800/80 p-5 shadow-xl space-y-4">
+            <div className="border-b border-zinc-800 pb-2.5">
+              <h3 className="font-mecha text-sm font-bold text-white flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-cyan-400"></span>
+                RPGショップの従業員権限
+              </h3>
+              <p className="text-xs text-zinc-400 mt-1">
+                メンバー画面の「ショップ管理」タブをショップ従業員に表示するか、編集・設定を許可するかを設定します。
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-4 bg-zinc-950/60 border border-zinc-800 rounded-lg px-4 py-3">
+                <div>
+                  <div className="text-sm font-bold text-white">ショップ従業員に表示する（見るだけ）</div>
+                  <div className="text-xs text-zinc-400 mt-0.5">
+                    ONにすると、ショップ従業員にも「ショップ管理」タブが表示されます（閲覧のみ）。
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={rpgEmpView}
+                  aria-label="ショップ従業員に表示する"
+                  disabled={savingRpgPerm || rpgEmpEdit}
+                  onClick={() => updateRpgEmpPerms(!rpgEmpView, rpgEmpEdit)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors disabled:opacity-60 ${
+                    rpgEmpView ? 'bg-cyan-500' : 'bg-zinc-700'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                      rpgEmpView ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 bg-zinc-950/60 border border-zinc-800 rounded-lg px-4 py-3">
+                <div>
+                  <div className="text-sm font-bold text-white">ショップ従業員が設定できる</div>
+                  <div className="text-xs text-zinc-400 mt-0.5">
+                    ONにすると、ショップ従業員も「ショップ管理」タブで運営ショップの追加・編集・削除や市場の取り下げができます（自動で表示もONになります）。
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={rpgEmpEdit}
+                  aria-label="ショップ従業員が設定できる"
+                  disabled={savingRpgPerm}
+                  onClick={() => updateRpgEmpPerms(rpgEmpView, !rpgEmpEdit)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors disabled:opacity-60 ${
+                    rpgEmpEdit ? 'bg-cyan-500' : 'bg-zinc-700'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                      rpgEmpEdit ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-zinc-500">
+              ※ ダッシュボード上のサーバーショップ（アイテム追加等）と取引の取り消し・利用停止は、引き続きショップ統括・運営管理者のみ利用できます。
+            </p>
+          </div>
+          <RpgShopManager guildId={guildId} />
+        </div>
       ) : (
       <>
       <SyncStatusCards sync={sync} />

@@ -52,12 +52,41 @@ const sold = (extra: any = {}) => ({
 const MOVES = /UPDATE users|INSERT INTO rpg_inventory|DELETE FROM rpg_inventory|UPDATE rpg_inventory|UPDATE rpg_market_listings/;
 
 describe('役割', () => {
-  it('統括ロール → manager、従業員ロール → employee、運営は manager、ほかは null', async () => {
+  it('統括ロール → manager、運営は manager、従業員ロールやほかは null', async () => {
     const { pool } = world();
     expect(await staffRole(pool, 'g', [MGR])).toBe('manager');
-    expect(await staffRole(pool, 'g', [EMP])).toBe('employee');
+    expect(await staffRole(pool, 'g', [EMP])).toBeNull();
     expect(await staffRole(pool, 'g', [ADM])).toBe('manager');
     expect(await staffRole(pool, 'g', ['444444444444444444'])).toBeNull();
+  });
+  it('従業員ロールは表示ONで viewer、編集ONで employee', async () => {
+    const { pool: viewPool } = fakePool((sql) => {
+      if (/FROM shop_settings/.test(sql)) return { rows: [{ employee_role_id: EMP, manager_role_id: MGR }] };
+      if (/FROM bot_settings/.test(sql)) {
+        return {
+          rows: [
+            { setting_key: 'ADMIN_ROLE_IDS', setting_value: JSON.stringify([ADM]) },
+            { setting_key: 'SHOP_RPG_EMPLOYEE_VIEW', setting_value: 'true' },
+            { setting_key: 'SHOP_RPG_EMPLOYEE_EDIT', setting_value: 'false' },
+          ],
+        };
+      }
+    });
+    expect(await staffRole(viewPool, 'g', [EMP])).toBe('viewer');
+
+    const { pool: editPool } = fakePool((sql) => {
+      if (/FROM shop_settings/.test(sql)) return { rows: [{ employee_role_id: EMP, manager_role_id: MGR }] };
+      if (/FROM bot_settings/.test(sql)) {
+        return {
+          rows: [
+            { setting_key: 'ADMIN_ROLE_IDS', setting_value: JSON.stringify([ADM]) },
+            { setting_key: 'SHOP_RPG_EMPLOYEE_VIEW', setting_value: 'false' },
+            { setting_key: 'SHOP_RPG_EMPLOYEE_EDIT', setting_value: 'true' },
+          ],
+        };
+      }
+    });
+    expect(await staffRole(editPool, 'g', [EMP])).toBe('employee');
   });
   it('ショップの設定が無いサーバーでは運営だけ', async () => {
     const { pool } = fakePool((sql) => {
@@ -69,9 +98,10 @@ describe('役割', () => {
 });
 
 describe('操作の権限', () => {
-  it('役割の無い人は何もできない', async () => {
+  it('役割の無い人や閲覧のみは何もできない', async () => {
     const { pool, calls } = world({ listing: sold() });
     expect(await staffAction(pool, 'g', '5', null, { action: 'market_remove', id: '30' })).toMatchObject({ ok: false, status: 403 });
+    expect(await staffAction(pool, 'g', '5', 'viewer', { action: 'market_remove', id: '30' })).toMatchObject({ ok: false, status: 403 });
     expect(has(calls, MOVES)).toBe(false);
   });
   it('従業員は取り消し・利用停止ができない', async () => {

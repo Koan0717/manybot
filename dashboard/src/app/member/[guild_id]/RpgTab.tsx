@@ -32,7 +32,7 @@ export interface RpgInfo {
   profile?: RpgProfileView | null;
   pending_rewards?: RpgPendingReward[];
   /** ショップ従業員・統括なら役割（「ショップ管理」タブを出す） */
-  staff_role?: 'manager' | 'employee' | null;
+  staff_role?: 'manager' | 'employee' | 'viewer' | null;
 }
 
 /** メンバー画面の「RPG」タブ。あらすじ・進み具合・報酬と「プレイする」ボタン */

@@ -12,7 +12,7 @@ import { expireListings, listingCols, lockBalances, logMarket, retryable, return
 import { ensureRpgSchema, lockEquip, readEquipIds, type Queryable } from './server';
 import { deleteListing, listShop, saveListing, type RpgShopListing } from './shop';
 
-export type StaffRole = 'manager' | 'employee';
+export type StaffRole = 'manager' | 'employee' | 'viewer';
 type Fail = { ok: false; error: string; status: number };
 const ID_RE = /^\d{1,18}$/;
 const USER_RE = /^\d{15,20}$/;
@@ -26,18 +26,44 @@ async function readOrNull(q: Queryable, sql: string, params: unknown[]): Promise
   }
 }
 
-/** その人の役割（統括・従業員・なし）。運営は統括と同じことができる */
+const isBoolTrue = (raw: unknown): boolean => {
+  if (raw === true) return true;
+  if (typeof raw === 'string') {
+    const t = raw.trim().toLowerCase();
+    return t === 'true' || t === '"true"' || t === '1';
+  }
+  return false;
+};
+
+/** その人の役割（統括・従業員・閲覧のみ・なし）。運営は統括と同じことができる */
 export async function staffRole(pool: Queryable, guildId: string, roles: string[]): Promise<StaffRole | null> {
-  const [shop, admin] = await Promise.all([
+  const [shop, botRows] = await Promise.all([
     readOrNull(pool, 'SELECT employee_role_id::text AS employee_role_id, manager_role_id::text AS manager_role_id FROM shop_settings WHERE guild_id = $1', [
       guildId,
     ]),
-    readOrNull(pool, "SELECT setting_value FROM bot_settings WHERE guild_id = $1 AND setting_key = 'ADMIN_ROLE_IDS'", [guildId]),
+    pool
+      .query(
+        "SELECT setting_key, setting_value FROM bot_settings WHERE guild_id = $1 AND setting_key IN ('ADMIN_ROLE_IDS', 'SHOP_RPG_EMPLOYEE_VIEW', 'SHOP_RPG_EMPLOYEE_EDIT')",
+        [guildId]
+      )
+      .then((r) => r.rows as { setting_key?: string; setting_value?: unknown }[])
+      .catch((e: any) => {
+        if (e?.code === '42P01') return [];
+        throw e;
+      }),
   ]);
+  const settingsMap = new Map<string, unknown>();
+  for (const row of botRows) {
+    if (row.setting_key) settingsMap.set(row.setting_key, row.setting_value);
+    else if (row.setting_value !== undefined) settingsMap.set('ADMIN_ROLE_IDS', row.setting_value);
+  }
   const has = (id: unknown) => id !== null && id !== undefined && String(id) !== '' && roles.includes(String(id));
-  if (idsFrom(admin?.setting_value ?? null).some((id) => roles.includes(id))) return 'manager';
+  if (idsFrom((settingsMap.get('ADMIN_ROLE_IDS') as any) ?? null).some((id) => roles.includes(id))) return 'manager';
   if (has(shop?.manager_role_id)) return 'manager';
-  if (has(shop?.employee_role_id)) return 'employee';
+  if (has(shop?.employee_role_id)) {
+    if (isBoolTrue(settingsMap.get('SHOP_RPG_EMPLOYEE_EDIT'))) return 'employee';
+    if (isBoolTrue(settingsMap.get('SHOP_RPG_EMPLOYEE_VIEW'))) return 'viewer';
+  }
   return null;
 }
 
@@ -151,7 +177,8 @@ export type StaffActionResult = { ok: true; listing?: RpgShopListing } | Fail;
 
 /** ショップ管理の操作。役割を確かめてから動かし、記録を残す */
 export async function staffAction(pool: Pool, guildId: string, actor: string, role: StaffRole | null, raw: unknown): Promise<StaffActionResult> {
-  if (!role) return { ok: false, error: 'ショップの従業員・統括だけが使えます', status: 403 };
+  if (!role) return { ok: false, error: 'ショップの統括・許可された従業員だけが使えます', status: 403 };
+  if (role === 'viewer') return { ok: false, error: '閲覧のみのため操作できません', status: 403 };
   const b = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const action = typeof b.action === 'string' ? b.action : '';
   if (MANAGER_ONLY.has(action) && role !== 'manager') return { ok: false, error: '統括だけができる操作です', status: 403 };
