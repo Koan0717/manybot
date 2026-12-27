@@ -401,6 +401,54 @@ export default function RpgSettingsPage() {
         </label>
       </Section>
 
+      <Section icon={Zap} title="VC・RPGレベル連動">
+        <div className="space-y-4">
+          <label className="flex items-center justify-between gap-4 cursor-pointer">
+            <div>
+              <div className="text-sm font-bold text-white">VCランク（レベル）とRPGランク（レベル）を同期する</div>
+              <div className="font-tech text-xs text-zinc-500 mt-0.5">
+                ON にすると、VCレベルとRPGレベルのうち<strong>高い方</strong>を優先して同期し、派閥魔法の習得判定やVCポイントにも反映します。
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={s.sync_vc_rpg_level}
+              onChange={(e) => set('sync_vc_rpg_level', e.target.checked)}
+              className="w-5 h-5 accent-violet-500 shrink-0"
+            />
+          </label>
+          <div className="pt-4 border-t border-zinc-800 space-y-3">
+            <label className="flex items-center justify-between gap-4 cursor-pointer">
+              <div>
+                <div className="text-sm font-bold text-white">VC経験値を獲得した際にRPG経験値も付与する</div>
+                <div className="font-tech text-xs text-zinc-500 mt-0.5">
+                  ON にすると、通話でVC経験値を獲得したときに、下の割合でRPGゲームの経験値も加算されます。
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={s.vc_exp_to_rpg_enabled}
+                onChange={(e) => set('vc_exp_to_rpg_enabled', e.target.checked)}
+                className="w-5 h-5 accent-violet-500 shrink-0"
+              />
+            </label>
+            {s.vc_exp_to_rpg_enabled && (
+              <label className="block max-w-xs pl-1">
+                <span className="font-tech text-xs text-zinc-400">VC経験値に対するRPG経験値の付与率（%、1〜1000）</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={1000}
+                  className={input}
+                  value={s.vc_exp_to_rpg_pct}
+                  onChange={(e) => set('vc_exp_to_rpg_pct', Number(e.target.value))}
+                />
+              </label>
+            )}
+          </div>
+        </div>
+      </Section>
+
       <Section icon={Zap} title="VCポイント（能力の振り分け）">
         <p className="font-tech text-xs text-zinc-500 mb-4">
           VC（通話）のレベルが1上がるごとにポイントがもらえ、メンバーが自分で 体力・攻撃力・魔力・防御力
