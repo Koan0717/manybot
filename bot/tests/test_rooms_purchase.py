@@ -374,7 +374,7 @@ def calls(monkeypatch):
     for cls in (rooms.InnDurationSelectView, rooms.GameVCHourlyConfirmView):
         monkeypatch.setitem(cls.__init__.__globals__, "process_room_purchase", fake)
     monkeypatch.setitem(rooms.InnDurationSelectView.__init__.__globals__, "get_room_price",
-                        lambda bot, member, room_type, duration: {6: 100, 12: 200, 24: 400}[duration])
+                        lambda bot, member, room_type, duration: {2: 50, 6: 100, 12: 200, 24: 400}[duration])
     return got
 
 
@@ -396,16 +396,16 @@ def test_duration_views_call_purchase(calls):
                 rooms.GameVCHourlyConfirmView(bot, "通話", 3, 50)]
     inn, lux, game, gamble, custom, hourly = run(build())
     assert [c.label for c in inn.children] == ["12時間 (200 ゴールド)", "24時間 (400 ゴールド)", "キャンセル"]
-    assert [c.label for c in game.children] == ["6時間 (100 ゴールド)", "12時間 (200 ゴールド)", "⏱ 時間指定で通話作成",
-                                                "キャンセル"]
+    assert [c.label for c in game.children] == ["2時間 (50 ゴールド)", "6時間 (100 ゴールド)", "12時間 (200 ゴールド)",
+                                                "⏱ 時間指定で通話作成", "キャンセル"]
     assert custom.children[0].label == "確定 (24時間 / 400 ゴールド)"
-    for view, label in [(inn, "12"), (inn, "24"), (lux, "12"), (lux, "24"), (game, "6"), (game, "12"),
+    for view, label in [(inn, "12"), (inn, "24"), (lux, "12"), (lux, "24"), (game, "2"), (game, "6"), (game, "12"),
                         (gamble, "6"), (gamble, "12"), (custom, "確定"), (hourly, "作成する")]:
         _press(view, label)
     assert calls == [("宿", 12, "p", None, None), ("宿", 24, "p", None, None), ("高級宿", 12, "q", None, None),
-                     ("高級宿", 24, "q", None, None), ("ゲームVC", 6, None, None, None), ("ゲームVC", 12, None, None, None),
-                     ("賭博VC", 6, None, None, None), ("賭博VC", 12, None, None, None), ("カスタムVC", 24, None, None, None),
-                     ("ゲームVC", 3, None, "通話", 50)]
+                     ("高級宿", 24, "q", None, None), ("ゲームVC", 2, None, None, None), ("ゲームVC", 6, None, None, None),
+                     ("ゲームVC", 12, None, None, None), ("賭博VC", 6, None, None, None), ("賭博VC", 12, None, None, None),
+                     ("カスタムVC", 24, None, None, None), ("ゲームVC", 3, None, "通話", 50)]
     inter = _inter(bot)
     _press(game, "⏱", inter)
     assert [type(m).__name__ for m in inter.response.modals] == ["GameVCHourlyModal"]

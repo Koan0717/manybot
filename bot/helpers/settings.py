@@ -20,6 +20,7 @@ def get_room_settings(bot, guild_id: int = None) -> dict:
             24: {"price": 30000, "duration_hours": 24}
         },
         "ゲームVC": {
+            2: {"price": 2000, "duration_hours": 2},
             6: {"price": 5000, "duration_hours": 6},
             12: {"price": 10000, "duration_hours": 12}
         },
@@ -256,6 +257,9 @@ DEFAULT_SETTINGS = {
     "OTHELLO_GAME_CHANNEL": "",
     "ROOM_ACCESS_LOW_EVAL_INN_TEXT": True,
     "ENABLE_GAME_VC_HOURLY": True,
+    "DISABLE_2H_GAMEVC": False,
+    "DISABLE_6H_GAMEVC": False,
+    "DISABLE_12H_GAMEVC": False,
 }
 
 

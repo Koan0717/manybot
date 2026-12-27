@@ -11,15 +11,21 @@ class GameVCDurationSelectView(discord.ui.View):
         super().__init__(timeout=60)
         self.bot = bot
         self.member = member
+        p2 = get_room_price(self.bot, self.member, "ゲームVC", 2)
         p6 = get_room_price(self.bot, self.member, "ゲームVC", 6)
         p12 = get_room_price(self.bot, self.member, "ゲームVC", 12)
         currency_name = get_setting(self.bot, "CURRENCY_NAME") or "コイン"
+        self.two_hours.label = f"2時間 ({p2:,} {currency_name})"
         self.six_hours.label = f"6時間 ({p6:,} {currency_name})"
         self.twelve_hours.label = f"12時間 ({p12:,} {currency_name})"
         apply_duration_restrictions(self, self.bot, "ゲームVC", self.member)
         guild_id = self.member.guild.id if self.member and hasattr(self.member, "guild") and self.member.guild else None
         if not get_setting(self.bot, "ENABLE_GAME_VC_HOURLY", guild_id):
             self.remove_item(self.hourly_create)
+
+    @discord.ui.button(label="2時間", style=discord.ButtonStyle.success, emoji="🎮")
+    async def two_hours(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await process_room_purchase(self.bot, interaction, "ゲームVC", 2)
 
     @discord.ui.button(label="6時間", style=discord.ButtonStyle.success, emoji="🎮")
     async def six_hours(self, interaction: discord.Interaction, button: discord.ui.Button):

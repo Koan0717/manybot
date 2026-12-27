@@ -189,14 +189,18 @@ export default function RoomsSettingsPage({ params }: { params: { guild_id: stri
     }));
   };
 
-  const handleDurationToggle = (offKey12: string, offKey24: string, duration: '12h' | '24h', checked: boolean) => {
-    const targetKey = duration === '12h' ? offKey12 : offKey24;
-    const otherKey = duration === '12h' ? offKey24 : offKey12;
-
+  const handleDurationToggle = (keys: readonly string[], targetKey: string, checked: boolean) => {
     if (checked) {
-      if ((toggles as any)[otherKey]) {
-        toast('両方をOFFにすることは出来ません。もう一方のOFF設定を解除しました。', { icon: '⚠️' });
-        setToggles(prev => ({ ...prev, [targetKey]: true, [otherKey]: false }));
+      const otherKeys = keys.filter(k => k !== targetKey);
+      const allOthersOff = otherKeys.every(k => Boolean((toggles as any)[k]));
+      if (allOthersOff) {
+        const msg = keys.length === 2
+          ? '両方をOFFにすることは出来ません。もう一方のOFF設定を解除しました。'
+          : 'すべてをOFFにすることは出来ません。他のOFF設定を解除しました。';
+        toast(msg, { icon: '⚠️' });
+        const patch: Record<string, boolean> = { [targetKey]: true };
+        for (const k of otherKeys) patch[k] = false;
+        setToggles(prev => ({ ...prev, ...patch }));
       } else {
         setToggles(prev => ({ ...prev, [targetKey]: true }));
       }

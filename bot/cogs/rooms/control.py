@@ -88,9 +88,31 @@ def apply_duration_restrictions(view, bot, room_type: str = "宿", member=None, 
             disable_12h = get_setting(bot, "DISABLE_12H_ROOMS", guild_id)
             disable_24h = get_setting(bot, "DISABLE_24H_ROOMS", guild_id)
     elif room_type == "ゲームVC":
-        # ゲームVCは 6時間/12時間 の2択（DISABLE_6H_GAMEVCが短い方=6時間、DISABLE_12H_GAMEVCが長い方=12時間の非表示設定）
-        disable_12h = get_setting(bot, "DISABLE_6H_GAMEVC", guild_id)
-        disable_24h = get_setting(bot, "DISABLE_12H_GAMEVC", guild_id)
+        # ゲームVCは 2時間/6時間/12時間 の3択（個別にON/OFF可能。全OFFの場合のみ12時間を残す）
+        d2 = get_setting(bot, "DISABLE_2H_GAMEVC", guild_id)
+        d6 = get_setting(bot, "DISABLE_6H_GAMEVC", guild_id)
+        d12 = get_setting(bot, "DISABLE_12H_GAMEVC", guild_id)
+        is_2h_off = str(d2).lower() == "true" or d2 is True
+        is_6h_off = str(d6).lower() == "true" or d6 is True
+        is_12h_off = str(d12).lower() == "true" or d12 is True
+        if is_2h_off and is_6h_off and is_12h_off:
+            is_12h_off = False
+        if is_2h_off:
+            if hasattr(view, 'two_hours'):
+                view.remove_item(view.two_hours)
+            elif hasattr(view, 'two'):
+                view.remove_item(view.two)
+        if is_6h_off:
+            if hasattr(view, 'six_hours'):
+                view.remove_item(view.six_hours)
+            elif hasattr(view, 'six'):
+                view.remove_item(view.six)
+        if is_12h_off:
+            if hasattr(view, 'twelve_hours'):
+                view.remove_item(view.twelve_hours)
+            elif hasattr(view, 'twelve'):
+                view.remove_item(view.twelve)
+        return
     elif room_type == "賭博VC":
         # 賭博VCは 6時間/12時間 の2択（DISABLE_6H_GAMBLEVCが短い方=6時間、DISABLE_12H_GAMBLEVCが長い方=12時間の非表示設定）
         disable_12h = get_setting(bot, "DISABLE_6H_GAMBLEVC", guild_id)
@@ -188,12 +210,19 @@ class ExtendGameVCSelectView(discord.ui.View):
         super().__init__(timeout=60)
         self.bot = bot
         self.member = member
+        p2 = get_room_price(self.bot, self.member, "ゲームVC", 2)
         p6 = get_room_price(self.bot, self.member, "ゲームVC", 6)
         p12 = get_room_price(self.bot, self.member, "ゲームVC", 12)
         currency_name = get_setting(self.bot, "CURRENCY_NAME") or "コイン"
+        self.two.label = f"2時間 ({p2:,} {currency_name})"
         self.six.label = f"6時間 ({p6:,} {currency_name})"
         self.twelve.label = f"12時間 ({p12:,} {currency_name})"
         apply_duration_restrictions(self, self.bot, "ゲームVC", self.member)
+
+    @discord.ui.button(label="2時間", style=discord.ButtonStyle.success)
+    async def two(self, interaction: discord.Interaction, button: discord.ui.Button):
+        price = get_room_price(self.bot, interaction.user, "ゲームVC", 2)
+        await process_room_extension(self.bot, interaction, "ゲームVC", 2, price)
 
     @discord.ui.button(label="6時間", style=discord.ButtonStyle.success)
     async def six(self, interaction: discord.Interaction, button: discord.ui.Button):
