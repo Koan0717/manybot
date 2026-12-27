@@ -213,6 +213,7 @@ async function loadFighter(
     spd_bonus: p.faction_bonus.spd + p.gear_spd,
     faction: p.faction,
     faction_skill: p.faction_skill,
+    faction_spells: p.faction_spells,
     endure_once: p.endure_once,
     first_strike_bonus: p.first_strike_bonus,
   });
