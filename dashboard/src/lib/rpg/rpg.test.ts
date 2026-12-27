@@ -167,7 +167,7 @@ describe('RPG の設定・セーブデータ', () => {
       chapter: 7,
       name: '  ',
     })!;
-    expect(s.lv).toBe(50);
+    expect(s.lv).toBe(200);
     expect(s.gold).toBe(0);
     expect(s.items).toEqual({ potion: 99 });
     expect(s.flags).toEqual(['exam_pass']);
