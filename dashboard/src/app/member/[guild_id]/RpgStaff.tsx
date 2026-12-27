@@ -250,6 +250,7 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
   }
   if (!view) return <Loader2 className="w-5 h-5 animate-spin text-zinc-500 mx-auto" />;
   const manager = view.role === 'manager';
+  const viewer = view.role === 'viewer';
   const totalPages = Math.max(1, Math.ceil(view.shop.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages - 1);
   const pageShop = view.shop.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
@@ -270,7 +271,7 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
       <div className={card}>
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 text-sm font-bold">
-            <Wrench className="w-4 h-4 text-sky-300" /> ショップ管理（{manager ? '統括' : '従業員'}）
+            <Wrench className="w-4 h-4 text-sky-300" /> ショップ管理（{manager ? '統括' : viewer ? '従業員・閲覧のみ' : '従業員'}）
           </div>
           {manager && (
             <button
@@ -285,20 +286,23 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
           )}
         </div>
         <p className="text-[11px] text-zinc-500">
-          ここでの操作はすべて記録され、運営がダッシュボードで見られます。
-          {manager ? '統括は取引の取り消しと市場の利用停止もできます。' : ''}
+          {viewer
+            ? '閲覧専用モードです。運営ショップのラインナップや市場の記録を確認できます。'
+            : `ここでの操作はすべて記録され、運営がダッシュボードで見られます。${manager ? '統括は取引の取り消しと市場の利用停止もできます。' : ''}`}
         </p>
-        <label className="flex items-center gap-2 text-xs text-zinc-300">
-          理由
-          <input
-            aria-label="理由"
-            value={reason}
-            maxLength={200}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="取り下げ・取り消し・利用停止の理由（記録に残ります）"
-            className={`${input} flex-1`}
-          />
-        </label>
+        {!viewer && (
+          <label className="flex items-center gap-2 text-xs text-zinc-300">
+            理由
+            <input
+              aria-label="理由"
+              value={reason}
+              maxLength={200}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="取り下げ・取り消し・利用停止の理由（記録に残ります）"
+              className={`${input} flex-1`}
+            />
+          </label>
+        )}
       </div>
 
       <div className={card}>
@@ -349,13 +353,15 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
                     <span className="text-[10px] text-zinc-500">
                       {!l.is_active ? '非表示' : l.stock === null ? '無制限' : `残り${l.stock}`}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => openEdit(l)}
-                      className="mt-0.5 w-full inline-flex items-center justify-center gap-1 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-bold text-white"
-                    >
-                      <Pencil className="w-3 h-3" /> 編集
-                    </button>
+                    {!viewer && (
+                      <button
+                        type="button"
+                        onClick={() => openEdit(l)}
+                        className="mt-0.5 w-full inline-flex items-center justify-center gap-1 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-bold text-white"
+                      >
+                        <Pencil className="w-3 h-3" /> 編集
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -406,25 +412,27 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => openEdit(l)}
-                      disabled={!!busy}
-                      className={`${btn} inline-flex items-center gap-1 bg-zinc-800 hover:bg-zinc-700 text-white`}
-                    >
-                      <Pencil className="w-3 h-3" /> 編集
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!!busy}
-                      onClick={() => act(`d${l.id}`, { action: 'shop_delete', id: l.id }, `${l.item.name} をやめました`)}
-                      className={`${btn} bg-zinc-800 hover:bg-rose-800 text-zinc-300 hover:text-white`}
-                      title="やめる"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  {!viewer && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(l)}
+                        disabled={!!busy}
+                        className={`${btn} inline-flex items-center gap-1 bg-zinc-800 hover:bg-zinc-700 text-white`}
+                      >
+                        <Pencil className="w-3 h-3" /> 編集
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!!busy}
+                        onClick={() => act(`d${l.id}`, { action: 'shop_delete', id: l.id }, `${l.item.name} をやめました`)}
+                        className={`${btn} bg-zinc-800 hover:bg-rose-800 text-zinc-300 hover:text-white`}
+                        title="やめる"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -433,20 +441,22 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
           <p className="text-xs text-zinc-500">まだ何も並んでいません。</p>
         )}
 
-        <div className="flex items-center justify-between gap-2 border-t border-zinc-800 pt-3">
-          <span className="text-[11px] text-zinc-500">
-            {addDrafts.length > 0 ? `未追加の選択中: ${addDrafts.length} 件` : 'マス目から品物を選んで追加できます'}
-          </span>
-          <button
-            type="button"
-            disabled={!!busy}
-            onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-black text-white transition"
-          >
-            <Plus className="w-4 h-4" />
-            追加する
-          </button>
-        </div>
+        {!viewer && (
+          <div className="flex items-center justify-between gap-2 border-t border-zinc-800 pt-3">
+            <span className="text-[11px] text-zinc-500">
+              {addDrafts.length > 0 ? `未追加の選択中: ${addDrafts.length} 件` : 'マス目から品物を選んで追加できます'}
+            </span>
+            <button
+              type="button"
+              disabled={!!busy}
+              onClick={openAddModal}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-black text-white transition"
+            >
+              <Plus className="w-4 h-4" />
+              追加する
+            </button>
+          </div>
+        )}
       </div>
 
       {/* アイテム追加モーダル（マス目表示＋複数選択カート） */}
@@ -836,7 +846,7 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
                     {l.buyer_name ? `・購入 ${l.buyer_name}` : ''}・{when(l.created_at)}
                   </span>
                 </span>
-                {l.status === 'active' && (
+                {l.status === 'active' && !viewer && (
                   <button
                     disabled={!!busy}
                     onClick={() => act(`r${l.id}`, { action: 'market_remove', id: l.id, reason }, '取り下げました（品物は持ち主に戻りました）')}
