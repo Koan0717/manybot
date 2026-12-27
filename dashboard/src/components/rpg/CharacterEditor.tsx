@@ -22,21 +22,34 @@ async function fileToDataUrl(file: File, maxW: number, maxH: number): Promise<st
     i.onerror = () => reject(new Error('画像として読み込めませんでした'));
     i.src = src;
   });
-  const scale = Math.min(1, maxW / img.naturalWidth, maxH / img.naturalHeight);
-  const w = Math.max(1, Math.round(img.naturalWidth * scale));
-  const h = Math.max(1, Math.round(img.naturalHeight * scale));
-  const cv = document.createElement('canvas');
-  cv.width = w;
-  cv.height = h;
-  const c = cv.getContext('2d')!;
-  // 小さいドット絵はそのまま。縮めるときだけなめらかに
-  c.imageSmoothingEnabled = scale < 1;
-  c.drawImage(img, 0, 0, w, h);
-  let out = cv.toDataURL('image/png');
-  if (out.length > RPG_IMAGE_MAX_CHARS) out = cv.toDataURL('image/webp', 0.9);
-  if (out.length > RPG_IMAGE_MAX_CHARS) out = cv.toDataURL('image/webp', 0.75);
-  if (out.length > RPG_IMAGE_MAX_CHARS || !out.startsWith('data:image/')) throw new Error('画像が大きすぎます。もう少し小さい画像にしてください');
-  return out;
+  let scale = Math.min(1, maxW / img.naturalWidth, maxH / img.naturalHeight);
+  const render = (s: number) => {
+    const w = Math.max(1, Math.round(img.naturalWidth * s));
+    const h = Math.max(1, Math.round(img.naturalHeight * s));
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const c = cv.getContext('2d')!;
+    // 小さいドット絵はそのまま。縮めるときだけなめらかに
+    c.imageSmoothingEnabled = s < 1;
+    c.drawImage(img, 0, 0, w, h);
+    return cv;
+  };
+
+  let out = '';
+  for (let attempt = 0; attempt < 7; attempt++) {
+    const cv = render(scale);
+    out = cv.toDataURL('image/png');
+    if (out.length <= RPG_IMAGE_MAX_CHARS && out.startsWith('data:image/')) return out;
+    for (const q of [0.9, 0.75, 0.6, 0.45]) {
+      const webp = cv.toDataURL('image/webp', q);
+      if (webp.length <= RPG_IMAGE_MAX_CHARS && webp.startsWith('data:image/')) return webp;
+      out = webp;
+    }
+    if (Math.max(cv.width, cv.height) <= 64) break;
+    scale *= 0.8;
+  }
+  throw new Error('画像が大きすぎます。もう少し小さい画像にしてください');
 }
 
 /** プレビュー: 4方向に歩くキャラと、会話の顔 */
