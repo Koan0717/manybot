@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Ban, Check, ChevronLeft, ChevronRight, ClipboardList, LayoutGrid, List, Loader2, Minus, Pencil, Plus, Search, Store, Trash2, Wrench, X } from 'lucide-react';
+import { ArrowLeft, Ban, Check, ChevronLeft, ChevronRight, ClipboardList, ExternalLink, LayoutGrid, List, Loader2, Minus, Pencil, Plus, Search, Store, Trash2, Wrench, X } from 'lucide-react';
 import RpgItemIcon from '@/components/RpgItemIcon';
 import { memberFetch } from '@/lib/memberClient';
 import { FACTION_DEFS } from '@/lib/rpg/factions';
@@ -45,6 +45,29 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
   const [denied, setDenied] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const [openingDashboard, setOpeningDashboard] = useState(false);
+
+  const openShopDashboard = async () => {
+    setOpeningDashboard(true);
+    try {
+      const res = await memberFetch(`/api/member/guilds/${guildId}/shop-admin`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) {
+        toast.error(data.error || 'ショップ設定に入れませんでした');
+        setOpeningDashboard(false);
+        return;
+      }
+      try {
+        localStorage.setItem('dashboard_session', data.token);
+      } catch {}
+      const url = new URL(data.redirect || `/dashboard/${guildId}/shop`, window.location.href);
+      url.searchParams.set('session_token', data.token);
+      window.location.href = url.pathname + url.search;
+    } catch {
+      toast.error('ショップ設定に入れませんでした');
+      setOpeningDashboard(false);
+    }
+  };
   const [reason, setReason] = useState('');
   const [banUser, setBanUser] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -245,8 +268,21 @@ export default function RpgStaff({ guildId, currencyName }: { guildId: string; c
   return (
     <div className="space-y-4">
       <div className={card}>
-        <div className="flex items-center gap-1.5 text-sm font-bold">
-          <Wrench className="w-4 h-4 text-sky-300" /> ショップ管理（{manager ? '統括' : '従業員'}）
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 text-sm font-bold">
+            <Wrench className="w-4 h-4 text-sky-300" /> ショップ管理（{manager ? '統括' : '従業員'}）
+          </div>
+          {manager && (
+            <button
+              type="button"
+              onClick={openShopDashboard}
+              disabled={openingDashboard}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white disabled:opacity-50"
+            >
+              {openingDashboard ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ExternalLink className="w-3.5 h-3.5" />}
+              ショップダッシュボードを開く
+            </button>
+          )}
         </div>
         <p className="text-[11px] text-zinc-500">
           ここでの操作はすべて記録され、運営がダッシュボードで見られます。
