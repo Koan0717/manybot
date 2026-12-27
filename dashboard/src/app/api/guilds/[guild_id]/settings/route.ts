@@ -80,20 +80,26 @@ export async function POST(
     try {
       await client.query('BEGIN');
       
-      let shopEmployee = null;
-      let shopManager = null;
-      let updateShop = false;
+      const normalizeRoleId = (val: unknown): string | null => {
+        if (val === null || val === undefined || val === '') return null;
+        const s = String(val).trim();
+        return /^\d+$/.test(s) ? s : null;
+      };
+      let shopEmployee: string | null = null;
+      let shopManager: string | null = null;
+      let hasShopEmployee = false;
+      let hasShopManager = false;
 
       for (const [key, value] of Object.entries(body)) {
         if (key === 'SHOP_EMPLOYEE_ROLE_ID') {
-           shopEmployee = value;
-           updateShop = true;
-           continue;
+          shopEmployee = normalizeRoleId(value);
+          hasShopEmployee = true;
+          continue;
         }
         if (key === 'SHOP_MANAGER_ROLE_ID') {
-           shopManager = value;
-           updateShop = true;
-           continue;
+          shopManager = normalizeRoleId(value);
+          hasShopManager = true;
+          continue;
         }
 
         const valueJson = JSON.stringify(value);
@@ -105,28 +111,35 @@ export async function POST(
           [guildId, key, valueJson]
         );
       }
-      
-      if (updateShop) {
-        // shop_settings が無い・列が足りないなどで失敗しても、ロール設定の保存は続ける。
-        // 失敗したままだとトランザクション全体が止まる（current transaction is aborted）ので、セーブポイントまで戻す
-        await client.query('SAVEPOINT shop_settings_update');
-        try {
-          const existing = await client.query('SELECT * FROM shop_settings WHERE guild_id = $1', [guildId]);
-          if (existing.rows.length > 0) {
-             await client.query(
-               'UPDATE shop_settings SET employee_role_id = $1, manager_role_id = $2 WHERE guild_id = $3',
-               [shopEmployee !== null ? shopEmployee : existing.rows[0].employee_role_id, shopManager !== null ? shopManager : existing.rows[0].manager_role_id, guildId]
-             );
-          } else {
-             await client.query(
-               'INSERT INTO shop_settings (guild_id, employee_role_id, manager_role_id, inquiry_mention_role_ids) VALUES ($1, $2, $3, $4)',
-               [guildId, shopEmployee, shopManager, '[]']
-             );
-          }
-          await client.query('RELEASE SAVEPOINT shop_settings_update');
-        } catch (e) {
-          console.error('Failed to update shop_settings:', e);
-          await client.query('ROLLBACK TO SAVEPOINT shop_settings_update');
+
+      if (hasShopEmployee || hasShopManager) {
+        await client.query(`
+          CREATE TABLE IF NOT EXISTS shop_settings (
+            guild_id BIGINT PRIMARY KEY,
+            employee_role_id BIGINT,
+            manager_role_id BIGINT,
+            inquiry_mention_role_id BIGINT,
+            inquiry_mention_role_ids BIGINT[] DEFAULT '{}'
+          )
+        `);
+        const existing = await client.query(
+          'SELECT employee_role_id, manager_role_id FROM shop_settings WHERE guild_id = $1',
+          [guildId]
+        );
+        if (existing.rows.length > 0) {
+          await client.query(
+            'UPDATE shop_settings SET employee_role_id = $1, manager_role_id = $2 WHERE guild_id = $3',
+            [
+              hasShopEmployee ? shopEmployee : existing.rows[0].employee_role_id,
+              hasShopManager ? shopManager : existing.rows[0].manager_role_id,
+              guildId,
+            ]
+          );
+        } else {
+          await client.query(
+            'INSERT INTO shop_settings (guild_id, employee_role_id, manager_role_id) VALUES ($1, $2, $3)',
+            [guildId, shopEmployee, shopManager]
+          );
         }
       }
 
