@@ -93,6 +93,7 @@ export async function getLabyrinthView(
     loadInventory(pool, guildId, userId),
   ]);
   const st = stR.rows[0];
+  const dailyLimit = ctx.settings?.labyrinth_daily_limit ?? LABYRINTH_DAILY_LIMIT;
   const used = st && st.daily_date === today ? Number(st.daily_count) : 0;
   const keyItem = inv.find((i) => i.item.id === 'adv_key_bundle');
   const consumables = inv
@@ -109,8 +110,8 @@ export async function getLabyrinthView(
     ok: true,
     view: {
       best_floor: Number(st?.best_floor ?? 0),
-      left_today: Math.max(0, LABYRINTH_DAILY_LIMIT - used),
-      daily_limit: LABYRINTH_DAILY_LIMIT,
+      left_today: dailyLimit === 0 ? 9999 : Math.max(0, dailyLimit - used),
+      daily_limit: dailyLimit,
       faction: ctx.fighter.faction,
       spells: ctx.fighter.spells.map((s) => ({ id: s.id, name: s.name, mp: s.mp, kind: s.kind })),
       consumables,
@@ -137,6 +138,7 @@ export async function handleLabyrinthAction(
   const ctx = await requireEndgameMember(pool, guildId, userId, rank, roles, downgraded);
   if (!ctx.ok) return ctx;
 
+  const dailyLimit = ctx.settings?.labyrinth_daily_limit ?? LABYRINTH_DAILY_LIMIT;
   const action = String(body.action || '');
   const today = jstDateKey();
   const defs = await itemDefMap(pool, guildId);
@@ -166,7 +168,7 @@ export async function handleLabyrinthAction(
 
     if (action === 'start') {
       if (run) return { ok: false, error: '進行中の挑戦があります', status: 400 };
-      if (dailyCount >= LABYRINTH_DAILY_LIMIT) return { ok: false, error: `本日の挑戦上限（${LABYRINTH_DAILY_LIMIT}回）に達しました`, status: 400 };
+      if (dailyLimit > 0 && dailyCount >= dailyLimit) return { ok: false, error: `本日の挑戦上限（${dailyLimit}回）に達しました`, status: 400 };
       run = createLabyrinthRun(ctx.fighter, randomInt(1, 0x7fffffff));
       dailyCount += 1;
       await saveState(run, bestFloor, dailyCount);
