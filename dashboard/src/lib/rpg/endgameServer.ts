@@ -5,7 +5,7 @@ import type { Pool, PoolClient } from 'pg';
 import { addItems, itemDefMap } from './inventory';
 import type { RpgItemDef, RpgRank } from './items';
 import { ensureRpgSchema, loadRpgProfile, loadRpgSave, loadRpgSettings, type RpgProfileView } from './server';
-import { RPG_ATTRS, type RpgAttr } from './shared';
+import { RPG_ATTRS, type RpgAttr, type RpgSettings } from './shared';
 import { buildEndgameFighter, ENDGAME_MIN_CHAPTER, jstDateKey, jstWeekKey, type EndgameFighter } from './endgame';
 import { LABYRINTH_DAILY_LIMIT } from './labyrinth';
 import { RAID_DAILY_LIMIT, raidBossForWeek } from './raid';
@@ -21,6 +21,7 @@ export interface EndgameMemberContext {
   displayName: string;
   profile: RpgProfileView;
   fighter: EndgameFighter;
+  settings: RpgSettings;
 }
 
 /** ストーリー第3章クリア（chapter >= 3）を検証し、戦闘ステータスを構築する */
@@ -67,7 +68,7 @@ export async function requireEndgameMember(
     endure_once: profile.endure_once,
     first_strike_bonus: profile.first_strike_bonus,
   });
-  return { ok: true, chapter, level: save.lv, displayName, profile, fighter };
+  return { ok: true, chapter, level: save.lv, displayName, profile, fighter, settings };
 }
 
 /** トランザクション内で通貨とアイテムを付与する */

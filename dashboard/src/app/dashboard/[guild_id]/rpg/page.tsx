@@ -401,6 +401,23 @@ export default function RpgSettingsPage() {
         </label>
       </Section>
 
+      <Section icon={Sparkles} title="無限迷宮（エンドコンテンツ）">
+        <p className="font-tech text-xs text-zinc-500 mb-4">
+          ストーリー第3章クリア後に解放されるダンジョンです。1〜4階層は分岐（戦闘・宝箱・罠・泉）、5階層ごとに守護ボスが登場します。
+        </p>
+        <label className="block max-w-xs">
+          <span className="font-tech text-xs text-zinc-400">無限迷宮に1日に挑める回数（0〜50、0 で無制限）</span>
+          <input
+            type="number"
+            min={0}
+            max={50}
+            className={input}
+            value={s.labyrinth_daily_limit}
+            onChange={(e) => set('labyrinth_daily_limit', Number(e.target.value))}
+          />
+        </label>
+      </Section>
+
       <Section icon={Zap} title="VC・RPGレベル連動">
         <div className="space-y-4">
           <label className="flex items-center justify-between gap-4 cursor-pointer">
