@@ -177,11 +177,11 @@ export default function RpgEndgame({
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-300">
             <div>
               最高到達: <span className="font-bold text-amber-300">B{lab.best_floor}F</span> ・ 本日残り挑戦:{' '}
-              <span className="font-bold">{lab.left_today}/{lab.daily_limit}</span> ・ 解錠の鍵束: <span className="font-bold">{lab.key_count}</span>
+              <span className="font-bold">{lab.daily_limit === 0 ? '無制限' : `${lab.left_today}/${lab.daily_limit}`}</span> ・ 解錠の鍵束: <span className="font-bold">{lab.key_count}</span>
             </div>
             {!lab.run && (
               <button
-                disabled={busy || lab.left_today <= 0}
+                disabled={busy || (lab.daily_limit > 0 && lab.left_today <= 0)}
                 onClick={() => postAction('labyrinth', { action: 'start' })}
                 className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-zinc-900 font-black"
               >
