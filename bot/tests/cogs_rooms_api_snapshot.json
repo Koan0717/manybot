@@ -190,6 +190,7 @@
     "luxury": "luxury(self, it, btn)"
    }
   },
+  "MAX_VC_PANEL_ITEMS": "value",
   "MainInnConfirmView": {
    "bases": "View",
    "methods": {
@@ -273,6 +274,13 @@
     "invite_button": "invite_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
    }
   },
+  "VCPanelItemButton": {
+   "bases": "DynamicItem",
+   "methods": {
+    "__init__": "__init__(self, item_id: 'str', label: 'str' = 'VC作成', emoji: 'str | None' = None, style: 'discord.ButtonStyle' = <ButtonStyle.primary: 1>)",
+    "callback": "callback(self, interaction: 'discord.Interaction')"
+   }
+  },
   "VCRenamePanelView": {
    "bases": "View",
    "methods": {
@@ -306,11 +314,13 @@
   "handle_extend": "async def(bot, interaction: discord.interactions.Interaction)",
   "handle_vc_size_create": "async def(bot, interaction: 'discord.Interaction', size_key: 'str')",
   "is_room_stream_allowed": "def(bot, guild_id: int, room_type: str) -> bool",
+  "item_room_type": "def(item_id: 'str') -> 'str'",
   "panel_denial_reason": "async def(bot, guild, member, panel_id: str)",
   "process_room_extension": "async def(bot, interaction: discord.interactions.Interaction, room_type: str, duration: int, price: int)",
   "process_room_purchase": "async def(bot, interaction: discord.interactions.Interaction, room_type: str, duration: int, panel_id: str = None, custom_name: str = None, override_price: int = None)",
   "resolve_room_channel": "async def(bot, channel_id: int)",
   "resolve_target_category": "def(guild: 'discord.Guild', panel_channel, rule: 'dict')",
+  "room_type_to_item_id": "def(room_type: 'str') -> 'str | None'",
   "setup": "async def(bot)",
   "stream_status_text": "def(allowed: bool) -> str"
  },
@@ -511,17 +521,17 @@
    [
     "Button",
     "persistent_vc_size_small_btn",
-    "少人数 (最大4人)"
+    "プライベート (最大4人)"
    ],
    [
     "Button",
     "persistent_vc_size_medium_btn",
-    "中人数 (最大8人)"
+    "ラウンジ (最大8人)"
    ],
    [
     "Button",
     "persistent_vc_size_large_btn",
-    "大人数 (無制限)"
+    "オープン (無制限)"
    ]
   ]
  }

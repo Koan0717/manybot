@@ -63,10 +63,17 @@ class FakeBot:
     def __init__(self, settings=None):
         self.bot_settings = settings or {}
         self.views = []
+        self.dynamic_items = []
         self.tree = FakeTree()
 
     def add_view(self, view, **kwargs):
         self.views.append(view)
+
+    def add_dynamic_items(self, *items):
+        self.dynamic_items.extend(items)
+
+    def remove_dynamic_items(self, *items):
+        self.dynamic_items = [i for i in self.dynamic_items if i not in items]
 
 
 def fake_interaction(bot, guild_id, user_id=1):

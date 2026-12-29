@@ -77,11 +77,14 @@ from .panels import (  # noqa: F401
 )
 from .size_panel import (  # noqa: F401
     SETTING_KEY as VC_SIZE_PANEL_SETTING_KEY,
+    MAX_VC_PANEL_ITEMS,
     SIZE_KEYS as VC_SIZE_KEYS,
     SIZE_KEY_TO_ROOM_TYPE,
     ROOM_TYPE_TO_SIZE_KEY,
     EMPTY_SIZE_PANEL_TIMEOUT_SEC,
     DEFAULT_VC_SIZE_PANEL_CONFIG,
+    item_room_type,
+    room_type_to_item_id,
     get_vc_size_panel_config,
     get_vc_size_rule,
     format_size_button_label,
@@ -90,6 +93,7 @@ from .size_panel import (  # noqa: F401
     resolve_target_category,
     build_channel_overwrites,
     handle_vc_size_create,
+    VCPanelItemButton,
     VCSizePanelView,
 )
 
@@ -101,6 +105,7 @@ class Rooms(commands.Cog):
 
     def cog_unload(self):
         self.check_expired_rooms.cancel()
+        self.bot.remove_dynamic_items(VCPanelItemButton)
 
     async def cog_load(self):
         # 永続ビューの登録
@@ -121,6 +126,7 @@ class Rooms(commands.Cog):
         self.bot.add_view(GameRoomPanelView())
         self.bot.add_view(GambleRoomPanelView())
         self.bot.add_view(VCSizePanelView())
+        self.bot.add_dynamic_items(VCPanelItemButton)
         
     @tasks.loop(minutes=1)
     async def check_expired_rooms(self):
