@@ -284,6 +284,10 @@ async function applyRpgSchemaDdl(pool: Pool): Promise<void> {
     )
   `);
   await pool.query('CREATE INDEX IF NOT EXISTS idx_rpg_pvp_matches_challenger ON rpg_pvp_matches (guild_id, challenger_id, created_at)');
+  await pool.query("ALTER TABLE rpg_pvp_matches ADD COLUMN IF NOT EXISTS mode TEXT NOT NULL DEFAULT 'ai'");
+  await pool.query('ALTER TABLE rpg_pvp_matches ADD COLUMN IF NOT EXISTS move_a JSONB');
+  await pool.query('ALTER TABLE rpg_pvp_matches ADD COLUMN IF NOT EXISTS move_b JSONB');
+  await pool.query('ALTER TABLE rpg_pvp_matches ADD COLUMN IF NOT EXISTS last_events JSONB');
   await pool.query(`
     CREATE TABLE IF NOT EXISTS rpg_market_listings (
       id BIGSERIAL PRIMARY KEY,

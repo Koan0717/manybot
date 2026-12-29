@@ -165,6 +165,7 @@ export default function RpgPage() {
     const canvas = canvasRef.current;
     let cancelled = false;
     let game: Game | null = null;
+    let cleanupAutosave: (() => void) | null = null;
     (async () => {
       // 自分のキャラ・NPC の画像を先に読み込む
       const [avatar, npcs] = await Promise.all([loadCustomChar(info.avatar), loadCustomChars(info.npcs)]);
@@ -253,8 +254,16 @@ export default function RpgPage() {
             const r = await api('/pvp', 'POST', { opt_out: value });
             return typeof r === 'string' ? r : true;
           },
-          pvpStart: async (opponentId) => {
-            const r = await api('/pvp/start', 'POST', { opponent_id: opponentId });
+          pvpStart: async (opponentId, mode) => {
+            const r = await api('/pvp/start', 'POST', { opponent_id: opponentId, mode });
+            return typeof r === 'string' ? r : r.view;
+          },
+          pvpRespond: async (matchId, action) => {
+            const r = await api('/pvp/respond', 'POST', { match_id: matchId, action });
+            return typeof r === 'string' ? r : r.view;
+          },
+          pvpMatch: async (matchId) => {
+            const r = await api(`/pvp/match?match_id=${encodeURIComponent(matchId)}`, 'GET');
             return typeof r === 'string' ? r : r.view;
           },
           pvpAct: async (matchId, move) => {
@@ -263,6 +272,11 @@ export default function RpgPage() {
           },
         },
         onSave: save,
+        onAutoSaveLocal: (s) => {
+          try {
+            localStorage.setItem(LOCAL_KEY(guildId), JSON.stringify(s));
+          } catch {}
+        },
         onMilestone: async (key, s) => {
           if (!(await save(s))) return '（通信に失敗したため、報酬は次にセーブしたときに受け取ります）';
           return claim(key);
@@ -291,6 +305,16 @@ export default function RpgPage() {
         if (localStorage.getItem('elysia_debug') === '1') (window as any).__TMP_GAME__ = g;
       } catch {}
       g.start();
+      const onVis = () => {
+        if (document.visibilityState === 'hidden') g.autoSaveLocal();
+      };
+      const onHide = () => g.autoSaveLocal();
+      document.addEventListener('visibilitychange', onVis);
+      window.addEventListener('pagehide', onHide);
+      cleanupAutosave = () => {
+        document.removeEventListener('visibilitychange', onVis);
+        window.removeEventListener('pagehide', onHide);
+      };
       // 前回受け取れなかった報酬があれば受け取る
       if (info.save) {
         const s = info.save;
@@ -306,6 +330,7 @@ export default function RpgPage() {
     })();
     return () => {
       cancelled = true;
+      cleanupAutosave?.();
       game?.destroy();
       gameRef.current = null;
     };
