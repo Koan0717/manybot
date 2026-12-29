@@ -26,7 +26,7 @@ function world(w: World = {}) {
       return { rows: (params[1] as string[]).map((u) => ({ user_id: u, pvp_opt_out: (w.optOut ?? []).includes(u) })) };
     if (/COUNT\(\*\)/.test(sql) && /rpg_pvp_matches/.test(sql)) return { rows: [{ n: w.today ?? 0 }] };
     if (/SKIP LOCKED/.test(sql)) return { rows: [] };
-    if (/FROM rpg_pvp_matches/.test(sql) && /status = 'active'/.test(sql) && /FOR UPDATE/.test(sql)) return { rows: w.active ?? [] };
+    if (/FROM rpg_pvp_matches/.test(sql) && /status IN \('active', 'waiting'\)/.test(sql) && /FOR UPDATE/.test(sql)) return { rows: w.active ?? [] };
     if (/INSERT INTO rpg_pvp_matches/.test(sql)) return { rows: [{ id: '77' }] };
     if (/FROM rpg_pvp_matches/.test(sql) && /WHERE id = \$1/.test(sql)) return { rows: w.match ? [w.match] : [] };
   });
@@ -146,7 +146,7 @@ describe('闘技場の一覧', () => {
     const o = await pvpOverview(pool, 'g', '1', settings);
     expect(o.opt_out).toBe(false);
     expect(o.record).toEqual({ wins: 2, losses: 1, draws: 0 });
-    expect(o.opponents).toEqual([{ user_id: '2', name: 'ボブ', attr: 'water', wins: 4, losses: 0, left_today: 2 }]);
+    expect(o.opponents).toMatchObject([{ user_id: '2', name: 'ボブ', attr: 'water', lv: 1, wins: 4, losses: 0, left_today: 2 }]);
     expect(o.ranking).toEqual([{ user_id: '2', name: 'ボブ', wins: 4, losses: 0, rate: 100 }]);
     expect(o.active).toMatchObject({ match_id: '8', turn: 0 });
     expect(JSON.stringify(o)).not.toContain('rng');

@@ -31,7 +31,7 @@ import { RPG_RANK_LABELS, consumableSummary, isBattleOnlyEffect, rankAtLeast, ty
 import type { RpgShopListing } from '../shop';
 import { PURCHASE_SHOP_IDS, SHOP_DEFS } from '../shops';
 import { FACTION_DEFS, type FactionSkillSpec, type RpgFactionState } from '../factions';
-import type { PvpEvent, PvpFighterState, PvpMove } from '../battle/pvp';
+import { PVP_BASE_LEVEL, type PvpEvent, type PvpFighterState, type PvpMode, type PvpMove, type PvpSide } from '../battle/pvp';
 import type { PvpOverview, PvpView } from '../pvpServer';
 import { MAX_CHALLENGE, challengeEnemyRate, challengeRewardRate, nextChallenge, enemyScales } from '../difficulty';
 
@@ -58,6 +58,8 @@ export interface GameOptions {
   save: RpgSave | null;
   /** セーブ（サーバーへ）。成功したら true */
   onSave: (save: RpgSave) => Promise<boolean>;
+  /** 画面非表示・離脱時の即時ローカル保存 */
+  onAutoSaveLocal?: (save: RpgSave) => void;
   /** 節目の報酬を受け取る。表示する文（受け取れなかった・0 のときは null） */
   onMilestone: (key: RpgMilestone, save: RpgSave) => Promise<string | null>;
   /** セーブデータを消して最初から（許可されていないときは false） */
@@ -101,7 +103,9 @@ export interface RpgServerApi {
   /** 闘技場: 「挑戦を受けない」を切りかえる */
   pvpOptOut?(value: boolean): Promise<true | string>;
   /** 闘技場: 挑む */
-  pvpStart?(opponentId: string): Promise<PvpView | string>;
+  pvpStart?(opponentId: string, mode?: PvpMode): Promise<PvpView | string>;
+  pvpRespond?(matchId: string, action: 'accept' | 'decline' | 'cancel'): Promise<PvpView | string>;
+  pvpMatch?(matchId: string): Promise<PvpView | string>;
   /** 闘技場: 1ターン進める（勝敗はサーバーが計算） */
   pvpAct?(matchId: string, move: PvpMove): Promise<{ events: PvpEvent[]; view: PvpView } | string>;
 }
@@ -616,6 +620,9 @@ export class Game {
   muted = false;
   private createSel = 0;
   private toastMsg: { text: string; t: number } | null = null;
+  private autoSaveTimer = 0;
+  private autoSaving = false;
+  private lastAutoSaveAt = 0;
 
   constructor(public o: GameOptions) {
     this.ctx = o.canvas.getContext('2d')!;
@@ -894,6 +901,38 @@ export class Game {
     }
   }
 
+  autoSaveLocal() {
+    if (!this.player || this.mode === 'title' || this.mode === 'loading') return;
+    this.syncPosition();
+    try {
+      this.o.onAutoSaveLocal?.(JSON.parse(JSON.stringify(this.save)));
+    } catch {}
+  }
+
+  async autoSave(force = false): Promise<boolean> {
+    if (!this.player || this.mode === 'title' || this.mode === 'loading') return false;
+    if (this.autoSaving) return false;
+    const now = Date.now();
+    if (!force && now - this.lastAutoSaveAt < 8000) return false;
+    this.autoSaving = true;
+    this.autoSaveTimer = 0;
+    this.syncPosition();
+    try {
+      const snapshot = JSON.parse(JSON.stringify(this.save));
+      this.o.onAutoSaveLocal?.(snapshot);
+      const ok = await this.o.onSave(snapshot);
+      if (ok) {
+        this.lastAutoSaveAt = Date.now();
+        this.toast('オートセーブしました');
+      }
+      return ok;
+    } catch {
+      return false;
+    } finally {
+      this.autoSaving = false;
+    }
+  }
+
   async milestone(key: RpgMilestone) {
     this.syncPosition();
     try {
@@ -983,6 +1022,7 @@ export class Game {
     this.loadMap(id, x, y, dir);
     await this.wait(30);
     await this.fadeTo(0);
+    if (this.mode === 'field') void this.autoSave();
   }
 
   tileAt(x: number, y: number) {
@@ -1182,6 +1222,13 @@ export class Game {
       if (this.toastMsg.t <= 0) this.toastMsg = null;
     }
     if (this.mode === 'field' || this.mode === 'battle') this.save.play_seconds += dt / 1000;
+    if (this.mode === 'field' && !this.busy && this.fade === 0 && !this.modals.length) {
+      this.autoSaveTimer += dt;
+      if (this.autoSaveTimer >= 60000) {
+        this.autoSaveTimer = 0;
+        void this.autoSave();
+      }
+    }
     if (this.battle) this.updateBattleFx(dt);
     if (this.mapBanner > 0) this.mapBanner -= dt;
 
@@ -1951,9 +1998,36 @@ export class Game {
         return;
       }
       if (o.active) {
-        await this.say('前の対戦がまだ終わっていません。続きから戦いましょう！', clerk);
+        await this.say(
+          o.active.status === 'waiting'
+            ? '応答待ちのリアルタイム対戦があります。状況を確認します！'
+            : '前の対戦がまだ終わっていません。続きから戦いましょう！',
+          clerk
+        );
         await this.pvpFight(o.active);
         continue;
+      }
+      if (o.incoming && o.incoming.length > 0 && srv.pvpRespond) {
+        const inc = o.incoming[0];
+        const ans = await this.choose(
+          `${inc.name}（Lv.${inc.lv}・${ATTRS[inc.attr].name}属性・強さ${inc.power}）から\nリアルタイム対戦の申し込みが届いています！`,
+          ['受ける', '断る', 'あとにする'],
+          true
+        );
+        if (ans === 0) {
+          const v = await this.net(() => srv.pvpRespond!(inc.match_id, 'accept'));
+          if (typeof v === 'string') {
+            await this.say(v, clerk);
+          } else {
+            await this.pvpFight(v);
+          }
+          continue;
+        }
+        if (ans === 1) {
+          const r = await this.net(() => srv.pvpRespond!(inc.match_id, 'decline'));
+          await this.say(typeof r === 'string' ? r : '対戦の申し込みを断りました。', clerk);
+          continue;
+        }
       }
       const opts = ['挑む', '戦績とランキング', o.opt_out ? '挑戦を受ける' : '挑戦を受けない', 'やめる'];
       const c = await this.choose(
@@ -1995,24 +2069,44 @@ export class Game {
       }
       const i = await this.list({
         title: `だれに挑む？（同じ相手は1日${o.daily_limit}回まで）`,
-        items: o.opponents.map((p) => ({ label: p.name, right: `${p.wins}勝${p.losses}敗`, disabled: p.left_today <= 0 })),
+        items: o.opponents.map((p) => ({
+          label: `${p.name} (Lv.${p.lv})`,
+          right: `強さ${p.power} / ${p.wins}勝${p.losses}敗`,
+          disabled: p.left_today <= 0,
+        })),
         x: 16,
         y: 40,
-        w: 520,
+        w: 560,
         rows: 8,
-        desc: (k) => `${ATTRS[o.opponents[k].attr].name}属性　今日はあと${o.opponents[k].left_today}回挑めます`,
+        desc: (k) => {
+          const op = o.opponents[k];
+          return `${ATTRS[op.attr].name}属性 Lv.${op.lv} HP:${op.stats.hp} 攻:${op.stats.atk} 魔:${op.stats.mag} 防:${op.stats.def} 速:${op.stats.spd} 残り${op.left_today}回`;
+        },
       });
       if (i < 0) continue;
-      const v = await this.net(() => srv.pvpStart!(o.opponents[i].user_id));
+      const target = o.opponents[i];
+      const modePick = await this.choose(
+        `${target.name}（Lv.${target.lv}・強さ${target.power}）との対戦方法を選んでください。`,
+        ['AI対戦（すぐ戦う）', 'リアルタイム対戦（相手を待つ）', 'やめる'],
+        true
+      );
+      if (modePick < 0 || modePick === 2) continue;
+      const mode: PvpMode = modePick === 1 ? 'realtime' : 'ai';
+      const v = await this.net(() => srv.pvpStart!(target.user_id, mode));
       if (typeof v === 'string') {
         await this.say(v, clerk);
         continue;
       }
       await this.say(
-        [
-          `${v.foe.name}さんとの対戦です。相手の動きはコンピューターが決めます。`,
-          '闘技場では、VCのポイント・サーバーの装備・魔導書の魔法だけで戦います。回復薬は使えません。……はじめ！',
-        ],
+        mode === 'realtime'
+          ? [
+              `${v.foe.name}さん（Lv.${v.foe.lv ?? target.lv}）にリアルタイム対戦を申し込みました！`,
+              '相手が承諾すると戦闘が始まります。',
+            ]
+          : [
+              `${v.foe.name}さん（Lv.${v.foe.lv ?? target.lv}）とのAI対戦です。相手のレベル・強さが反映されます。`,
+              '回復薬は使えません。……はじめ！',
+            ],
         clerk
       );
       await this.pvpFight(v);
@@ -2044,8 +2138,78 @@ export class Game {
     this.mode = 'battle';
     await this.fadeTo(0);
     const b = this.battle;
-    await this.bmsg(`${v.foe.name}（${ATTRS[v.foe.attr].name}属性）が 立ちはだかった！`, 1000);
-    while (!v.over) {
+    const mySide: PvpSide = v.my_side ?? 'a';
+    // リアルタイム対戦: 相手の承諾待ち
+    if (v.mode === 'realtime' && v.status === 'waiting') {
+      await this.bmsg(`${v.foe.name}さんの応答を待っています…（最大10分・戻るでキャンセル確認）`, 600);
+      let cancelledByUser = false;
+      for (;;) {
+        if (this.destroyed) return;
+        for (let k = 0; k < 10; k++) {
+          if (this.destroyed) return;
+          if (this.input.hit('b')) {
+            const ok = await this.choose('リアルタイム対戦の申し込みを取り消しますか？', ['取り消す', '待ち続ける'], true);
+            if (ok === 0) {
+              if (srv.pvpRespond) await this.net(() => srv.pvpRespond!(v.match_id, 'cancel'));
+              cancelledByUser = true;
+              break;
+            }
+          }
+          await this.wait(150);
+        }
+        if (cancelledByUser) break;
+        if (!srv.pvpMatch) break;
+        const polled = await srv.pvpMatch(v.match_id);
+        if (typeof polled === 'string') continue;
+        v = polled;
+        b.pvp = { ...v.me };
+        foe.hp = v.foe.hp;
+        if (v.status !== 'waiting') break;
+      }
+      if (cancelledByUser || v.status === 'cancelled') {
+        await this.bmsg('リアルタイム対戦はキャンセルされました。', 1200);
+        await this.fadeTo(1);
+        this.battle = null;
+        this.mode = 'field';
+        await this.fadeTo(0);
+        return;
+      }
+    }
+    await this.bmsg(`${v.foe.name}（Lv.${v.foe.lv ?? PVP_BASE_LEVEL}・${ATTRS[v.foe.attr].name}属性）が 立ちはだかった！`, 1000);
+    while (!v.over && v.status !== 'cancelled') {
+      if (this.destroyed) return;
+      if (v.mode === 'realtime' && v.waiting_for === 'foe_move') {
+        await this.bmsg(`${v.foe.name}さんの行動を待っています…`, 300);
+        const startTurn = v.turn;
+        let pollFailed = false;
+        for (;;) {
+          if (this.destroyed) return;
+          await this.wait(1500);
+          if (this.destroyed) return;
+          if (!srv.pvpMatch) {
+            pollFailed = true;
+            break;
+          }
+          const polled = await srv.pvpMatch(v.match_id);
+          if (typeof polled === 'string') continue;
+          if (polled.status === 'cancelled') {
+            v = polled;
+            break;
+          }
+          if (polled.turn > startTurn || polled.over) {
+            if (polled.last_events?.length) {
+              await this.pvpShow(b, foe, polled.last_events, mySide);
+            }
+            v = polled;
+            b.pvp = { ...v.me };
+            foe.hp = v.foe.hp;
+            foe.alive = v.foe.hp > 0;
+            break;
+          }
+        }
+        if (pollFailed) break;
+        continue;
+      }
       const move = await this.pvpCommand(b.pvp!);
       if (!move) continue;
       const r = await this.net(() => srv.pvpAct!(v.match_id, move));
@@ -2053,11 +2217,16 @@ export class Game {
         await this.bmsg(`${r}\n（闘技場の受付で、続きから戦えます）`, 1800);
         break;
       }
-      await this.pvpShow(b, foe, r.events);
+      if (r.events.length) {
+        await this.pvpShow(b, foe, r.events, mySide);
+      }
       v = r.view;
       b.pvp = { ...v.me };
       foe.hp = v.foe.hp;
       foe.alive = v.foe.hp > 0;
+    }
+    if (v.status === 'cancelled') {
+      await this.bmsg('対戦はキャンセルされました。', 1200);
     }
     if (v.over) {
       if (v.result === 'win') {
@@ -2101,9 +2270,11 @@ export class Game {
   }
 
   /** サーバーから返ってきた出来事を順に見せる */
-  private async pvpShow(b: BattleState, foe: BEnemy, events: PvpEvent[]) {
+  private async pvpShow(b: BattleState, foe: BEnemy, events: PvpEvent[], mySide: PvpSide = 'a') {
     const me = b.pvp!;
-    const who = (by: 'a' | 'b') => (by === 'a' ? me.name : foe.name);
+    const isMe = (by: 'a' | 'b') => by === mySide;
+    const otherSide = (by: 'a' | 'b'): 'a' | 'b' => (by === 'a' ? 'b' : 'a');
+    const who = (by: 'a' | 'b') => (isMe(by) ? me.name : foe.name);
     const hitMe = async (dmg: number) => {
       me.hp = Math.max(0, me.hp - dmg);
       b.shake = 300;
@@ -2116,54 +2287,54 @@ export class Game {
       await this.bmsg(`${foe.name}に ${dmg} のダメージ！`, 800);
     };
     const clampEndure = (by: 'a' | 'b') => {
-      if (by === 'a') foe.hp = Math.max(1, foe.hp);
+      if (isMe(by)) foe.hp = Math.max(1, foe.hp);
       else me.hp = Math.max(1, me.hp);
     };
     for (const e of events) {
       if (e.t === 'guard') {
-        if (e.by === 'a') me.mp += e.mp;
+        if (isMe(e.by)) me.mp += e.mp;
         await this.bmsg(`${who(e.by)}は 身を守っている。${e.mp ? `（MPが ${e.mp} 回復）` : ''}`, 800);
       } else if (e.t === 'surrender') {
         await this.bmsg(`${who(e.by)}は 降参した。`, 900);
       } else if (e.t === 'miss') {
         await this.bmsg(`${who(e.by)}の こうげき！`, 450);
-        await this.bmsg(`${who(e.by === 'a' ? 'b' : 'a')}は ひらりと身をかわした！`, 700);
+        await this.bmsg(`${who(otherSide(e.by))}は ひらりと身をかわした！`, 700);
       } else if (e.t === 'attack') {
         await this.bmsg(`${who(e.by)}の こうげき！${e.crit ? '　会心の一撃！' : ''}`, 500);
-        if (e.by === 'a') await hitFoe(e.dmg);
+        if (isMe(e.by)) await hitFoe(e.dmg);
         else await hitMe(e.dmg);
         if (e.endured) {
           clampEndure(e.by);
-          await this.bmsg(`${who(e.by === 'a' ? 'b' : 'a')}は 不動の加護で HP1 で踏みとどまった！`, 900);
+          await this.bmsg(`${who(otherSide(e.by))}は 不動の加護で HP1 で踏みとどまった！`, 900);
         }
       } else if (e.t === 'spell') {
-        if (e.by === 'a') me.mp = Math.max(0, me.mp - (me.spells.find((x) => x.id === e.spell_id)?.mp ?? 0));
+        if (isMe(e.by)) me.mp = Math.max(0, me.mp - (me.spells.find((x) => x.id === e.spell_id)?.mp ?? 0));
         await this.bmsg(`${who(e.by)}は ${e.name}を唱えた！`, 600);
         if (e.heal !== undefined) {
-          if (e.by === 'a') me.hp = Math.min(me.maxhp, me.hp + e.heal);
+          if (isMe(e.by)) me.hp = Math.min(me.maxhp, me.hp + e.heal);
           else foe.hp = Math.min(foe.maxhp, foe.hp + e.heal);
           this.sfx('heal');
           await this.bmsg(`${who(e.by)}の HPが ${e.heal} 回復した！`, 900);
         } else if (e.dmg !== undefined) {
           this.sfx('magic');
-          b.burst = { color: e.color, t: 500, x: e.by === 'a' ? this.enemyX(0, 1) : W / 2, y: e.by === 'a' ? FLOOR - 80 : 60, all: false };
+          b.burst = { color: e.color, t: 500, x: isMe(e.by) ? this.enemyX(0, 1) : W / 2, y: isMe(e.by) ? FLOOR - 80 : 60, all: false };
           await this.wait(350);
-          if (e.by === 'a') await hitFoe(e.dmg, e.color);
+          if (isMe(e.by)) await hitFoe(e.dmg, e.color);
           else await hitMe(e.dmg);
           if (e.endured) {
             clampEndure(e.by);
-            await this.bmsg(`${who(e.by === 'a' ? 'b' : 'a')}は 不動の加護で HP1 で踏みとどまった！`, 900);
+            await this.bmsg(`${who(otherSide(e.by))}は 不動の加護で HP1 で踏みとどまった！`, 900);
           }
         }
         if (e.self_heal) {
-          if (e.by === 'a') me.hp = Math.min(me.maxhp, me.hp + e.self_heal);
+          if (isMe(e.by)) me.hp = Math.min(me.maxhp, me.hp + e.self_heal);
           else foe.hp = Math.min(foe.maxhp, foe.hp + e.self_heal);
           this.sfx('heal');
           await this.bmsg(`${who(e.by)}の HPが ${e.self_heal} 回復した！`, 800);
         }
         if (e.buff === 'atk') await this.bmsg(`${who(e.by)}の 攻魔が上がった！`, 700);
         else if (e.buff === 'def') await this.bmsg(`${who(e.by)}の 防御が上がった！`, 700);
-        if (e.debuff) await this.bmsg(`${who(e.by === 'a' ? 'b' : 'a')}は 弱体化した！`, 700);
+        if (e.debuff) await this.bmsg(`${who(otherSide(e.by))}は 弱体化した！`, 700);
       } else if (e.t === 'timeout') {
         await this.bmsg('時間切れ！ 残りの HP の多さで勝負が決まる。', 1100);
       }
@@ -2469,6 +2640,7 @@ export class Game {
       }
     }
     if (this.save.lv >= MAX_LEVEL) this.save.exp = 0;
+    void this.autoSave(true);
   }
 
   private async chooseAction(

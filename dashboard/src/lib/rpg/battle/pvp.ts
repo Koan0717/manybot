@@ -10,8 +10,15 @@ import type { RpgAttr } from '../shared';
 import type { RpgAlloc } from '../stats';
 import { SeededRng } from './rng';
 
-/** PvP の基本能力に使うレベル（ストーリーのレベルは使わない） */
+/** レベル未指定時のフォールバック値（既存テスト互換用） */
 export const PVP_BASE_LEVEL = 10;
+
+export type PvpMode = 'ai' | 'realtime';
+
+/** 戦闘力の簡易指標（一覧表示用） */
+export function calcFighterPower(s: { maxhp: number; atk: number; def: number; mag: number; spd: number }): number {
+  return Math.round(s.maxhp * 0.5 + s.atk * 3 + s.mag * 3 + s.def * 2 + s.spd * 2);
+}
 /** これだけ続いたら HP の割合で決着 */
 export const PVP_MAX_TURNS = 30;
 /** バフ・デバフの継続ターン数（付与ターン＋次2ターン） */
@@ -38,6 +45,7 @@ export interface PvpFighter {
   user_id: string;
   name: string;
   attr: RpgAttr;
+  lv?: number;
   maxhp: number;
   maxmp: number;
   atk: number;
@@ -106,6 +114,7 @@ export function buildFighter(p: {
   user_id: string;
   name: string;
   attr: RpgAttr;
+  lv?: number;
   bonus: RpgAlloc;
   learned: RpgLearnedSpell[];
   heal_rate?: number;
@@ -116,7 +125,8 @@ export function buildFighter(p: {
   endure_once?: boolean;
   first_strike_bonus?: number;
 }): PvpFighter {
-  const s = statsAt(p.attr, PVP_BASE_LEVEL);
+  const lv = Math.max(1, Math.floor(p.lv ?? PVP_BASE_LEVEL));
+  const s = statsAt(p.attr, lv);
   const spells: PvpSpell[] = ATTRS[p.attr].spells
     .filter((x) => x.lv === 1)
     .map((x) => {
@@ -153,6 +163,7 @@ export function buildFighter(p: {
     user_id: p.user_id,
     name: p.name,
     attr: p.attr,
+    ...(p.lv !== undefined ? { lv } : {}),
     maxhp: atLeast1(s.hp + p.bonus.hp),
     maxmp: atLeast1(s.mp),
     atk: atLeast1(s.atk + p.bonus.atk),

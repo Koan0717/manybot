@@ -71,8 +71,21 @@ export default function RpgArena({ guildId }: { guildId: string }) {
       ) : (
         <>
           <p className="text-xs text-zinc-400">
-            ゲームの「魔法訓練場」の奥にある闘技場で、ほかのメンバーに挑めます。強さは VC のポイント・サーバーの装備・魔導書の魔法で決まります。
+            ゲームの「魔法訓練場」の奥にある闘技場で、ほかのメンバーに AI対戦 / リアルタイム対戦 を選んで挑めます。強さには各プレイヤーのレベル・VCのポイント・装備・魔導書の魔法が反映されます。
           </p>
+          {data.incoming && data.incoming.length > 0 && (
+            <div className="rounded-xl border border-amber-500/50 bg-amber-950/30 p-3 space-y-2 text-xs">
+              <div className="font-bold text-amber-200">リアルタイム対戦の申し込みが届いています</div>
+              {data.incoming.map((inc) => (
+                <div key={inc.match_id} className="flex items-center justify-between gap-2">
+                  <span className="text-zinc-200 truncate">
+                    {inc.name}（Lv.{inc.lv}・強さ{inc.power}）
+                  </span>
+                  <span className="text-amber-300 shrink-0">ゲーム内の闘技場から応答</span>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="text-sm">
             あなたの戦績:{' '}
             <span className="font-bold text-white">
