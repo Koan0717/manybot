@@ -1,6 +1,7 @@
-"""人数別VC作成パネル（少人数・中人数・大人数）のユニットテスト。"""
+"""VC作成パネル（自由追加・削除対応、初期枠: プライベート・ラウンジ・オープン）のユニットテスト。"""
 import datetime
 import json
+import re
 import types
 
 import discord
@@ -9,14 +10,19 @@ import cogs.rooms as rooms
 from cogs.rooms.control import VCRenamePanelView
 from cogs.rooms.size_panel import (
     DEFAULT_VC_SIZE_PANEL_CONFIG,
+    MAX_VC_PANEL_ITEMS,
+    VCPanelItemButton,
     VCSizePanelView,
+    _safe_button_emoji,
     build_channel_name,
     build_channel_overwrites,
     build_vc_size_panel_embed,
     format_size_button_label,
     get_vc_size_panel_config,
     handle_vc_size_create,
+    item_room_type,
     resolve_target_category,
+    room_type_to_item_id,
 )
 import database
 from tests.conftest import run
@@ -98,15 +104,19 @@ def _make_interaction(bot, guild, member, panel_channel):
     )
 
 
-def test_config_defaults_and_json_override():
+def test_config_defaults_legacy_sizes_and_dynamic_items():
     bot_empty = FakeBot({})
     cfg = get_vc_size_panel_config(bot_empty, GID)
-    assert cfg["sizes"]["small"]["user_limit"] == 4
-    assert cfg["sizes"]["medium"]["user_limit"] == 8
-    assert cfg["sizes"]["large"]["user_limit"] == 0
-    assert cfg["sizes"]["small"]["category_mode"] == "same"
+    assert cfg["panel_title"] == "🔊 VC作成パネル"
+    assert [(i["id"], i["emoji"], i["label"], i["user_limit"]) for i in cfg["items"]] == [
+        ("small", "🛋️", "プライベート", 4),
+        ("medium", "💬", "ラウンジ", 8),
+        ("large", "🌐", "オープン", 0),
+    ]
+    assert cfg["items"][0]["category_mode"] == "same"
 
-    override = {
+    # 旧形式 sizes の後方互換変換
+    legacy_override = {
         "panel_title": "カスタムパネル",
         "sizes": {
             "small": {
@@ -120,27 +130,61 @@ def test_config_defaults_and_json_override():
             }
         },
     }
-    bot_json = FakeBot({GID: {"VC_SIZE_PANEL_CONFIG": json.dumps(override)}})
+    bot_json = FakeBot({GID: {"VC_SIZE_PANEL_CONFIG": json.dumps(legacy_override)}})
     cfg2 = get_vc_size_panel_config(bot_json, GID)
     assert cfg2["panel_title"] == "カスタムパネル"
-    assert cfg2["sizes"]["small"]["label"] == "ミニ"
-    assert cfg2["sizes"]["small"]["user_limit"] == 2
-    assert cfg2["sizes"]["small"]["category_mode"] == "custom"
-    assert cfg2["sizes"]["small"]["allow_stream"] is False
-    assert cfg2["sizes"]["small"]["allowed_role_ids"] == [111, 222]
-    assert cfg2["sizes"]["medium"]["user_limit"] == 8  # 未指定サイズはデフォルト維持
+    assert len(cfg2["items"]) == 3
+    assert cfg2["items"][0]["id"] == "small"
+    assert cfg2["items"][0]["label"] == "ミニ"
+    assert cfg2["items"][0]["user_limit"] == 2
+    assert cfg2["items"][0]["category_mode"] == "custom"
+    assert cfg2["items"][0]["allow_stream"] is False
+    assert cfg2["items"][0]["allowed_role_ids"] == [111, 222]
+    assert cfg2["items"][1]["user_limit"] == 8  # 未指定はデフォルト維持
 
+    # 新形式 items の重複ID回避と25件上限
+    dynamic = {
+        "items": [
+            {"id": "small", "emoji": "🎮", "label": "ゲーム", "user_limit": 5},
+            {"id": "small", "emoji": "abc", "label": "重複ID", "user_limit": 2},
+            {"id": "bad id!", "label": "不正ID", "user_limit": 3},
+            *[{"id": f"extra_{i}", "label": f"追加{i}"} for i in range(30)],
+        ]
+    }
+    cfg3 = get_vc_size_panel_config(FakeBot({GID: {"VC_SIZE_PANEL_CONFIG": dynamic}}), GID)
+    assert len(cfg3["items"]) == MAX_VC_PANEL_ITEMS
+    assert [i["id"] for i in cfg3["items"][:3]] == ["small", "item_1", "item_2"]
+
+    # 不正 JSON はデフォルト
     bot_bad = FakeBot({GID: {"VC_SIZE_PANEL_CONFIG": "{broken json"}})
     assert get_vc_size_panel_config(bot_bad, GID) == DEFAULT_VC_SIZE_PANEL_CONFIG
 
 
+def test_room_type_helpers_and_safe_emoji():
+    assert item_room_type("small") == "少人数VC"
+    assert item_room_type("medium") == "中人数VC"
+    assert item_room_type("large") == "大人数VC"
+    assert item_room_type("item_1") == "vc_panel:item_1"
+    assert item_room_type("bad id!") == ""
+
+    assert room_type_to_item_id("少人数VC") == "small"
+    assert room_type_to_item_id("vc_panel:item_1") == "item_1"
+    assert room_type_to_item_id("宿") is None
+
+    assert _safe_button_emoji("🛋️") == "🛋️"
+    assert isinstance(_safe_button_emoji("<:custom:123456>"), discord.PartialEmoji)
+    assert _safe_button_emoji("abc") is None
+    assert _safe_button_emoji("   ") is None
+    assert _safe_button_emoji(None) is None
+
+
 def test_format_size_button_label():
-    assert format_size_button_label({"label": "少人数", "user_limit": 4}) == "少人数 (最大4人)"
-    assert format_size_button_label({"label": "大人数", "user_limit": 0}) == "大人数 (無制限)"
+    assert format_size_button_label({"label": "プライベート", "user_limit": 4}) == "プライベート (最大4人)"
+    assert format_size_button_label({"label": "オープン", "user_limit": 0}) == "オープン (無制限)"
 
 
 def test_build_channel_name():
-    assert build_channel_name("太郎", {"base_name": "🔊━少人数({user})", "include_owner_name": True, "use_numbering": False}) == "🔊━少人数(太郎)"
+    assert build_channel_name("太郎", {"base_name": "🔊━プライベート({user})", "include_owner_name": True, "use_numbering": False}) == "🔊━プライベート(太郎)"
     assert build_channel_name("太郎", {"base_name": "雑談", "include_owner_name": True, "use_numbering": False}) == "雑談│太郎"
     assert build_channel_name("太郎", {"base_name": "雑談", "include_owner_name": False, "use_numbering": True}, {1}) == "雑談ー②"
     assert build_channel_name("太郎", {"base_name": "", "include_owner_name": True, "use_numbering": False}) == "🔊│太郎の部屋"
@@ -208,7 +252,7 @@ def test_build_channel_overwrites():
     assert private_cat.overwrites[guild.default_role].stream is None
 
 
-def test_vc_size_panel_view_and_embed():
+def test_vc_size_panel_view_embed_and_dynamic_button(monkeypatch):
     async def build():
         default_view = VCSizePanelView()
         default_ids = [(c.custom_id, c.label) for c in default_view.children]
@@ -216,34 +260,50 @@ def test_vc_size_panel_view_and_embed():
         cfg = {
             "panel_title": "VC募集",
             "panel_description": "選んでね",
-            "sizes": {
-                "small": {"enabled": True, "label": "少人数", "user_limit": 3, "category_mode": "same"},
-                "medium": {"enabled": False, "label": "中人数", "user_limit": 6, "category_mode": "same"},
-                "large": {"enabled": True, "label": "大人数", "user_limit": 0, "category_mode": "custom", "category_id": "20"},
-            },
+            "items": [
+                {"id": "small", "enabled": True, "emoji": "🛋️", "label": "プライベート", "user_limit": 3, "category_mode": "same"},
+                {"id": "medium", "enabled": False, "emoji": "💬", "label": "ラウンジ", "user_limit": 6, "category_mode": "same"},
+                {"id": "item_1", "enabled": True, "emoji": "abc", "label": "ゲーム部屋", "user_limit": 0, "category_mode": "custom", "category_id": "20"},
+            ],
         }
         bot = FakeBot({GID: {"VC_SIZE_PANEL_CONFIG": cfg}})
-        guild = FakeGuild(categories=[FakeCategory(20, "大人数用")])
+        guild = FakeGuild(categories=[FakeCategory(20, "ゲーム用")])
         custom_view = VCSizePanelView.for_guild(bot, GID)
         embed = build_vc_size_panel_embed(bot, GID, guild)
-        return default_ids, [(c.custom_id, c.label) for c in custom_view.children], embed
 
-    default_ids, custom_ids, embed = run(build())
+        # DynamicItem の復元とコールバック呼び出し
+        match = re.fullmatch(r"vc_panel_item:(?P<item_id>[A-Za-z0-9_-]{1,32})", "vc_panel_item:item_1")
+        dummy_item = types.SimpleNamespace(label="ゲーム部屋 (無制限)", emoji=None, style=discord.ButtonStyle.success)
+        restored = await VCPanelItemButton.from_custom_id(None, dummy_item, match)
+        return default_ids, [(c.custom_id, c.item.label, c.item.emoji) for c in custom_view.children], embed, restored
+
+    default_ids, custom_ids, embed, restored = run(build())
     assert default_ids == [
-        ("persistent_vc_size_small_btn", "少人数 (最大4人)"),
-        ("persistent_vc_size_medium_btn", "中人数 (最大8人)"),
-        ("persistent_vc_size_large_btn", "大人数 (無制限)"),
+        ("persistent_vc_size_small_btn", "プライベート (最大4人)"),
+        ("persistent_vc_size_medium_btn", "ラウンジ (最大8人)"),
+        ("persistent_vc_size_large_btn", "オープン (無制限)"),
     ]
-    assert custom_ids == [
-        ("persistent_vc_size_small_btn", "少人数 (最大3人)"),
-        ("persistent_vc_size_large_btn", "大人数 (無制限)"),
+    assert [(cid, label) for cid, label, _ in custom_ids] == [
+        ("vc_panel_item:small", "プライベート (最大3人)"),
+        ("vc_panel_item:item_1", "ゲーム部屋 (無制限)"),
     ]
+    assert custom_ids[1][2] is None  # 非絵文字 ASCII "abc" は安全に無視される
     assert embed.title == "VC募集"
     assert len(embed.fields) == 2
-    assert "大人数用" in embed.fields[1].value
+    assert "ゲーム用" in embed.fields[1].value
+    assert restored.item_id == "item_1"
+
+    called = []
+
+    async def fake_handle(bot, interaction, size_key):
+        called.append(size_key)
+
+    monkeypatch.setattr("cogs.rooms.size_panel.handle_vc_size_create", fake_handle)
+    run(restored.callback(types.SimpleNamespace(client=FakeBot())))
+    assert called == ["item_1"]
 
 
-def test_handle_vc_size_create_role_check_and_creation(monkeypatch):
+def test_handle_vc_size_create_role_check_and_dynamic_creation(monkeypatch):
     added = []
     removed = []
 
@@ -268,20 +328,22 @@ def test_handle_vc_size_create_role_check_and_creation(monkeypatch):
     bot = FakeBot({
         GID: {
             "VC_SIZE_PANEL_CONFIG": {
-                "sizes": {
-                    "small": {
+                "items": [
+                    {
+                        "id": "item_1",
                         "enabled": True,
-                        "label": "少人数",
+                        "emoji": "🎮",
+                        "label": "ゲーム部屋",
                         "user_limit": 4,
                         "category_mode": "custom",
                         "category_id": "20",
-                        "base_name": "小部屋({user})",
+                        "base_name": "ゲーム({user})",
                         "allow_stream": False,
                         "show_panel": True,
                         "is_invite_only": True,
                         "allowed_role_ids": ["555"],
                     }
-                }
+                ]
             }
         }
     })
@@ -290,7 +352,7 @@ def test_handle_vc_size_create_role_check_and_creation(monkeypatch):
     # 1. 権限なしユーザーは defer 後に拒否される
     member_denied = FakeVoiceMember(id=1, display_name="ゲスト", role_ids=[])
     i_denied = _make_interaction(bot, guild, member_denied, panel_ch)
-    run(handle_vc_size_create(bot, i_denied, "small"))
+    run(handle_vc_size_create(bot, i_denied, "item_1"))
     assert i_denied.response.is_done() is True
     assert "権限がありません" in all_messages(i_denied)[0]
     assert guild.created == []
@@ -298,13 +360,13 @@ def test_handle_vc_size_create_role_check_and_creation(monkeypatch):
     # 2. 許可ロールあり（VC未参加）→ 作成・パネル投稿・3分自動削除リスト登録
     member_ok = FakeVoiceMember(id=2, display_name="花子", role_ids=[555])
     i_ok = _make_interaction(bot, guild, member_ok, panel_ch)
-    run(handle_vc_size_create(bot, i_ok, "small"))
+    run(handle_vc_size_create(bot, i_ok, "item_1"))
     assert len(guild.created) == 1
     ch = guild.created[0]
     assert ch.category is custom_cat
-    assert ch.name == "小部屋(花子)"
+    assert ch.name == "ゲーム(花子)"
     assert ch.user_limit == 4
-    assert added == [(ch.id, 2, "少人数VC", None, GID)]
+    assert added == [(ch.id, 2, "vc_panel:item_1", None, GID)]
     assert len(ch.sent) == 2  # 設定パネル + 招待パネル
     assert ch.id in bot.empty_size_panel_vcs
     assert "3分以内" in all_messages(i_ok)[0]
@@ -313,7 +375,7 @@ def test_handle_vc_size_create_role_check_and_creation(monkeypatch):
     existing_vc = FakeVoiceChannel(123)
     admin = FakeVoiceMember(id=3, display_name="運営", role_ids=[], admin=True, voice_channel=existing_vc)
     i_admin = _make_interaction(bot, guild, admin, panel_ch)
-    run(handle_vc_size_create(bot, i_admin, "small"))
+    run(handle_vc_size_create(bot, i_admin, "item_1"))
     assert len(guild.created) == 2
     ch2 = guild.created[1]
     assert admin.moved_to == [ch2]
@@ -352,18 +414,18 @@ def test_handle_vc_size_create_cleans_dead_room_and_reuses_live(monkeypatch):
     assert "既にあなたの" in all_messages(inter)[0]
 
 
-def test_vc_rename_panel_respects_size_panel_rules(monkeypatch):
-    async def fake_get_room(channel_id, guild_id=None):
+def test_vc_rename_panel_respects_legacy_and_dynamic_rules(monkeypatch):
+    async def fake_get_room_legacy(channel_id, guild_id=None):
         return {"owner_id": 10, "room_type": "少人数VC", "trigger_channel_id": None}
 
-    monkeypatch.setattr(database, "get_room", fake_get_room)
-
+    monkeypatch.setattr(database, "get_room", fake_get_room_legacy)
     bot = FakeBot({
         GID: {
             "VC_SIZE_PANEL_CONFIG": {
-                "sizes": {
-                    "small": {"allow_rename": False, "allow_limit_change": False}
-                }
+                "items": [
+                    {"id": "small", "allow_rename": False, "allow_limit_change": False},
+                    {"id": "item_1", "allow_rename": False, "allow_limit_change": False},
+                ]
             }
         }
     })
@@ -382,6 +444,15 @@ def test_vc_rename_panel_respects_size_panel_rules(monkeypatch):
     msg_rename, msg_limit = run(run_buttons())
     assert "名前変更が禁止" in msg_rename[0]
     assert "人数制限の変更が禁止" in msg_limit[0]
+
+    # 動的追加項目 (vc_panel:item_1) でも同じルールが効く
+    async def fake_get_room_dynamic(channel_id, guild_id=None):
+        return {"owner_id": 10, "room_type": "vc_panel:item_1", "trigger_channel_id": None}
+
+    monkeypatch.setattr(database, "get_room", fake_get_room_dynamic)
+    msg_rename2, msg_limit2 = run(run_buttons())
+    assert "名前変更が禁止" in msg_rename2[0]
+    assert "人数制限の変更が禁止" in msg_limit2[0]
 
 
 def test_check_expired_rooms_deletes_unattended_size_panel_vc(monkeypatch):

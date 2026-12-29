@@ -685,10 +685,10 @@ def _resolve_vc_room_config(bot, guild_id, room_data):
         return getattr(bot, "auto_vc_configs", {}).get(trigger_id)
     room_type = room_data.get("room_type")
     if room_type:
-        from .size_panel import ROOM_TYPE_TO_SIZE_KEY, get_vc_size_rule
-        size_key = ROOM_TYPE_TO_SIZE_KEY.get(room_type)
-        if size_key:
-            return get_vc_size_rule(bot, guild_id, size_key)
+        from .size_panel import get_vc_size_rule, room_type_to_item_id
+        item_id = room_type_to_item_id(room_type)
+        if item_id:
+            return get_vc_size_rule(bot, guild_id, item_id)
     return None
 
 

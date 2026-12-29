@@ -1,10 +1,11 @@
-"""人数別VC作成パネル（少人数・中人数・大人数）の設定読み込み・ボタンView・VC作成処理。"""
+"""VC作成パネル（自由追加・削除対応、初期枠: プライベート・ラウンジ・オープン）の設定読み込み・ボタンView・VC作成処理。"""
 from __future__ import annotations
 
 import asyncio
 import copy
 import datetime
 import json
+import re
 
 import discord
 
@@ -13,6 +14,7 @@ from helpers import JST, circled_to_int, get_circled_number, get_setting
 from .stream import stream_status_text
 
 SETTING_KEY = "VC_SIZE_PANEL_CONFIG"
+MAX_VC_PANEL_ITEMS = 25
 SIZE_KEYS = ("small", "medium", "large")
 SIZE_KEY_TO_ROOM_TYPE = {
     "small": "少人数VC",
@@ -21,16 +23,32 @@ SIZE_KEY_TO_ROOM_TYPE = {
 }
 ROOM_TYPE_TO_SIZE_KEY = {v: k for k, v in SIZE_KEY_TO_ROOM_TYPE.items()}
 SIZE_BUTTON_META = {
-    "small": ("persistent_vc_size_small_btn", "👤", discord.ButtonStyle.primary),
-    "medium": ("persistent_vc_size_medium_btn", "👥", discord.ButtonStyle.success),
+    "small": ("persistent_vc_size_small_btn", "🛋️", discord.ButtonStyle.primary),
+    "medium": ("persistent_vc_size_medium_btn", "💬", discord.ButtonStyle.success),
     "large": ("persistent_vc_size_large_btn", "🌐", discord.ButtonStyle.secondary),
 }
+BUTTON_STYLES = (
+    discord.ButtonStyle.primary,
+    discord.ButtonStyle.success,
+    discord.ButtonStyle.secondary,
+)
+CUSTOM_ROOM_TYPE_PREFIX = "vc_panel:"
+_ITEM_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+_CUSTOM_EMOJI_RE = re.compile(r"^<a?:[A-Za-z0-9_]+:[0-9]+>$")
 EMPTY_SIZE_PANEL_TIMEOUT_SEC = 180
 
 
-def _make_default_rule(label: str, user_limit: int, base_name: str) -> dict:
+def _make_default_rule(
+    label: str,
+    user_limit: int,
+    base_name: str,
+    item_id: str = "",
+    emoji: str = "🔊",
+) -> dict:
     return {
+        "id": item_id,
         "enabled": True,
+        "emoji": emoji,
         "label": label,
         "user_limit": user_limit,
         "category_mode": "same",
@@ -48,15 +66,58 @@ def _make_default_rule(label: str, user_limit: int, base_name: str) -> dict:
     }
 
 
-DEFAULT_VC_SIZE_PANEL_CONFIG = {
-    "panel_title": "🔊 人数別VC作成",
-    "panel_description": "下のボタンから少人数・中人数・大人数のVCを作成できます。全員退出すると自動で削除されます。",
-    "sizes": {
-        "small": _make_default_rule("少人数", 4, "🔊━少人数({user})"),
-        "medium": _make_default_rule("中人数", 8, "🔊━中人数({user})"),
-        "large": _make_default_rule("大人数", 0, "🔊━大人数({user})"),
-    },
+_LEGACY_DEFAULTS = {
+    "small": _make_default_rule("プライベート", 4, "🔊━プライベート({user})", item_id="small", emoji="🛋️"),
+    "medium": _make_default_rule("ラウンジ", 8, "🔊━ラウンジ({user})", item_id="medium", emoji="💬"),
+    "large": _make_default_rule("オープン", 0, "🔊━オープン({user})", item_id="large", emoji="🌐"),
 }
+
+DEFAULT_VC_SIZE_PANEL_CONFIG = {
+    "panel_title": "🔊 VC作成パネル",
+    "panel_description": "下のボタンから用途や人数に合ったVCを作成できます。全員退出すると自動で削除されます。",
+    "items": [
+        copy.deepcopy(_LEGACY_DEFAULTS["small"]),
+        copy.deepcopy(_LEGACY_DEFAULTS["medium"]),
+        copy.deepcopy(_LEGACY_DEFAULTS["large"]),
+    ],
+}
+
+
+def item_room_type(item_id: str) -> str:
+    if not isinstance(item_id, str):
+        return ""
+    cleaned = item_id.strip()
+    if not _ITEM_ID_RE.match(cleaned):
+        return ""
+    return SIZE_KEY_TO_ROOM_TYPE.get(cleaned, f"{CUSTOM_ROOM_TYPE_PREFIX}{cleaned}")
+
+
+def room_type_to_item_id(room_type: str) -> str | None:
+    if not isinstance(room_type, str) or not room_type:
+        return None
+    if room_type in ROOM_TYPE_TO_SIZE_KEY:
+        return ROOM_TYPE_TO_SIZE_KEY[room_type]
+    if room_type.startswith(CUSTOM_ROOM_TYPE_PREFIX):
+        candidate = room_type[len(CUSTOM_ROOM_TYPE_PREFIX):]
+        if _ITEM_ID_RE.match(candidate):
+            return candidate
+    return None
+
+
+def _safe_button_emoji(raw: str | None):
+    if not isinstance(raw, str):
+        return None
+    s = raw.strip()
+    if not s:
+        return None
+    if _CUSTOM_EMOJI_RE.match(s):
+        try:
+            return discord.PartialEmoji.from_str(s)
+        except Exception:
+            return None
+    if any(ord(ch) > 127 for ch in s):
+        return s
+    return None
 
 
 def _parse_id_list(raw) -> list[int]:
@@ -89,7 +150,27 @@ def _sanitize_text(raw, max_len: int, fallback: str) -> str:
     return trimmed or fallback
 
 
-def _normalize_rule(raw, fallback: dict) -> dict:
+def _sanitize_emoji(raw, fallback: str) -> str:
+    if not isinstance(raw, str):
+        return fallback
+    return raw.strip()[:32]
+
+
+def _allocate_item_id(raw_id, used_ids: set[str]) -> str:
+    if isinstance(raw_id, str):
+        trimmed = raw_id.strip()
+        if _ITEM_ID_RE.match(trimmed) and trimmed not in used_ids:
+            used_ids.add(trimmed)
+            return trimmed
+    n = 1
+    while f"item_{n}" in used_ids:
+        n += 1
+    new_id = f"item_{n}"
+    used_ids.add(new_id)
+    return new_id
+
+
+def _normalize_rule(raw, fallback: dict, forced_id: str) -> dict:
     r = raw if isinstance(raw, dict) else {}
     category_mode = "custom" if r.get("category_mode") == "custom" else "same"
     raw_cat = r.get("category_id")
@@ -98,7 +179,9 @@ def _normalize_rule(raw, fallback: dict) -> dict:
         cat_id = ""
     base_name = r["base_name"][:80] if isinstance(r.get("base_name"), str) else fallback["base_name"]
     return {
+        "id": forced_id,
         "enabled": r["enabled"] if isinstance(r.get("enabled"), bool) else fallback["enabled"],
+        "emoji": _sanitize_emoji(r.get("emoji"), fallback["emoji"]),
         "label": _sanitize_text(r.get("label"), 30, fallback["label"]),
         "user_limit": fallback["user_limit"] if "user_limit" not in r else _clamp_user_limit(r.get("user_limit"), fallback["user_limit"]),
         "category_mode": category_mode,
@@ -116,6 +199,48 @@ def _normalize_rule(raw, fallback: dict) -> dict:
     }
 
 
+def _normalize_config_dict(raw) -> dict:
+    if not isinstance(raw, dict):
+        return copy.deepcopy(DEFAULT_VC_SIZE_PANEL_CONFIG)
+    panel_title = _sanitize_text(raw.get("panel_title"), 100, DEFAULT_VC_SIZE_PANEL_CONFIG["panel_title"])
+    panel_description = _sanitize_text(raw.get("panel_description"), 1000, DEFAULT_VC_SIZE_PANEL_CONFIG["panel_description"])
+
+    items_raw = raw.get("items")
+    if isinstance(items_raw, list):
+        if len(items_raw) == 0:
+            return {
+                "panel_title": panel_title,
+                "panel_description": panel_description,
+                "items": copy.deepcopy(DEFAULT_VC_SIZE_PANEL_CONFIG["items"]),
+            }
+        used_ids: set[str] = set()
+        items: list[dict] = []
+        for entry in items_raw[:MAX_VC_PANEL_ITEMS]:
+            r = entry if isinstance(entry, dict) else {}
+            item_id = _allocate_item_id(r.get("id"), used_ids)
+            fallback = _LEGACY_DEFAULTS.get(item_id) or _make_default_rule("新しいVC", 0, "🔊━{user}の部屋", item_id=item_id, emoji="🔊")
+            items.append(_normalize_rule(r, fallback, item_id))
+        return {
+            "panel_title": panel_title,
+            "panel_description": panel_description,
+            "items": items,
+        }
+
+    sizes_raw = raw.get("sizes")
+    if isinstance(sizes_raw, dict):
+        return {
+            "panel_title": panel_title,
+            "panel_description": panel_description,
+            "items": [_normalize_rule(sizes_raw.get(key), _LEGACY_DEFAULTS[key], key) for key in SIZE_KEYS],
+        }
+
+    return {
+        "panel_title": panel_title,
+        "panel_description": panel_description,
+        "items": copy.deepcopy(DEFAULT_VC_SIZE_PANEL_CONFIG["items"]),
+    }
+
+
 def get_vc_size_panel_config(bot, guild_id: int | None) -> dict:
     raw = get_setting(bot, SETTING_KEY, guild_id)
     if isinstance(raw, str):
@@ -123,23 +248,15 @@ def get_vc_size_panel_config(bot, guild_id: int | None) -> dict:
             raw = json.loads(raw)
         except Exception:
             raw = None
-    if not isinstance(raw, dict):
-        return copy.deepcopy(DEFAULT_VC_SIZE_PANEL_CONFIG)
-    sizes_raw = raw.get("sizes") if isinstance(raw.get("sizes"), dict) else {}
-    return {
-        "panel_title": _sanitize_text(raw.get("panel_title"), 100, DEFAULT_VC_SIZE_PANEL_CONFIG["panel_title"]),
-        "panel_description": _sanitize_text(raw.get("panel_description"), 1000, DEFAULT_VC_SIZE_PANEL_CONFIG["panel_description"]),
-        "sizes": {
-            key: _normalize_rule(sizes_raw.get(key), DEFAULT_VC_SIZE_PANEL_CONFIG["sizes"][key])
-            for key in SIZE_KEYS
-        },
-    }
+    return _normalize_config_dict(raw)
 
 
 def get_vc_size_rule(bot, guild_id: int | None, size_key: str) -> dict | None:
-    if size_key not in SIZE_KEYS:
-        return None
-    return get_vc_size_panel_config(bot, guild_id)["sizes"][size_key]
+    cfg = get_vc_size_panel_config(bot, guild_id)
+    for item in cfg["items"]:
+        if item["id"] == size_key:
+            return item
+    return None
 
 
 def format_size_button_label(rule: dict) -> str:
@@ -156,28 +273,28 @@ def build_vc_size_panel_embed(bot, guild_id: int | None, guild: discord.Guild | 
         description=cfg["panel_description"],
         color=discord.Color.blue(),
     )
-    for key in SIZE_KEYS:
-        rule = cfg["sizes"][key]
-        if not rule.get("enabled", True):
+    for item in cfg["items"][:MAX_VC_PANEL_ITEMS]:
+        if not item.get("enabled", True):
             continue
-        _, emoji, _ = SIZE_BUTTON_META[key]
-        limit = rule.get("user_limit", 0)
+        emoji = (item.get("emoji") or "").strip()
+        field_name = f"{emoji} {item['label']}".strip() if emoji else item["label"]
+        limit = item.get("user_limit", 0)
         limit_text = f"最大 {limit} 人" if limit > 0 else "人数無制限"
-        if rule.get("category_mode") == "custom" and rule.get("category_id"):
+        if item.get("category_mode") == "custom" and item.get("category_id"):
             cat_text = "指定カテゴリー"
-            if guild is not None and rule["category_id"].isdigit():
-                cat = guild.get_channel(int(rule["category_id"]))
+            if guild is not None and item["category_id"].isdigit():
+                cat = guild.get_channel(int(item["category_id"]))
                 if cat is not None:
                     cat_text = getattr(cat, "name", cat_text)
         else:
             cat_text = "パネルと同じカテゴリー"
         notes = [f"人数上限: {limit_text}", f"作成先: {cat_text}"]
-        if rule.get("is_invite_only"):
+        if item.get("is_invite_only"):
             notes.append("招待専用")
-        if rule.get("allow_stream", True) is False:
+        if item.get("allow_stream", True) is False:
             notes.append("画面共有: 不可")
         embed.add_field(
-            name=f"{emoji} {rule['label']}",
+            name=field_name[:256],
             value="\n".join(notes),
             inline=True,
         )
@@ -284,7 +401,7 @@ async def handle_vc_size_create(bot, interaction: discord.Interaction, size_key:
     # ボタン操作の 3 秒タイムアウトを防ぐため、最初に defer する
     await interaction.response.defer(ephemeral=True)
 
-    room_type = SIZE_KEY_TO_ROOM_TYPE.get(size_key)
+    room_type = item_room_type(size_key)
     guild = interaction.guild
     member = interaction.user
     if not room_type or guild is None:
@@ -292,7 +409,7 @@ async def handle_vc_size_create(bot, interaction: discord.Interaction, size_key:
 
     rule = get_vc_size_rule(bot, guild.id, size_key)
     if not rule or not rule.get("enabled", True):
-        return await interaction.followup.send("❌ このサイズボタンは現在無効です。", ephemeral=True)
+        return await interaction.followup.send("❌ このVCボタンは現在無効です。", ephemeral=True)
 
     allowed_role_ids = _parse_id_list(rule.get("allowed_role_ids"))
     is_admin = bool(getattr(getattr(member, "guild_permissions", None), "administrator", False))
@@ -358,7 +475,7 @@ async def handle_vc_size_create(bot, interaction: discord.Interaction, size_key:
                 category=category,
                 user_limit=user_limit,
                 overwrites=overwrites,
-                reason=f"Size-Panel VC ({room_type}) for {member.display_name}",
+                reason=f"VC-Panel ({room_type}) for {member.display_name}",
             )
 
             far_future = database.get_now_naive() + datetime.timedelta(days=36500)
@@ -382,7 +499,7 @@ async def handle_vc_size_create(bot, interaction: discord.Interaction, size_key:
             try:
                 await new_channel.send(embed=embed, view=VCRenamePanelView())
             except Exception as e:
-                print(f"[Size-Panel VC] Failed to send control panel: {e}")
+                print(f"[VC-Panel] Failed to send control panel: {e}")
 
         if is_invite_only:
             embed_invite = discord.Embed(
@@ -393,7 +510,7 @@ async def handle_vc_size_create(bot, interaction: discord.Interaction, size_key:
             try:
                 await new_channel.send(embed=embed_invite, view=VCInvitePanelView())
             except Exception as e:
-                print(f"[Size-Panel VC] Failed to send invite panel: {e}")
+                print(f"[VC-Panel] Failed to send invite panel: {e}")
 
         moved = False
         if getattr(member, "voice", None) and member.voice.channel:
@@ -413,30 +530,71 @@ async def handle_vc_size_create(bot, interaction: discord.Interaction, size_key:
                 ephemeral=True,
             )
     except Exception as e:
-        print(f"[Size-Panel VC] Error: {e}")
+        print(f"[VC-Panel] Error: {e}")
         await interaction.followup.send("❌ VCの作成中にエラーが発生しました。", ephemeral=True)
     finally:
         bot.creating_size_vcs.discard(member.id)
 
 
+class VCPanelItemButton(discord.ui.DynamicItem[discord.ui.Button], template=r"vc_panel_item:(?P<item_id>[A-Za-z0-9_-]{1,32})"):
+    """項目ごとに固有の custom_id を持つ動的ボタン。Bot 再起動後も押せる。"""
+
+    def __init__(
+        self,
+        item_id: str,
+        label: str = "VC作成",
+        emoji: str | None = None,
+        style: discord.ButtonStyle = discord.ButtonStyle.primary,
+    ):
+        super().__init__(discord.ui.Button(
+            label=(label or "VC作成")[:80],
+            style=style,
+            emoji=_safe_button_emoji(emoji),
+            custom_id=f"vc_panel_item:{item_id}",
+        ))
+        self.item_id = item_id
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match: re.Match[str]):
+        return cls(
+            item_id=match["item_id"],
+            label=item.label or "VC作成",
+            emoji=str(item.emoji) if item.emoji else None,
+            style=item.style,
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        await handle_vc_size_create(interaction.client, interaction, self.item_id)
+
+
 class VCSizePanelView(discord.ui.View):
     def __init__(self, config: dict | None = None):
         super().__init__(timeout=None)
-        cfg = config if isinstance(config, dict) else DEFAULT_VC_SIZE_PANEL_CONFIG
-        sizes = cfg.get("sizes") if isinstance(cfg.get("sizes"), dict) else DEFAULT_VC_SIZE_PANEL_CONFIG["sizes"]
-        for key in SIZE_KEYS:
-            rule = sizes.get(key) or DEFAULT_VC_SIZE_PANEL_CONFIG["sizes"][key]
-            if config is not None and not rule.get("enabled", True):
-                continue
-            custom_id, emoji, style = SIZE_BUTTON_META[key]
-            button = discord.ui.Button(
-                label=format_size_button_label(rule),
+        if config is None:
+            # 起動時の永続ビュー登録（旧設置済みパネルのボタン互換用）
+            for key in SIZE_KEYS:
+                rule = _LEGACY_DEFAULTS[key]
+                custom_id, emoji, style = SIZE_BUTTON_META[key]
+                button = discord.ui.Button(
+                    label=format_size_button_label(rule),
+                    style=style,
+                    emoji=emoji,
+                    custom_id=custom_id,
+                )
+                button.callback = self._make_callback(key)
+                self.add_item(button)
+            return
+
+        cfg = _normalize_config_dict(config)
+        enabled_items = [item for item in cfg["items"][:MAX_VC_PANEL_ITEMS] if item.get("enabled", True)]
+        for idx, item in enumerate(enabled_items[:MAX_VC_PANEL_ITEMS]):
+            style = BUTTON_STYLES[idx % len(BUTTON_STYLES)]
+            self.add_item(VCPanelItemButton(
+                item_id=item["id"],
+                label=format_size_button_label(item),
+                emoji=item.get("emoji"),
                 style=style,
-                emoji=emoji,
-                custom_id=custom_id,
-            )
-            button.callback = self._make_callback(key)
-            self.add_item(button)
+            ))
 
     def _make_callback(self, size_key: str):
         async def callback(interaction: discord.Interaction):

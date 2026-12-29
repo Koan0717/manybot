@@ -156,7 +156,7 @@ export default function VCTriggersPage() {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div className="flex justify-between items-center flex-wrap gap-4">
-        <PageHeader icon={Zap} title="自動VC作成 (トリガー・人数別パネル)" subtitle="少人数・中人数・大人数パネルや指定VC入室で専用部屋を自動作成します" guildId={guildId} healthKey="vc-triggers" />
+        <PageHeader icon={Zap} title="自動VC作成 (VC作成パネル・トリガー)" subtitle="ボタン式のVC作成パネルや指定VC入室で専用部屋を自動作成します" guildId={guildId} healthKey="vc-triggers" />
         <div className="flex items-center gap-3 -mt-8">
           <SyncBadge state={sync.state} botOnline={sync.botOnline} />
           {activeTab === 'triggers' && (
@@ -184,7 +184,7 @@ export default function VCTriggersPage() {
               : 'bg-zinc-900 border-zinc-700 text-gray-300 hover:bg-zinc-800'
           }`}
         >
-          人数別VCパネル（少人数・中人数・大人数）
+          VC作成パネル
         </button>
         <button
           type="button"

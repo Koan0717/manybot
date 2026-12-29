@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_VC_SIZE_PANEL_CONFIG } from '@/lib/vcSizePanel';
+import { DEFAULT_VC_SIZE_PANEL_CONFIG, createNewVcPanelItem } from '@/lib/vcSizePanel';
 
 const calls: { sql: string; params: any[] }[] = [];
 let storedValue: string | null = null;
@@ -36,7 +36,7 @@ describe('vc-size-panel API', () => {
     expect(data.config).toEqual(DEFAULT_VC_SIZE_PANEL_CONFIG);
   });
 
-  it('GET: 保存済み設定を正規化して返す', async () => {
+  it('GET: 旧形式 sizes の保存済み設定を items 配列へ正規化して返す', async () => {
     storedValue = JSON.stringify({
       panel_title: 'カスタムVCパネル',
       sizes: { small: { user_limit: 2, category_mode: 'custom', category_id: '555555555555555555' } },
@@ -44,12 +44,20 @@ describe('vc-size-panel API', () => {
     const res = await GET(new Request('http://localhost/api/guilds/1/vc-size-panel'), { params: { guild_id: '123456789012345678' } });
     const data = await res.json();
     expect(data.config.panel_title).toBe('カスタムVCパネル');
-    expect(data.config.sizes.small.user_limit).toBe(2);
-    expect(data.config.sizes.small.category_mode).toBe('custom');
-    expect(data.config.sizes.small.category_id).toBe('555555555555555555');
+    expect(data.config.items[0].id).toBe('small');
+    expect(data.config.items[0].user_limit).toBe(2);
+    expect(data.config.items[0].category_mode).toBe('custom');
+    expect(data.config.items[0].category_id).toBe('555555555555555555');
+    expect(data.config.items).toHaveLength(3);
   });
 
-  it('POST save: 設定を保存して reload_bot_settings を積む', async () => {
+  it('POST save: 4項目目を追加した設定を保存して reload_bot_settings を積む', async () => {
+    const extra = {
+      ...createNewVcPanelItem(DEFAULT_VC_SIZE_PANEL_CONFIG.items.map((i) => i.id)),
+      emoji: '🎮',
+      label: 'ゲーム部屋',
+      user_limit: 5,
+    };
     const req = new Request('http://localhost/api/guilds/1/vc-size-panel', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -58,6 +66,7 @@ describe('vc-size-panel API', () => {
         config: {
           ...DEFAULT_VC_SIZE_PANEL_CONFIG,
           panel_title: '保存テスト',
+          items: [...DEFAULT_VC_SIZE_PANEL_CONFIG.items, extra],
         },
       }),
     });
@@ -65,6 +74,8 @@ describe('vc-size-panel API', () => {
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.success).toBe(true);
+    expect(data.config.items).toHaveLength(4);
+    expect(data.config.items[3].label).toBe('ゲーム部屋');
     expect(data.sync_request_id).toBe(100);
     expect(calls.some((c) => /INSERT INTO bot_settings/.test(c.sql) && c.params[1] === 'VC_SIZE_PANEL_CONFIG')).toBe(true);
     expect(calls.some((c) => /INSERT INTO panel_requests/.test(c.sql) && c.params[2] === 'reload_bot_settings')).toBe(true);
@@ -77,9 +88,7 @@ describe('vc-size-panel API', () => {
       body: JSON.stringify({
         action: 'save',
         config: {
-          sizes: {
-            small: { enabled: true, category_mode: 'custom', category_id: '' },
-          },
+          items: [{ id: 'small', enabled: true, category_mode: 'custom', category_id: '' }],
         },
       }),
     });

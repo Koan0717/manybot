@@ -60,7 +60,7 @@ describe('VcSizePanelSection', () => {
     vi.unstubAllGlobals();
   });
 
-  it('サイズ切替・カテゴリー切替・VCトリガー同等の6項目・招待専用ロール表示が動作し、保存と設置ができる', async () => {
+  it('初期3項目（プライベート/ラウンジ/オープン）・項目追加・絵文字編集・削除・保存・設置が動作する', async () => {
     await act(async () => {
       render(
         <VcSizePanelSection
@@ -73,7 +73,10 @@ describe('VcSizePanelSection', () => {
       );
     });
 
-    // 初期は「少人数」タブ、6項目と閲覧・接続許可ロールがある
+    // 初期の3項目と6チェック項目が表示される
+    expect(screen.getByRole('button', { name: /プライベート/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /ラウンジ/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /オープン/ })).toBeTruthy();
     expect(screen.getByText('ユーザーによる部屋名変更を許可')).toBeTruthy();
     expect(screen.getByText('画面共有を許可（OFFなら作られたVCで画面共有できない）')).toBeTruthy();
     expect(screen.getByText('ユーザーによる人数制限変更を許可')).toBeTruthy();
@@ -87,9 +90,12 @@ describe('VcSizePanelSection', () => {
     fireEvent.click(screen.getByLabelText('招待専用にする（招待パネル設置）'));
     expect(screen.getByLabelText('閲覧可能ロール')).toBeTruthy();
 
-    // 中人数タブに切り替え、別カテゴリーを指定
-    fireEvent.click(screen.getByRole('button', { name: /中人数/ }));
-    expect(screen.queryByLabelText('作成先カテゴリー')).toBeNull();
+    // 「項目を追加」で4項目目を追加し、絵文字・名前・人数上限・別カテゴリーを設定
+    fireEvent.click(screen.getByRole('button', { name: /項目を追加/ }));
+    expect(screen.getByText('(4 / 25)')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('絵文字'), { target: { value: '🎮' } });
+    fireEvent.change(screen.getByLabelText('ボタン表示名'), { target: { value: 'ゲーム部屋' } });
+    fireEvent.change(screen.getByLabelText('人数上限 (0 で無制限 / 0〜99)'), { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: '別カテゴリーを指定' }));
     fireEvent.change(screen.getByLabelText('作成先カテゴリー'), { target: { value: '222222222222222222' } });
 
@@ -99,9 +105,15 @@ describe('VcSizePanelSection', () => {
     });
     const saveCall = fetchCalls.find((c) => c.method === 'POST' && c.body.action === 'save');
     expect(saveCall).toBeTruthy();
-    expect(saveCall!.body.config.sizes.small.is_invite_only).toBe(true);
-    expect(saveCall!.body.config.sizes.medium.category_mode).toBe('custom');
-    expect(saveCall!.body.config.sizes.medium.category_id).toBe('222222222222222222');
+    expect(saveCall!.body.config.items).toHaveLength(4);
+    expect(saveCall!.body.config.items[0].is_invite_only).toBe(true);
+    expect(saveCall!.body.config.items[3]).toMatchObject({
+      emoji: '🎮',
+      label: 'ゲーム部屋',
+      user_limit: 5,
+      category_mode: 'custom',
+      category_id: '222222222222222222',
+    });
     expect(startPolling).toHaveBeenCalledWith(55);
 
     // 設置先を選んでパネルを設置
@@ -112,5 +124,27 @@ describe('VcSizePanelSection', () => {
     const deployCall = fetchCalls.find((c) => c.method === 'POST' && c.body.action === 'deploy_panel');
     expect(deployCall).toBeTruthy();
     expect(deployCall!.body.channel_id).toBe('111111111111111111');
+  });
+
+  it('項目を削除でき、残り1件になると削除ボタンが無効になる', async () => {
+    await act(async () => {
+      render(
+        <VcSizePanelSection
+          guildId="123456789012345678"
+          textChannels={[]}
+          categoryChannels={[]}
+          roles={[]}
+        />
+      );
+    });
+
+    const deleteBtn = screen.getByRole('button', { name: '削除' }) as HTMLButtonElement;
+    expect(deleteBtn.disabled).toBe(false);
+
+    // 3件 → 2件 → 1件
+    fireEvent.click(deleteBtn);
+    fireEvent.click(screen.getByRole('button', { name: '削除' }));
+    expect((screen.getByRole('button', { name: '削除' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('(1 / 25)')).toBeTruthy();
   });
 });
