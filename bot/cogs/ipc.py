@@ -496,6 +496,10 @@ class IPC(commands.Cog):
                         view = LuxuryInnPanelView()
                     elif panel_type == "vc_size_panel":
                         from cogs.rooms import VCSizePanelView, build_vc_size_panel_embed
+                        try:
+                            self.bot.bot_settings = await database.load_settings()
+                        except Exception as e:
+                            print(f"[IPC] Failed to refresh bot_settings before vc_size_panel: {e}")
                         embed = build_vc_size_panel_embed(self.bot, guild_id, guild)
                         view = VCSizePanelView.for_guild(self.bot, guild_id)
                     elif panel_type == "call_board":

@@ -217,7 +217,7 @@ def resolve_target_category(guild: discord.Guild, panel_channel, rule: dict):
     return getattr(panel_channel, "category", None)
 
 
-def build_channel_overwrites(guild: discord.Guild, member: discord.Member, rule: dict) -> dict:
+def build_channel_overwrites(guild: discord.Guild, member: discord.Member, rule: dict, category=None) -> dict:
     is_invite_only = bool(rule.get("is_invite_only", False))
     allow_stream = rule.get("allow_stream", True) is not False
     allowed_role_ids = _parse_id_list(rule.get("allowed_role_ids"))
@@ -240,9 +240,21 @@ def build_channel_overwrites(guild: discord.Guild, member: discord.Member, rule:
                     overwrites[role] = discord.PermissionOverwrite(view_channel=True, connect=True)
         return overwrites
 
-    return {
-        guild.default_role: discord.PermissionOverwrite(stream=allow_stream),
-    }
+    raw_cat_ow = getattr(category, "overwrites", None)
+    if isinstance(raw_cat_ow, dict):
+        overwrites = {
+            target: discord.PermissionOverwrite.from_pair(*ow.pair()) if hasattr(ow, "pair") else ow
+            for target, ow in raw_cat_ow.items()
+        }
+    else:
+        overwrites = {}
+
+    default_ow = overwrites.get(guild.default_role)
+    if default_ow is not None:
+        default_ow.stream = allow_stream
+    else:
+        overwrites[guild.default_role] = discord.PermissionOverwrite(stream=allow_stream)
+    return overwrites
 
 
 async def _collect_existing_numbers(guild_id: int, category, room_type: str, member_name: str, rule: dict) -> set[int]:
@@ -338,7 +350,7 @@ async def handle_vc_size_create(bot, interaction: discord.Interaction, size_key:
             category = resolve_target_category(guild, interaction.channel, rule)
             existing_numbers = await _collect_existing_numbers(guild.id, category, room_type, member.display_name, rule)
             channel_name = build_channel_name(member.display_name, rule, existing_numbers)
-            overwrites = build_channel_overwrites(guild, member, rule)
+            overwrites = build_channel_overwrites(guild, member, rule, category=category)
             user_limit = _clamp_user_limit(rule.get("user_limit"), 0)
 
             new_channel = await guild.create_voice_channel(
