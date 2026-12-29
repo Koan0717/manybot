@@ -371,6 +371,128 @@ async def check_room_owner(interaction: discord.Interaction) -> bool:
     return True
 
 
+DEFAULT_INN_EXTRA_MEMBER_PRICE = 1000
+
+
+def is_inn_extra_member_enabled(bot, guild_id: int = None) -> bool:
+    val = get_setting(bot, "ENABLE_INN_EXTRA_MEMBER", guild_id)
+    return str(val).lower() == "true" or val is True
+
+
+def get_inn_extra_member_price(bot, guild_id: int = None) -> int:
+    val = get_setting(bot, "INN_EXTRA_MEMBER_PRICE", guild_id)
+    if val is None or val == "":
+        return DEFAULT_INN_EXTRA_MEMBER_PRICE
+    try:
+        return max(0, int(val))
+    except (ValueError, TypeError):
+        return DEFAULT_INN_EXTRA_MEMBER_PRICE
+
+
+class ConfirmInnAddMemberView(discord.ui.View):
+    def __init__(self, bot, guild_id: int, channel: discord.VoiceChannel, current_limit: int, price: int):
+        super().__init__(timeout=60)
+        self.bot = bot
+        self.guild_id = guild_id
+        self.channel = channel
+        self.current_limit = current_limit
+        self.price = price
+
+    @discord.ui.button(label="支払って1人追加する", style=discord.ButtonStyle.success, emoji="➕")
+    async def confirm_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.defer(ephemeral=True)
+        guild_id = interaction.guild_id
+        if not is_inn_extra_member_enabled(self.bot, guild_id):
+            return await interaction.edit_original_response(content="現在、一般宿の人数追加機能はオフになっています。", view=None)
+
+        room_data = await database.get_room(self.channel.id, guild_id)
+        if not room_data or room_data.get("room_type") != "宿":
+            return await interaction.edit_original_response(content="一般宿のデータが見つかりません。", view=None)
+
+        if interaction.user.id != room_data["owner_id"] and not interaction.user.guild_permissions.administrator:
+            return await interaction.edit_original_response(content="人数追加は作成者または管理者のみ可能です。", view=None)
+
+        current_limit = getattr(self.channel, "user_limit", 0) or 0
+        if current_limit == 0:
+            return await interaction.edit_original_response(content="この部屋はすでに人数無制限です。", view=None)
+        if current_limit >= 99:
+            return await interaction.edit_original_response(content="Discordの上限（99人）に達しているため、これ以上増やせません。", view=None)
+
+        # ロールに関わらず一律の価格を適用（無料対象ロールも課金）
+        price = get_inn_extra_member_price(self.bot, guild_id)
+        currency_name = get_setting(self.bot, "CURRENCY_NAME", guild_id) or "コイン"
+
+        if price > 0 and await database.get_balance(interaction.guild.id, interaction.user.id) < price:
+            return await interaction.edit_original_response(content=f"残高が不足しています！(必要: {price:,} {currency_name})", view=None)
+
+        paid = price == 0 or await database.remove_balance(interaction.guild.id, interaction.user.id, price)
+        if not paid:
+            return await interaction.edit_original_response(content=f"残高が不足しています！(必要: {price:,} {currency_name})", view=None)
+
+        new_limit = current_limit + 1
+        try:
+            await self.channel.edit(user_limit=new_limit)
+        except Exception as e:
+            if price > 0:
+                await database.add_balance(interaction.guild.id, interaction.user.id, price)
+            print(f"[ERROR] 一般宿の人数追加: {e}")
+            return await interaction.edit_original_response(content="人数制限を変更できませんでした（料金は返金しました）。Botの権限を確認してください。", view=None)
+
+        await interaction.edit_original_response(content=f"✅ 人数制限を **{current_limit}人 → {new_limit}人** に変更しました！", view=None)
+        embed = discord.Embed(
+            title="➕ 人数追加",
+            description=f"{interaction.user.mention} が **{price:,} {currency_name}** を支払い、部屋の人数制限を **{current_limit}人 → {new_limit}人** に変更しました！",
+            color=discord.Color.green()
+        )
+        await self.channel.send(embed=embed)
+
+        if price > 0:
+            embed_log = discord.Embed(
+                title="➕ 一般宿 人数追加 (支払)",
+                description="一般宿の人数制限が追加されました。",
+                color=discord.Color.orange(),
+                timestamp=discord.utils.utcnow()
+            )
+            embed_log.add_field(name="支払者", value=f"{interaction.user.mention} ({interaction.user.id})", inline=True)
+            embed_log.add_field(name="支払額", value=f"{price:,} {currency_name}", inline=True)
+            embed_log.add_field(name="人数変更", value=f"{current_limit}人 → {new_limit}人", inline=True)
+            embed_log.add_field(name="対象チャンネル", value=f"{self.channel.mention} (ID: {self.channel.id})", inline=False)
+            await send_log(self.bot, interaction.guild, "currency", embed_log)
+
+    @discord.ui.button(label="キャンセル", style=discord.ButtonStyle.secondary, emoji="✖")
+    async def cancel_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(content="キャンセルしました。", view=None)
+
+
+async def handle_inn_add_member(bot, interaction: discord.Interaction):
+    guild_id = interaction.guild_id
+    if not is_inn_extra_member_enabled(bot, guild_id):
+        return await interaction.response.send_message("現在、一般宿の人数追加機能はオフになっています。", ephemeral=True)
+
+    room_data = await database.get_room(interaction.channel_id, guild_id)
+    if not room_data:
+        return await interaction.response.send_message("この部屋のデータが見つかりません。", ephemeral=True)
+    if room_data.get("room_type") != "宿":
+        return await interaction.response.send_message("この機能は一般宿専用です。", ephemeral=True)
+    if interaction.user.id != room_data["owner_id"] and not interaction.user.guild_permissions.administrator:
+        return await interaction.response.send_message("人数追加は作成者または管理者のみ可能です。", ephemeral=True)
+
+    current_limit = getattr(interaction.channel, "user_limit", 0) or 0
+    if current_limit == 0:
+        return await interaction.response.send_message("この部屋はすでに人数無制限です。", ephemeral=True)
+    if current_limit >= 99:
+        return await interaction.response.send_message("Discordの上限（99人）に達しているため、これ以上増やせません。", ephemeral=True)
+
+    price = get_inn_extra_member_price(bot, guild_id)
+    currency_name = get_setting(bot, "CURRENCY_NAME", guild_id) or "コイン"
+    view = ConfirmInnAddMemberView(bot, guild_id, interaction.channel, current_limit, price)
+    await interaction.response.send_message(
+        f"一般宿の人数を **1人追加** しますか？（{current_limit}人 → {current_limit + 1}人）\n料金: **{price:,} {currency_name}**（ロールに関わらず一律）",
+        view=view,
+        ephemeral=True,
+    )
+
+
 class AccessManageView(discord.ui.View):
     def __init__(self, target_channel: discord.VoiceChannel):
         super().__init__(timeout=180)
@@ -477,6 +599,10 @@ class InnControlView(discord.ui.View):
         if not await check_room_owner(interaction): return
         await interaction.response.send_modal(RenameModal())
 
+    @discord.ui.button(label="人数追加", style=discord.ButtonStyle.success, emoji="➕", custom_id="inn_add_member_btn", row=1)
+    async def add_member_button(self, interaction, button):
+        await handle_inn_add_member(interaction.client, interaction)
+
 
 class RoomControlView(discord.ui.View):
     def __init__(self):
@@ -582,6 +708,9 @@ class VCRenamePanelView(discord.ui.View):
             if not interaction.user.guild_permissions.administrator:
                 return await interaction.response.send_message("自分が作成した（所有している）部屋ではありません。", ephemeral=True)
         
+        if room_data and room_data.get("room_type") == "宿" and is_inn_extra_member_enabled(interaction.client, interaction.guild_id):
+            return await interaction.response.send_message("一般宿の人数追加は、部屋内のパネルの「人数追加」ボタンから行ってください。", ephemeral=True)
+
         if room_data and room_data.get("trigger_channel_id"):
             cfg = interaction.client.auto_vc_configs.get(room_data["trigger_channel_id"])
             if cfg and not cfg.get("allow_limit_change", True):
