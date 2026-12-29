@@ -3,8 +3,10 @@ import {
   DEFAULT_VC_SIZE_PANEL_CONFIG,
   MAX_VC_PANEL_ITEMS,
   VC_SIZE_KEYS,
+  buildVcPanelDiscordPayload,
   createNewVcPanelItem,
   normalizeVcSizePanelConfig,
+  parseDiscordButtonEmoji,
   validateVcSizePanelConfig,
 } from './vcSizePanel';
 
@@ -173,5 +175,63 @@ describe('vcSizePanel', () => {
       ],
     });
     expect(validateVcSizePanelConfig(disabledCustom)).toBeNull();
+  });
+
+  it('panel_channel_id を正規化して保持し、不正値は空文字にする', () => {
+    expect(
+      normalizeVcSizePanelConfig({ panel_channel_id: '123456789012345678' }).panel_channel_id
+    ).toBe('123456789012345678');
+    expect(
+      normalizeVcSizePanelConfig({ panel_channel_id: 'bad-id' }).panel_channel_id
+    ).toBe('');
+  });
+
+  it('parseDiscordButtonEmoji は有効な絵文字のみ許可し、非絵文字文字列を除外する', () => {
+    expect(parseDiscordButtonEmoji('🛋️')).toEqual({ name: '🛋️' });
+    expect(parseDiscordButtonEmoji('<:custom:123456789>')).toEqual({
+      id: '123456789',
+      name: 'custom',
+      animated: false,
+    });
+    expect(parseDiscordButtonEmoji('<a:anim:987654321>')).toEqual({
+      id: '987654321',
+      name: 'anim',
+      animated: true,
+    });
+    expect(parseDiscordButtonEmoji('abc')).toBeUndefined();
+    expect(parseDiscordButtonEmoji('部屋')).toBeUndefined();
+    expect(parseDiscordButtonEmoji('')).toBeUndefined();
+  });
+
+  it('buildVcPanelDiscordPayload は6項目を5+1の2行に分け、不正絵文字を除外しカテゴリー名を解決する', () => {
+    const cfg = normalizeVcSizePanelConfig({
+      panel_title: 'テストVC',
+      panel_description: '説明文',
+      panel_channel_id: '111111111111111111',
+      items: [
+        { id: 'small', enabled: true, emoji: '🛋️', label: 'プライベート', user_limit: 4, category_mode: 'custom', category_id: '222222222222222222' },
+        { id: 'medium', enabled: true, emoji: '部屋', label: 'ラウンジ', user_limit: 8 },
+        { id: 'large', enabled: true, emoji: 'abc', label: 'オープン', user_limit: 0 },
+        { id: 'item_1', enabled: true, emoji: '🎮', label: 'ゲーム1', user_limit: 5 },
+        { id: 'item_2', enabled: true, emoji: '🎤', label: '歌枠', user_limit: 10 },
+        { id: 'item_3', enabled: true, emoji: '🌙', label: '深夜', user_limit: 0 },
+        { id: 'hidden', enabled: false, emoji: '❌', label: '非表示', user_limit: 2 },
+      ],
+    });
+
+    const payload = buildVcPanelDiscordPayload(cfg, { '222222222222222222': '専用カテゴリ' });
+    expect(payload.embeds[0].fields).toHaveLength(6);
+    expect(payload.embeds[0].fields[0].value).toContain('専用カテゴリ');
+    expect(payload.components).toHaveLength(2);
+    expect(payload.components[0].components).toHaveLength(5);
+    expect(payload.components[1].components).toHaveLength(1);
+    expect(payload.components[0].components[0].custom_id).toBe('vc_panel_item:small');
+    expect(payload.components[0].components[0].emoji).toEqual({ name: '🛋️' });
+    expect(payload.components[0].components[1].emoji).toBeUndefined();
+    expect(payload.components[0].components[2].emoji).toBeUndefined();
+    expect(payload.components[1].components[0].custom_id).toBe('vc_panel_item:item_3');
+
+    const stripped = buildVcPanelDiscordPayload(cfg, {}, { stripEmoji: true });
+    expect(stripped.components[0].components[0].emoji).toBeUndefined();
   });
 });

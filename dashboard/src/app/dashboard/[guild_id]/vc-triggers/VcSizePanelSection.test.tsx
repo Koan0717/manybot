@@ -50,7 +50,15 @@ describe('VcSizePanelSection', () => {
         if (method === 'GET') {
           return { ok: true, json: async () => ({ config: DEFAULT_VC_SIZE_PANEL_CONFIG }) } as Response;
         }
-        return { ok: true, json: async () => ({ success: true, config: body?.config ?? DEFAULT_VC_SIZE_PANEL_CONFIG, sync_request_id: 55 }) } as Response;
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            config: body?.config ?? DEFAULT_VC_SIZE_PANEL_CONFIG,
+            message: '設定を保存し、Discordへパネルを設置しました！',
+            sync_request_id: 55,
+          }),
+        } as Response;
       })
     );
   });
@@ -60,7 +68,7 @@ describe('VcSizePanelSection', () => {
     vi.unstubAllGlobals();
   });
 
-  it('初期3項目（プライベート/ラウンジ/オープン）・項目追加・絵文字編集・削除・保存・設置が動作する', async () => {
+  it('初期3項目（プライベート/ラウンジ/オープン）・項目追加・設置先保存・設置が動作する', async () => {
     await act(async () => {
       render(
         <VcSizePanelSection
@@ -90,6 +98,9 @@ describe('VcSizePanelSection', () => {
     fireEvent.click(screen.getByLabelText('招待専用にする（招待パネル設置）'));
     expect(screen.getByLabelText('閲覧可能ロール')).toBeTruthy();
 
+    // 設置先チャンネルを選択
+    fireEvent.change(screen.getByLabelText('設置先チャンネル'), { target: { value: '111111111111111111' } });
+
     // 「項目を追加」で4項目目を追加し、絵文字・名前・人数上限・別カテゴリーを設定
     fireEvent.click(screen.getByRole('button', { name: /項目を追加/ }));
     expect(screen.getByText('(4 / 25)')).toBeTruthy();
@@ -99,12 +110,13 @@ describe('VcSizePanelSection', () => {
     fireEvent.click(screen.getByRole('button', { name: '別カテゴリーを指定' }));
     fireEvent.change(screen.getByLabelText('作成先カテゴリー'), { target: { value: '222222222222222222' } });
 
-    // 保存
+    // 保存（panel_channel_id も一緒に保存される）
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '設定を保存' }));
     });
     const saveCall = fetchCalls.find((c) => c.method === 'POST' && c.body.action === 'save');
     expect(saveCall).toBeTruthy();
+    expect(saveCall!.body.config.panel_channel_id).toBe('111111111111111111');
     expect(saveCall!.body.config.items).toHaveLength(4);
     expect(saveCall!.body.config.items[0].is_invite_only).toBe(true);
     expect(saveCall!.body.config.items[3]).toMatchObject({
@@ -116,14 +128,55 @@ describe('VcSizePanelSection', () => {
     });
     expect(startPolling).toHaveBeenCalledWith(55);
 
-    // 設置先を選んでパネルを設置
-    fireEvent.change(screen.getByLabelText('設置先チャンネル'), { target: { value: '111111111111111111' } });
+    // パネルを設置（channel_type も送られ、APIの message を表示）
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'パネルを設置' }));
     });
     const deployCall = fetchCalls.find((c) => c.method === 'POST' && c.body.action === 'deploy_panel');
     expect(deployCall).toBeTruthy();
     expect(deployCall!.body.channel_id).toBe('111111111111111111');
+    expect(deployCall!.body.channel_type).toBe(0);
+    expect(deployCall!.body.config.panel_channel_id).toBe('111111111111111111');
+    expect(screen.getByText('設定を保存し、Discordへパネルを設置しました！')).toBeTruthy();
+  });
+
+  it('保存済み panel_channel_id を初期表示で復元し、設置失敗時はエラーを表示する', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit = {}) => {
+        if ((init.method || 'GET') === 'GET') {
+          return {
+            ok: true,
+            json: async () => ({
+              config: { ...DEFAULT_VC_SIZE_PANEL_CONFIG, panel_channel_id: '111111111111111111' },
+            }),
+          } as Response;
+        }
+        return {
+          ok: false,
+          json: async () => ({ error: 'Botに権限がありません。' }),
+        } as Response;
+      })
+    );
+
+    await act(async () => {
+      render(
+        <VcSizePanelSection
+          guildId="123456789012345678"
+          textChannels={[{ id: '111111111111111111', name: 'vc-panel', type: 0 }]}
+          categoryChannels={[]}
+          roles={[]}
+        />
+      );
+    });
+
+    const select = screen.getByLabelText('設置先チャンネル') as HTMLSelectElement;
+    expect(select.value).toBe('111111111111111111');
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'パネルを設置' }));
+    });
+    expect(screen.getByText('Botに権限がありません。')).toBeTruthy();
   });
 
   it('項目を削除でき、残り1件になると削除ボタンが無効になる', async () => {

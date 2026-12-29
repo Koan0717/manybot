@@ -190,6 +190,8 @@ class Rooms(commands.Cog):
                 except Exception:
                     pass
                 empty_size_vcs.pop(channel_id, None)
+                from .size_panel import _forget_recent_channel
+                _forget_recent_channel(self.bot, getattr(getattr(channel, "guild", None), "id", None), channel_id)
 
     @check_expired_rooms.before_loop
     async def before_check_expired_rooms(self):
@@ -203,6 +205,8 @@ class Rooms(commands.Cog):
             self.bot.empty_custom_vcs.pop(channel.id, None)
             if hasattr(self.bot, "empty_size_panel_vcs"):
                 self.bot.empty_size_panel_vcs.pop(channel.id, None)
+            from .size_panel import _forget_recent_channel
+            _forget_recent_channel(self.bot, getattr(getattr(channel, "guild", None), "id", None), channel.id)
 
     @commands.Cog.listener()
     async def on_voice_state_update(self, member, before, after):
@@ -441,6 +445,8 @@ class Rooms(commands.Cog):
                             await database.remove_room(before.channel.id)
                             if hasattr(self.bot, "empty_size_panel_vcs"):
                                 self.bot.empty_size_panel_vcs.pop(before.channel.id, None)
+                            from .size_panel import _forget_recent_channel
+                            _forget_recent_channel(self.bot, getattr(getattr(before.channel, "guild", None), "id", None), before.channel.id)
                         except Exception as del_e:
                             print(f"[Auto-VC] Delete error: {del_e}")
 
