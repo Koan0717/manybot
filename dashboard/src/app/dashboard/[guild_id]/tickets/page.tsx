@@ -53,6 +53,7 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
     survey_questions: [] as SurveyTicketQuestion[],
     single_response_only: false,
     stamp_payment_enabled: false,
+    stamp_first_free_enabled: false,
     stamp_price_mode: 'uniform' as StampPriceMode,
     stamp_default_price: 0,
     stamp_staff_prices: {} as Record<string, number>,
@@ -146,6 +147,7 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
         survey_questions: normalizeSurveyQuestions(panel.survey_questions),
         single_response_only: panel.single_response_only === true,
         stamp_payment_enabled: panel.stamp_payment_enabled === true,
+        stamp_first_free_enabled: panel.stamp_first_free_enabled === true,
         stamp_price_mode: normalizeStampPriceMode(panel.stamp_price_mode),
         stamp_default_price: normalizeStampPrice(panel.stamp_default_price),
         stamp_staff_prices: normalizeStampStaffPrices(panel.stamp_staff_prices),
@@ -169,6 +171,7 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
         survey_questions: [],
         single_response_only: false,
         stamp_payment_enabled: false,
+        stamp_first_free_enabled: false,
         stamp_price_mode: 'uniform',
         stamp_default_price: 0,
         stamp_staff_prices: {},
@@ -247,6 +250,7 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
           survey_questions: data.survey_questions ?? submitFormData.survey_questions,
           single_response_only: data.single_response_only ?? submitFormData.single_response_only,
           stamp_payment_enabled: data.stamp_payment_enabled ?? submitFormData.stamp_payment_enabled,
+          stamp_first_free_enabled: data.stamp_first_free_enabled ?? submitFormData.stamp_first_free_enabled,
           stamp_price_mode: data.stamp_price_mode ?? submitFormData.stamp_price_mode,
           stamp_default_price: data.stamp_default_price ?? submitFormData.stamp_default_price,
           stamp_staff_prices: data.stamp_staff_prices ?? submitFormData.stamp_staff_prices,
@@ -454,11 +458,13 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
                         <span className="text-amber-300 font-bold">
                           {!panel.stamp_payment_enabled
                             ? 'OFF（料金確認なし）'
-                            : panel.stamp_price_mode === 'per_staff'
-                              ? `ON・担当者ごと (個別 ${Object.keys(panel.stamp_staff_prices || {}).length}名 / 基本 ${Number(panel.stamp_default_price || 0).toLocaleString()} ${currencyName})`
-                              : Number(panel.stamp_default_price || 0) > 0
-                                ? `ON・全員統一 ${Number(panel.stamp_default_price).toLocaleString()} ${currencyName}`
-                                : 'ON・無料 (0)'}
+                            : (
+                                panel.stamp_price_mode === 'per_staff'
+                                  ? `ON・担当者ごと (個別 ${Object.keys(panel.stamp_staff_prices || {}).length}名 / 基本 ${Number(panel.stamp_default_price || 0).toLocaleString()} ${currencyName})`
+                                  : Number(panel.stamp_default_price || 0) > 0
+                                    ? `ON・全員統一 ${Number(panel.stamp_default_price).toLocaleString()} ${currencyName}`
+                                    : 'ON・無料 (0)'
+                              ) + (panel.stamp_first_free_enabled ? '・初回無料あり' : '')}
                         </span>
                       </p>
                     )}
@@ -836,6 +842,31 @@ export default function TicketsSettingsPage({ params }: { params: { guild_id: st
                         </div>
                       );
                     })()}
+                    <div className="flex items-start justify-between gap-3 pt-3 border-t border-amber-800/30">
+                      <div>
+                        <p className="text-sm text-amber-200 font-bold font-tech">🎁 最初の1回を無料にする</p>
+                        <p className="text-xs text-zinc-400 mt-1 font-tech">
+                          {formData.stamp_first_free_enabled
+                            ? `ON: このサーバーで初めてスタンプを依頼する人の1回目を無料（0${currencyName}）にします。`
+                            : 'OFF: 1回目から設定された料金がかかります。'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={formData.stamp_first_free_enabled}
+                        onClick={() => setFormData({ ...formData, stamp_first_free_enabled: !formData.stamp_first_free_enabled })}
+                        className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
+                          formData.stamp_first_free_enabled ? 'bg-amber-500' : 'bg-zinc-700'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                            formData.stamp_first_free_enabled ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
                     </>)}
                   </div>
                 )}

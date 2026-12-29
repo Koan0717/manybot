@@ -214,6 +214,23 @@ export function resolveStampPrice(
   return normalizeStampPrice(defaultPrice);
 }
 
+export function resolveEffectiveStampPrice(
+  mode: StampPriceMode,
+  defaultPrice: number,
+  staffPrices: Record<string, number>,
+  staffUserId: string,
+  firstFreeEnabled: boolean,
+  isFirstTime: boolean
+): { effectivePrice: number; basePrice: number; firstFreeApplied: boolean } {
+  const basePrice = resolveStampPrice(mode, defaultPrice, staffPrices, staffUserId);
+  const firstFreeApplied = Boolean(firstFreeEnabled && isFirstTime && basePrice > 0);
+  return {
+    effectivePrice: firstFreeApplied ? 0 : basePrice,
+    basePrice,
+    firstFreeApplied,
+  };
+}
+
 const ensuredPools = new WeakSet<Pool>();
 
 /**
@@ -247,6 +264,7 @@ export async function ensureTicketSchema(pool: Pool) {
     `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS survey_questions JSONB DEFAULT '[]'::jsonb`,
     `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS single_response_only BOOLEAN DEFAULT FALSE`,
     `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_payment_enabled BOOLEAN DEFAULT FALSE`,
+    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_first_free_enabled BOOLEAN DEFAULT FALSE`,
     `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_price_mode TEXT DEFAULT 'uniform'`,
     `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_default_price INTEGER DEFAULT 0`,
     `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_staff_prices JSONB DEFAULT '{}'::jsonb`,
@@ -276,6 +294,18 @@ export async function ensureTicketSchema(pool: Pool) {
     )`,
     `CREATE INDEX IF NOT EXISTS idx_survey_ticket_responses_panel_id ON survey_ticket_responses (panel_id, submitted_at DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_survey_ticket_responses_panel_user ON survey_ticket_responses (panel_id, user_id)`,
+    `CREATE TABLE IF NOT EXISTS stamp_ticket_usages (
+      id SERIAL PRIMARY KEY,
+      guild_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      panel_id BIGINT,
+      staff_user_id BIGINT,
+      price_paid INTEGER NOT NULL DEFAULT 0,
+      used_first_free BOOLEAN NOT NULL DEFAULT FALSE,
+      channel_id BIGINT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_stamp_ticket_usages_guild_user ON stamp_ticket_usages (guild_id, user_id)`,
   ];
 
   let ok = true;

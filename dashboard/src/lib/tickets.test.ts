@@ -8,6 +8,7 @@ import {
   normalizeStampPriceMode,
   normalizeStampStaffPrices,
   normalizeSurveyQuestions,
+  resolveEffectiveStampPrice,
   resolveStampPrice,
 } from './tickets';
 
@@ -143,5 +144,34 @@ describe('stamp ticket pricing helpers', () => {
     expect(resolveStampPrice('per_staff', 500, overrides, '111')).toBe(1200);
     expect(resolveStampPrice('per_staff', 500, overrides, '222')).toBe(0);
     expect(resolveStampPrice('per_staff', 500, overrides, '333')).toBe(500);
+  });
+
+  it('resolveEffectiveStampPrice は初回無料ON/OFF・初回/2回目・通常0円・per_staff を判定する', () => {
+    const overrides = { '111': 1200, '222': 0 };
+    expect(resolveEffectiveStampPrice('uniform', 500, overrides, '111', true, true)).toEqual({
+      effectivePrice: 0,
+      basePrice: 500,
+      firstFreeApplied: true,
+    });
+    expect(resolveEffectiveStampPrice('uniform', 500, overrides, '111', true, false)).toEqual({
+      effectivePrice: 500,
+      basePrice: 500,
+      firstFreeApplied: false,
+    });
+    expect(resolveEffectiveStampPrice('uniform', 500, overrides, '111', false, true)).toEqual({
+      effectivePrice: 500,
+      basePrice: 500,
+      firstFreeApplied: false,
+    });
+    expect(resolveEffectiveStampPrice('per_staff', 500, overrides, '111', true, true)).toEqual({
+      effectivePrice: 0,
+      basePrice: 1200,
+      firstFreeApplied: true,
+    });
+    expect(resolveEffectiveStampPrice('per_staff', 500, overrides, '222', true, true)).toEqual({
+      effectivePrice: 0,
+      basePrice: 0,
+      firstFreeApplied: false,
+    });
   });
 });

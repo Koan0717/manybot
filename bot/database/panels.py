@@ -124,6 +124,7 @@ async def _ensure_ticket_panel_schema(p):
                 "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS survey_questions JSONB DEFAULT '[]'::jsonb",
                 "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS single_response_only BOOLEAN DEFAULT FALSE",
                 "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_payment_enabled BOOLEAN DEFAULT FALSE",
+                "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_first_free_enabled BOOLEAN DEFAULT FALSE",
                 "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_price_mode TEXT DEFAULT 'uniform'",
                 "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_default_price INTEGER DEFAULT 0",
                 "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_staff_prices JSONB DEFAULT '{}'::jsonb",
@@ -145,6 +146,18 @@ async def _ensure_ticket_panel_schema(p):
                 )""",
                 "CREATE INDEX IF NOT EXISTS idx_survey_ticket_responses_panel_id ON survey_ticket_responses (panel_id, submitted_at DESC)",
                 "CREATE INDEX IF NOT EXISTS idx_survey_ticket_responses_panel_user ON survey_ticket_responses (panel_id, user_id)",
+                """CREATE TABLE IF NOT EXISTS stamp_ticket_usages (
+                    id SERIAL PRIMARY KEY,
+                    guild_id BIGINT NOT NULL,
+                    user_id BIGINT NOT NULL,
+                    panel_id BIGINT,
+                    staff_user_id BIGINT,
+                    price_paid INTEGER NOT NULL DEFAULT 0,
+                    used_first_free BOOLEAN NOT NULL DEFAULT FALSE,
+                    channel_id BIGINT,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )""",
+                "CREATE INDEX IF NOT EXISTS idx_stamp_ticket_usages_guild_user ON stamp_ticket_usages (guild_id, user_id)",
             ):
                 try:
                     await conn.execute(sql)
@@ -200,13 +213,13 @@ async def get_custom_ticket_panel(guild_id: int, channel_id: int, panel_id: int 
     async with p.acquire() as conn:
         if panel_id is not None:
             row = await conn.fetchrow('''
-                SELECT id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids, forum_post_title, forum_post_content, output_channel_id, survey_questions, single_response_only, stamp_payment_enabled, stamp_price_mode, stamp_default_price, stamp_staff_prices
+                SELECT id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids, forum_post_title, forum_post_content, output_channel_id, survey_questions, single_response_only, stamp_payment_enabled, stamp_first_free_enabled, stamp_price_mode, stamp_default_price, stamp_staff_prices
                 FROM custom_ticket_panels
                 WHERE id = $1
             ''', panel_id)
         else:
             row = await conn.fetchrow('''
-                SELECT id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids, forum_post_title, forum_post_content, output_channel_id, survey_questions, single_response_only, stamp_payment_enabled, stamp_price_mode, stamp_default_price, stamp_staff_prices
+                SELECT id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids, forum_post_title, forum_post_content, output_channel_id, survey_questions, single_response_only, stamp_payment_enabled, stamp_first_free_enabled, stamp_price_mode, stamp_default_price, stamp_staff_prices
                 FROM custom_ticket_panels
                 WHERE channel_id = $1
                 ORDER BY id ASC
@@ -238,6 +251,7 @@ async def get_custom_ticket_panel(guild_id: int, channel_id: int, panel_id: int 
                 "survey_questions": questions,
                 "single_response_only": bool(row["single_response_only"]),
                 "stamp_payment_enabled": bool(row["stamp_payment_enabled"]),
+                "stamp_first_free_enabled": bool(row["stamp_first_free_enabled"]),
                 "stamp_price_mode": "per_staff" if row["stamp_price_mode"] == "per_staff" else "uniform",
                 "stamp_default_price": max(0, int(row["stamp_default_price"] or 0)),
                 "stamp_staff_prices": _parse_stamp_staff_prices(row["stamp_staff_prices"]),
@@ -281,7 +295,8 @@ async def get_stamp_ticket_panel(guild_id: int, channel_id: int = None) -> dict 
             row = await conn.fetchrow('''
                 SELECT id, panel_title, panel_description, button_label, button_emoji,
                        mention_role_ids, target_role_ids, ticket_prefix, panel_type,
-                       staff_role_ids, stamp_payment_enabled, stamp_price_mode, stamp_default_price, stamp_staff_prices
+                       staff_role_ids, stamp_payment_enabled, stamp_first_free_enabled,
+                       stamp_price_mode, stamp_default_price, stamp_staff_prices
                 FROM custom_ticket_panels
                 WHERE channel_id = $1 AND panel_type IN ('stamp', 'stamp_req', 'emblem_req')
                 ORDER BY id DESC
@@ -291,7 +306,8 @@ async def get_stamp_ticket_panel(guild_id: int, channel_id: int = None) -> dict 
             row = await conn.fetchrow('''
                 SELECT id, panel_title, panel_description, button_label, button_emoji,
                        mention_role_ids, target_role_ids, ticket_prefix, panel_type,
-                       staff_role_ids, stamp_payment_enabled, stamp_price_mode, stamp_default_price, stamp_staff_prices
+                       staff_role_ids, stamp_payment_enabled, stamp_first_free_enabled,
+                       stamp_price_mode, stamp_default_price, stamp_staff_prices
                 FROM custom_ticket_panels
                 WHERE guild_id = $1 AND panel_type IN ('stamp', 'stamp_req', 'emblem_req')
                 ORDER BY id DESC
@@ -311,10 +327,97 @@ async def get_stamp_ticket_panel(guild_id: int, channel_id: int = None) -> dict 
             "ticket_prefix": row["ticket_prefix"] or "stamp",
             "panel_type": row["panel_type"] or "stamp",
             "stamp_payment_enabled": bool(row["stamp_payment_enabled"]),
+            "stamp_first_free_enabled": bool(row["stamp_first_free_enabled"]),
             "stamp_price_mode": "per_staff" if row["stamp_price_mode"] == "per_staff" else "uniform",
             "stamp_default_price": max(0, int(row["stamp_default_price"] or 0)),
             "stamp_staff_prices": _parse_stamp_staff_prices(row["stamp_staff_prices"]),
         }
+
+
+async def has_used_stamp_ticket(guild_id: int, user_id: int) -> bool:
+    """サーバー内でスタンプチケットを作成したことがあるかを返す。"""
+    p = await get_pool(guild_id)
+    await _ensure_ticket_panel_schema(p)
+    async with p.acquire() as conn:
+        found = await conn.fetchval(
+            'SELECT 1 FROM stamp_ticket_usages WHERE guild_id = $1 AND user_id = $2 LIMIT 1',
+            guild_id, user_id,
+        )
+        return bool(found)
+
+
+async def claim_stamp_ticket_first_free(
+    guild_id: int,
+    user_id: int,
+    panel_id: int | None = None,
+    staff_user_id: int | None = None,
+) -> int | None:
+    """初回無料枠を排他ロック付きで確保する。使用済みなら None を返す。"""
+    p = await get_pool(guild_id)
+    await _ensure_ticket_panel_schema(p)
+    async with p.acquire() as conn:
+        async with conn.transaction():
+            await conn.execute(
+                "SELECT pg_advisory_xact_lock(hashtext($1))",
+                f"stamp_ticket:{guild_id}:{user_id}",
+            )
+            already = await conn.fetchval(
+                'SELECT 1 FROM stamp_ticket_usages WHERE guild_id = $1 AND user_id = $2 LIMIT 1',
+                guild_id, user_id,
+            )
+            if already:
+                return None
+            return await conn.fetchval(
+                '''INSERT INTO stamp_ticket_usages (
+                       guild_id, user_id, panel_id, staff_user_id, price_paid, used_first_free
+                   ) VALUES ($1, $2, $3, $4, 0, TRUE)
+                   RETURNING id''',
+                guild_id, user_id, panel_id, staff_user_id,
+            )
+
+
+async def record_stamp_ticket_usage(
+    guild_id: int,
+    user_id: int,
+    panel_id: int | None = None,
+    staff_user_id: int | None = None,
+    price_paid: int = 0,
+    used_first_free: bool = False,
+    channel_id: int | None = None,
+) -> int:
+    """スタンプチケットの作成履歴を記録してIDを返す。"""
+    p = await get_pool(guild_id)
+    await _ensure_ticket_panel_schema(p)
+    async with p.acquire() as conn:
+        return await conn.fetchval(
+            '''INSERT INTO stamp_ticket_usages (
+                   guild_id, user_id, panel_id, staff_user_id, price_paid, used_first_free, channel_id
+               ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+               RETURNING id''',
+            guild_id, user_id, panel_id, staff_user_id, price_paid, used_first_free, channel_id,
+        )
+
+
+async def update_stamp_ticket_usage_channel(guild_id: int, usage_id: int, channel_id: int) -> None:
+    """確保済みのスタンプチケット利用履歴に作成チャンネルIDを紐づける。"""
+    p = await get_pool(guild_id)
+    await _ensure_ticket_panel_schema(p)
+    async with p.acquire() as conn:
+        await conn.execute(
+            'UPDATE stamp_ticket_usages SET channel_id = $2 WHERE id = $1 AND guild_id = $3',
+            usage_id, channel_id, guild_id,
+        )
+
+
+async def delete_stamp_ticket_usage(guild_id: int, usage_id: int) -> None:
+    """チケット作成失敗時に確保済みの初回無料履歴を取り消す。"""
+    p = await get_pool(guild_id)
+    await _ensure_ticket_panel_schema(p)
+    async with p.acquire() as conn:
+        await conn.execute(
+            'DELETE FROM stamp_ticket_usages WHERE id = $1 AND guild_id = $2',
+            usage_id, guild_id,
+        )
 
 
 async def remove_custom_ticket_panel(guild_id: int, channel_id: int, panel_id: int = None):
