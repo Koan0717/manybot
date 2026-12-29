@@ -6,6 +6,7 @@ import copy
 import datetime
 import json
 import re
+import time
 
 import discord
 
@@ -35,6 +36,8 @@ BUTTON_STYLES = (
 CUSTOM_ROOM_TYPE_PREFIX = "vc_panel:"
 _ITEM_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 _CUSTOM_EMOJI_RE = re.compile(r"^<a?:[A-Za-z0-9_]+:[0-9]+>$")
+_PAREN_NUM_RE = re.compile(r"^\(([1-9]\d*)\)$")
+_RECENT_CHANNEL_TTL_SEC = 15.0
 EMPTY_SIZE_PANEL_TIMEOUT_SEC = 180
 
 
@@ -374,26 +377,75 @@ def build_channel_overwrites(guild: discord.Guild, member: discord.Member, rule:
     return overwrites
 
 
-async def _collect_existing_numbers(guild_id: int, category, room_type: str, member_name: str, rule: dict) -> set[int]:
+def _parse_number_suffix(suffix: str) -> int | None:
+    if not suffix:
+        return None
+    if len(suffix) == 1:
+        return circled_to_int(suffix)
+    m = _PAREN_NUM_RE.match(suffix)
+    return int(m.group(1)) if m else None
+
+
+def _record_recent_channel(bot, guild_id: int, channel_id: int, channel_name: str) -> None:
+    if not hasattr(bot, "recent_size_panel_channels"):
+        bot.recent_size_panel_channels = {}
+    guild_recent = bot.recent_size_panel_channels.setdefault(guild_id, {})
+    guild_recent[channel_id] = (channel_name, time.monotonic())
+
+
+def _forget_recent_channel(bot, guild_id: int | None, channel_id: int) -> None:
+    recent = getattr(bot, "recent_size_panel_channels", None)
+    if not isinstance(recent, dict):
+        return
+    if guild_id is not None:
+        guild_recent = recent.get(guild_id)
+        if isinstance(guild_recent, dict):
+            guild_recent.pop(channel_id, None)
+        return
+    for guild_recent in recent.values():
+        if isinstance(guild_recent, dict):
+            guild_recent.pop(channel_id, None)
+
+
+def _collect_existing_numbers(bot, guild, category, member_name: str, rule: dict) -> set[int]:
     existing_numbers: set[int] = set()
-    if category is None or not rule.get("use_numbering", False):
+    if not rule.get("use_numbering", False):
         return existing_numbers
-    room_ids: set[int] = set()
-    try:
-        pool = await database.get_pool(guild_id)
-        async with pool.acquire() as conn:
-            rows = await conn.fetch("SELECT channel_id FROM rooms WHERE room_type = $1", room_type)
-        room_ids = {r["channel_id"] for r in rows}
-    except Exception:
-        pass
     base_without_number = build_channel_name(member_name, {**rule, "use_numbering": False})
     prefix = base_without_number + "ー"
-    for ch in getattr(category, "voice_channels", []):
-        if ch.id in room_ids and ch.name.startswith(prefix):
-            suffix = ch.name[len(prefix):]
-            num = circled_to_int(suffix)
+
+    seen_ids: set[int] = set()
+    sources = list(getattr(guild, "voice_channels", None) or []) + list(getattr(category, "voice_channels", None) or [])
+    for ch in sources:
+        ch_id = getattr(ch, "id", None)
+        if ch_id is not None:
+            if ch_id in seen_ids:
+                continue
+            seen_ids.add(ch_id)
+        name = getattr(ch, "name", "")
+        if isinstance(name, str) and name.startswith(prefix):
+            num = _parse_number_suffix(name[len(prefix):])
             if num is not None:
                 existing_numbers.add(num)
+
+    recent_all = getattr(bot, "recent_size_panel_channels", None)
+    guild_id = getattr(guild, "id", None)
+    if isinstance(recent_all, dict) and guild_id is not None:
+        guild_recent = recent_all.get(guild_id)
+        if isinstance(guild_recent, dict):
+            now = time.monotonic()
+            for ch_id, (name, created_at) in list(guild_recent.items()):
+                if now - created_at > _RECENT_CHANNEL_TTL_SEC:
+                    guild_recent.pop(ch_id, None)
+                    continue
+                if ch_id in seen_ids:
+                    continue
+                seen_ids.add(ch_id)
+                if isinstance(name, str) and name.startswith(prefix):
+                    num = _parse_number_suffix(name[len(prefix):])
+                    if num is not None:
+                        existing_numbers.add(num)
+
     return existing_numbers
 
 
@@ -428,7 +480,8 @@ async def handle_vc_size_create(bot, interaction: discord.Interaction, size_key:
         bot.size_vc_locks = {}
     if not hasattr(bot, "empty_size_panel_vcs"):
         bot.empty_size_panel_vcs = {}
-    lock = bot.size_vc_locks.setdefault((guild.id, size_key), asyncio.Lock())
+    # 異なるサイズボタン間でも同名チャンネルの採番が重複しないようギルド単位でロックする
+    lock = bot.size_vc_locks.setdefault(guild.id, asyncio.Lock())
 
     try:
         new_channel = None
@@ -465,7 +518,7 @@ async def handle_vc_size_create(bot, interaction: discord.Interaction, size_key:
                 await database.remove_room(cid)
 
             category = resolve_target_category(guild, interaction.channel, rule)
-            existing_numbers = await _collect_existing_numbers(guild.id, category, room_type, member.display_name, rule)
+            existing_numbers = _collect_existing_numbers(bot, guild, category, member.display_name, rule)
             channel_name = build_channel_name(member.display_name, rule, existing_numbers)
             overwrites = build_channel_overwrites(guild, member, rule, category=category)
             user_limit = _clamp_user_limit(rule.get("user_limit"), 0)
@@ -477,6 +530,7 @@ async def handle_vc_size_create(bot, interaction: discord.Interaction, size_key:
                 overwrites=overwrites,
                 reason=f"VC-Panel ({room_type}) for {member.display_name}",
             )
+            _record_recent_channel(bot, guild.id, new_channel.id, new_channel.name)
 
             far_future = database.get_now_naive() + datetime.timedelta(days=36500)
             await database.add_room(

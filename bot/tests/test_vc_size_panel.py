@@ -1,4 +1,5 @@
 """VC作成パネル（自由追加・削除対応、初期枠: プライベート・ラウンジ・オープン）のユニットテスト。"""
+import asyncio
 import datetime
 import json
 import re
@@ -13,6 +14,9 @@ from cogs.rooms.size_panel import (
     MAX_VC_PANEL_ITEMS,
     VCPanelItemButton,
     VCSizePanelView,
+    _collect_existing_numbers,
+    _forget_recent_channel,
+    _parse_number_suffix,
     _safe_button_emoji,
     build_channel_name,
     build_channel_overwrites,
@@ -56,12 +60,22 @@ class FakeVoiceChannel:
 
 
 class FakeGuild:
-    def __init__(self, id=GID, categories=None, roles=None):
+    def __init__(self, id=GID, categories=None, roles=None, cache_created_vcs=True, create_delay=0.0):
         self.id = id
         self.default_role = FakeRole(id, "@everyone")
         self._categories = {c.id: c for c in (categories or [])}
         self._roles = {r.id: r for r in (roles or [])}
         self.created = []
+        self._uncategorized_vcs = []
+        self.cache_created_vcs = cache_created_vcs
+        self.create_delay = create_delay
+
+    @property
+    def voice_channels(self):
+        all_vcs = list(self._uncategorized_vcs)
+        for cat in self._categories.values():
+            all_vcs.extend(cat.voice_channels)
+        return all_vcs
 
     def get_channel(self, cid):
         return self._categories.get(cid)
@@ -70,10 +84,15 @@ class FakeGuild:
         return self._roles.get(rid)
 
     async def create_voice_channel(self, name, category=None, user_limit=0, overwrites=None, reason=None):
+        if self.create_delay > 0:
+            await asyncio.sleep(self.create_delay)
         ch = FakeVoiceChannel(9000 + len(self.created), name=name, category=category, user_limit=user_limit, overwrites=overwrites)
         self.created.append(ch)
-        if category is not None:
-            category.voice_channels.append(ch)
+        if self.cache_created_vcs:
+            if category is not None:
+                category.voice_channels.append(ch)
+            else:
+                self._uncategorized_vcs.append(ch)
         return ch
 
 
@@ -491,3 +510,150 @@ def test_check_expired_rooms_deletes_unattended_size_panel_vc(monkeypatch):
     assert 1001 not in bot.empty_size_panel_vcs
     assert 1002 not in bot.empty_size_panel_vcs  # 誰か入ったので解除のみ
     assert 1003 in bot.empty_size_panel_vcs  # まだ3分経っていない
+
+
+def _patch_room_db(monkeypatch):
+    async def fake_get_owned_rooms(owner_id, room_types, guild_id=None):
+        return []
+
+    async def fake_add_room(channel_id, owner_id, room_type, expire_at, trigger_channel_id=None, guild_id=None):
+        return None
+
+    async def fake_remove_room(channel_id):
+        return None
+
+    monkeypatch.setattr(database, "get_owned_rooms", fake_get_owned_rooms)
+    monkeypatch.setattr(database, "add_room", fake_add_room)
+    monkeypatch.setattr(database, "remove_room", fake_remove_room)
+
+
+def _same_name_item(item_id, label, category_mode="same", category_id=""):
+    return {
+        "id": item_id,
+        "enabled": True,
+        "emoji": "🔊",
+        "label": label,
+        "user_limit": 0,
+        "category_mode": category_mode,
+        "category_id": category_id,
+        "base_name": "🔊━雑談",
+        "include_owner_name": False,
+        "use_numbering": True,
+        "show_panel": False,
+        "is_invite_only": False,
+    }
+
+
+def test_numbering_does_not_collide_across_sizes_and_custom_items(monkeypatch):
+    _patch_room_db(monkeypatch)
+    cat = FakeCategory(10, "共通カテゴリ")
+    panel_ch = types.SimpleNamespace(category=cat)
+    guild = FakeGuild(categories=[cat])
+    bot = FakeBot({
+        GID: {
+            "VC_SIZE_PANEL_CONFIG": {
+                "items": [
+                    _same_name_item("small", "プライベート"),
+                    _same_name_item("medium", "ラウンジ"),
+                    _same_name_item("large", "オープン"),
+                    _same_name_item("item_1", "カスタム"),
+                ]
+            }
+        }
+    })
+
+    for uid, key in enumerate(("small", "medium", "large", "item_1"), start=1):
+        inter = _make_interaction(bot, guild, FakeVoiceMember(id=uid, display_name=f"人{uid}"), panel_ch)
+        run(handle_vc_size_create(bot, inter, key))
+
+    assert [ch.name for ch in guild.created] == ["🔊━雑談ー①", "🔊━雑談ー②", "🔊━雑談ー③", "🔊━雑談ー④"]
+
+
+def test_numbering_does_not_collide_across_different_categories_and_no_category(monkeypatch):
+    _patch_room_db(monkeypatch)
+    cat_a = FakeCategory(10, "カテゴリA")
+    cat_b = FakeCategory(20, "カテゴリB")
+    guild = FakeGuild(categories=[cat_a, cat_b])
+    bot = FakeBot({
+        GID: {
+            "VC_SIZE_PANEL_CONFIG": {
+                "items": [
+                    _same_name_item("small", "プライベート", category_mode="custom", category_id="10"),
+                    _same_name_item("medium", "ラウンジ", category_mode="custom", category_id="20"),
+                    _same_name_item("large", "オープン", category_mode="same"),
+                ]
+            }
+        }
+    })
+
+    run(handle_vc_size_create(bot, _make_interaction(bot, guild, FakeVoiceMember(id=1), types.SimpleNamespace(category=None)), "small"))
+    run(handle_vc_size_create(bot, _make_interaction(bot, guild, FakeVoiceMember(id=2), types.SimpleNamespace(category=None)), "medium"))
+    run(handle_vc_size_create(bot, _make_interaction(bot, guild, FakeVoiceMember(id=3), types.SimpleNamespace(category=None)), "large"))
+
+    assert [(ch.category, ch.name) for ch in guild.created] == [
+        (cat_a, "🔊━雑談ー①"),
+        (cat_b, "🔊━雑談ー②"),
+        (None, "🔊━雑談ー③"),
+    ]
+
+
+def test_numbering_concurrent_different_sizes_with_cache_lag(monkeypatch):
+    _patch_room_db(monkeypatch)
+    cat = FakeCategory(10, "共通カテゴリ")
+    panel_ch = types.SimpleNamespace(category=cat)
+    guild = FakeGuild(categories=[cat], cache_created_vcs=False, create_delay=0.01)
+    bot = FakeBot({
+        GID: {
+            "VC_SIZE_PANEL_CONFIG": {
+                "items": [
+                    _same_name_item("small", "プライベート"),
+                    _same_name_item("medium", "ラウンジ"),
+                    _same_name_item("large", "オープン"),
+                ]
+            }
+        }
+    })
+
+    async def run_concurrent():
+        i1 = _make_interaction(bot, guild, FakeVoiceMember(id=1), panel_ch)
+        i2 = _make_interaction(bot, guild, FakeVoiceMember(id=2), panel_ch)
+        await asyncio.gather(
+            handle_vc_size_create(bot, i1, "small"),
+            handle_vc_size_create(bot, i2, "medium"),
+        )
+
+    run(run_concurrent())
+    assert sorted(ch.name for ch in guild.created) == ["🔊━雑談ー①", "🔊━雑談ー②"]
+
+    # ① が削除されて直近キャッシュから消えたら空き番 ① が再利用される
+    ch_one = next(ch for ch in guild.created if ch.name == "🔊━雑談ー①")
+    _forget_recent_channel(bot, GID, ch_one.id)
+    run(handle_vc_size_create(bot, _make_interaction(bot, guild, FakeVoiceMember(id=3), panel_ch), "large"))
+    assert guild.created[-1].name == "🔊━雑談ー①"
+
+
+def test_numbering_suffix_edge_cases():
+    assert _parse_number_suffix("") is None
+    assert _parse_number_suffix("①") == 1
+    assert _parse_number_suffix("⑳") == 20
+    assert _parse_number_suffix("(21)") == 21
+    assert _parse_number_suffix("(0)") is None
+    assert _parse_number_suffix("abc") is None
+
+    # 番号なし（末尾ーのみ）を 1 と誤認しないこと
+    cat_empty = FakeCategory(10)
+    cat_empty.voice_channels = [FakeVoiceChannel(1, name="🔊━雑談ー", category=cat_empty)]
+    rule = _same_name_item("small", "プライベート")
+    used_empty = _collect_existing_numbers(FakeBot({}), FakeGuild(categories=[cat_empty]), cat_empty, "太郎", rule)
+    assert used_empty == set()
+    assert build_channel_name("太郎", rule, used_empty) == "🔊━雑談ー①"
+
+    # ①〜⑳ と (21) があれば次は (22)
+    cat_many = FakeCategory(20)
+    cat_many.voice_channels = [
+        FakeVoiceChannel(i, name=f"🔊━雑談ー{rooms.get_circled_number(i)}", category=cat_many)
+        for i in range(1, 22)
+    ]
+    used_many = _collect_existing_numbers(FakeBot({}), FakeGuild(categories=[cat_many]), cat_many, "太郎", rule)
+    assert used_many == set(range(1, 22))
+    assert build_channel_name("太郎", rule, used_many) == "🔊━雑談ー(22)"
