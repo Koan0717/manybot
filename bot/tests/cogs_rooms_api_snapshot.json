@@ -37,6 +37,8 @@
     "custom": "custom(self, it, btn)"
    }
   },
+  "DEFAULT_VC_SIZE_PANEL_CONFIG": "value",
+  "EMPTY_SIZE_PANEL_TIMEOUT_SEC": "value",
   "ExtendGambleVCSelectView": {
    "bases": "View",
    "methods": {
@@ -52,7 +54,8 @@
     "__init__": "__init__(self, bot, member=None)",
     "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
     "six": "six(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
-    "twelve": "twelve(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+    "twelve": "twelve(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "two": "two(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
    }
   },
   "ExtendInnSelectView": {
@@ -103,7 +106,8 @@
     "cancel": "cancel(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
     "hourly_create": "hourly_create(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
     "six_hours": "six_hours(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
-    "twelve_hours": "twelve_hours(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
+    "twelve_hours": "twelve_hours(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)",
+    "two_hours": "two_hours(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
    }
   },
   "GameVCHourlyConfirmView": {
@@ -133,6 +137,7 @@
    "bases": "View",
    "methods": {
     "__init__": "__init__(self)",
+    "add_member_button": "add_member_button(self, interaction, button)",
     "delete_button": "delete_button(self, interaction, button)",
     "extend_button": "extend_button(self, interaction, button)",
     "rename_button": "rename_button(self, interaction, button)"
@@ -207,6 +212,7 @@
     "main_luxury": "main_luxury(self, it, btn)"
    }
   },
+  "ROOM_TYPE_TO_SIZE_KEY": "value",
   "RenameModal": {
    "bases": "Modal",
    "methods": {
@@ -243,6 +249,7 @@
     "on_voice_state_update": "on_voice_state_update(self, member, before, after)"
    }
   },
+  "SIZE_KEY_TO_ROOM_TYPE": "value",
   "TempInnDurationSelectView": {
    "bases": "View",
    "methods": {
@@ -274,19 +281,36 @@
     "rename_button": "rename_button(self, interaction: discord.interactions.Interaction, button: discord.ui.button.Button)"
    }
   },
+  "VCSizePanelView": {
+   "bases": "View",
+   "methods": {
+    "__init__": "__init__(self, config: 'dict | None' = None)",
+    "_make_callback": "_make_callback(self, size_key: 'str')"
+   }
+  },
+  "VC_SIZE_KEYS": "value",
+  "VC_SIZE_PANEL_SETTING_KEY": "value",
   "_STREAM_SETTING_KEYS": "value",
   "_process_room_purchase_inner": "async def(bot, interaction: discord.interactions.Interaction, room_type: str, duration: int, panel_id: str = None, custom_name: str = None, override_price: int = None)",
   "apply_duration_restrictions": "def(view, bot, room_type: str = '宿', member=None, guild=None)",
+  "build_channel_name": "def(member_name: 'str', rule: 'dict', existing_numbers: 'set[int] | None' = None) -> 'str'",
+  "build_channel_overwrites": "def(guild: 'discord.Guild', member: 'discord.Member', rule: 'dict') -> 'dict'",
+  "build_vc_size_panel_embed": "def(bot, guild_id: 'int | None', guild: 'discord.Guild | None' = None) -> 'discord.Embed'",
   "check_panel_permission": "async def(bot, guild, member, panel_id: str) -> bool",
   "check_room_owner": "async def(interaction: discord.interactions.Interaction) -> bool",
   "find_existing_room": "async def(bot, guild: discord.guild.Guild, owner_id: int, room_types: list)",
+  "format_size_button_label": "def(rule: 'dict') -> 'str'",
+  "get_vc_size_panel_config": "def(bot, guild_id: 'int | None') -> 'dict'",
+  "get_vc_size_rule": "def(bot, guild_id: 'int | None', size_key: 'str') -> 'dict | None'",
   "handle_delete": "async def(interaction: discord.interactions.Interaction)",
   "handle_extend": "async def(bot, interaction: discord.interactions.Interaction)",
+  "handle_vc_size_create": "async def(bot, interaction: 'discord.Interaction', size_key: 'str')",
   "is_room_stream_allowed": "def(bot, guild_id: int, room_type: str) -> bool",
   "panel_denial_reason": "async def(bot, guild, member, panel_id: str)",
   "process_room_extension": "async def(bot, interaction: discord.interactions.Interaction, room_type: str, duration: int, price: int)",
   "process_room_purchase": "async def(bot, interaction: discord.interactions.Interaction, room_type: str, duration: int, panel_id: str = None, custom_name: str = None, override_price: int = None)",
   "resolve_room_channel": "async def(bot, channel_id: int)",
+  "resolve_target_category": "def(guild: 'discord.Guild', panel_channel, rule: 'dict')",
   "setup": "async def(bot)",
   "stream_status_text": "def(allowed: bool) -> str"
  },
@@ -366,6 +390,11 @@
     "Button",
     "inn_rename_btn",
     "名前変更"
+   ],
+   [
+    "Button",
+    "inn_add_member_btn",
+    "人数追加"
    ]
   ],
   "LegacyStreamButtonsView": [
@@ -476,6 +505,23 @@
     "Button",
     "persistent_vc_limit_panel_btn",
     "人数制限を変更"
+   ]
+  ],
+  "VCSizePanelView": [
+   [
+    "Button",
+    "persistent_vc_size_small_btn",
+    "少人数 (最大4人)"
+   ],
+   [
+    "Button",
+    "persistent_vc_size_medium_btn",
+    "中人数 (最大8人)"
+   ],
+   [
+    "Button",
+    "persistent_vc_size_large_btn",
+    "大人数 (無制限)"
    ]
   ]
  }

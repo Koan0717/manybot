@@ -8,6 +8,7 @@ import PageHeader from '@/components/PageHeader';
 import { useSyncStatus, SyncBadge, SyncStatusCards } from '@/lib/useSyncStatus';
 import ChannelSelect from '@/components/ChannelSelect';
 import RoleSelect from '@/components/RoleSelect';
+import VcSizePanelSection from './VcSizePanelSection';
 
 interface DiscordChannel {
   id: string;
@@ -40,6 +41,7 @@ export default function VCTriggersPage() {
   const params = useParams();
   const guildId = params.guild_id as string;
   
+  const [activeTab, setActiveTab] = useState<'panel' | 'triggers'>('panel');
   const [triggers, setTriggers] = useState<VCTrigger[]>([]);
   const [discordChannels, setDiscordChannels] = useState<DiscordChannel[]>([]);
   const [discordRoles, setDiscordRoles] = useState<DiscordRole[]>([]);
@@ -140,6 +142,8 @@ export default function VCTriggersPage() {
 
   // ボイスチャンネルのみをフィルタリング (type === 2)
   const vcChannels = discordChannels.filter(c => c.type === 2);
+  const textChannels = discordChannels.filter(c => c.type === 0);
+  const categoryChannels = discordChannels.filter(c => c.type === 4);
 
   if (loading) {
     return (
@@ -152,42 +156,82 @@ export default function VCTriggersPage() {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div className="flex justify-between items-center flex-wrap gap-4">
-        <PageHeader icon={Zap} title="自動VC作成 (トリガー)" subtitle="指定のVCに入室した際、自動で専用部屋を作成して移動させます" guildId={guildId} healthKey="vc-triggers" />
+        <PageHeader icon={Zap} title="自動VC作成 (トリガー・人数別パネル)" subtitle="少人数・中人数・大人数パネルや指定VC入室で専用部屋を自動作成します" guildId={guildId} healthKey="vc-triggers" />
         <div className="flex items-center gap-3 -mt-8">
           <SyncBadge state={sync.state} botOnline={sync.botOnline} />
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-800/50 text-white px-4 py-2 rounded-lg font-medium transition-colors"
-          >
-            <Save className="w-4 h-4" />
-            {saving ? '保存中...' : '保存'}
-          </button>
+          {activeTab === 'triggers' && (
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-800/50 text-white px-4 py-2 rounded-lg font-medium transition-colors"
+            >
+              <Save className="w-4 h-4" />
+              {saving ? '保存中...' : '保存'}
+            </button>
+          )}
         </div>
       </div>
 
       <SyncStatusCards sync={sync} />
 
-      {error && (
-        <div className="bg-red-500/20 border border-red-500 text-red-500 p-4 rounded-lg flex items-center gap-2">
-          <AlertCircle className="w-5 h-5" />
-          {error}
-        </div>
-      )}
-      
-      {successMessage && (
-        <div className="bg-green-500/20 border border-green-500 text-green-500 p-4 rounded-lg flex items-center gap-2">
-          {successMessage}
-        </div>
-      )}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('panel')}
+          className={`px-4 py-2 rounded-lg text-sm font-bold border transition-colors ${
+            activeTab === 'panel'
+              ? 'bg-indigo-600 border-indigo-500 text-white'
+              : 'bg-zinc-900 border-zinc-700 text-gray-300 hover:bg-zinc-800'
+          }`}
+        >
+          人数別VCパネル（少人数・中人数・大人数）
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('triggers')}
+          className={`px-4 py-2 rounded-lg text-sm font-bold border transition-colors ${
+            activeTab === 'triggers'
+              ? 'bg-indigo-600 border-indigo-500 text-white'
+              : 'bg-zinc-900 border-zinc-700 text-gray-300 hover:bg-zinc-800'
+          }`}
+        >
+          VC入室トリガー
+        </button>
+      </div>
 
-      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-4">
-        <p className="text-gray-400 font-tech">
-          ここで設定したボイスチャンネルに参加したユーザーに対し、自動的に専用のVC（一時部屋）を作成し、移動させます。
-          トリガーとして複数のVCを設定し、それぞれ個別の名前やルールを適用できます。
-        </p>
+      {activeTab === 'panel' ? (
+        <VcSizePanelSection
+          guildId={guildId}
+          textChannels={textChannels}
+          categoryChannels={categoryChannels}
+          roles={discordRoles}
+          onSyncRequest={(reqId) => {
+            sync.reset();
+            sync.startPolling(reqId);
+          }}
+        />
+      ) : (
+        <>
+          {error && (
+            <div className="bg-red-500/20 border border-red-500 text-red-500 p-4 rounded-lg flex items-center gap-2">
+              <AlertCircle className="w-5 h-5" />
+              {error}
+            </div>
+          )}
+          
+          {successMessage && (
+            <div className="bg-green-500/20 border border-green-500 text-green-500 p-4 rounded-lg flex items-center gap-2">
+              {successMessage}
+            </div>
+          )}
 
-        <div className="space-y-6">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-4">
+            <p className="text-gray-400 font-tech">
+              ここで設定したボイスチャンネルに参加したユーザーに対し、自動的に専用のVC（一時部屋）を作成し、移動させます。
+              トリガーとして複数のVCを設定し、それぞれ個別の名前やルールを適用できます。
+            </p>
+
+            <div className="space-y-6">
           {triggers.map((trigger, index) => (
             <motion.div 
               key={index} 
@@ -333,8 +377,10 @@ export default function VCTriggersPage() {
             <Plus className="w-5 h-5" />
             新しいトリガーを追加
           </button>
+          </div>
         </div>
-      </div>
+        </>
+      )}
     </div>
   );
 }
