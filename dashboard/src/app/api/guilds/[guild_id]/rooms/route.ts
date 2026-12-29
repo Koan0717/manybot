@@ -11,7 +11,7 @@ export async function GET(
   const pool = await getPool(guildId);
   try {
     const result = await pool.query(
-      "SELECT setting_key, setting_value FROM bot_settings WHERE guild_id = $1 AND setting_key IN ('ROOM_PRICES', 'ROOM_PANEL_CONFIGS', 'ENABLE_PRICE_MAIN_SUB', 'ENABLE_PRICE_NEW_MEMBER', 'ENABLE_PRICE_DOWNGRADE', 'ENABLE_PRICE_VIOLATOR', 'ENABLE_FREE_INN_MAIN_SUB', 'DISABLE_12H_ROOMS', 'DISABLE_24H_ROOMS', 'DISABLE_12H_INN', 'DISABLE_24H_INN', 'DISABLE_12H_LUXURY', 'DISABLE_24H_LUXURY', 'DISABLE_2H_GAMEVC', 'DISABLE_6H_GAMEVC', 'DISABLE_12H_GAMEVC', 'DISABLE_6H_GAMBLEVC', 'DISABLE_12H_GAMBLEVC', 'ROOM_ACCESS_LOW_EVAL_INN_TEXT', 'ENABLE_GAME_VC_HOURLY', 'ROOM_STREAM_INN', 'ROOM_STREAM_LUXURY_INN', 'ROOM_STREAM_GAME_VC', 'ROOM_STREAM_GAMBLE_VC', 'ROOM_STREAM_CUSTOM_VC')",
+      "SELECT setting_key, setting_value FROM bot_settings WHERE guild_id = $1 AND setting_key IN ('ROOM_PRICES', 'ROOM_PANEL_CONFIGS', 'ENABLE_PRICE_MAIN_SUB', 'ENABLE_PRICE_NEW_MEMBER', 'ENABLE_PRICE_DOWNGRADE', 'ENABLE_PRICE_VIOLATOR', 'ENABLE_FREE_INN_MAIN_SUB', 'DISABLE_12H_ROOMS', 'DISABLE_24H_ROOMS', 'DISABLE_12H_INN', 'DISABLE_24H_INN', 'DISABLE_12H_LUXURY', 'DISABLE_24H_LUXURY', 'DISABLE_2H_GAMEVC', 'DISABLE_6H_GAMEVC', 'DISABLE_12H_GAMEVC', 'DISABLE_6H_GAMBLEVC', 'DISABLE_12H_GAMBLEVC', 'ROOM_ACCESS_LOW_EVAL_INN_TEXT', 'ENABLE_GAME_VC_HOURLY', 'ROOM_STREAM_INN', 'ROOM_STREAM_LUXURY_INN', 'ROOM_STREAM_GAME_VC', 'ROOM_STREAM_GAMBLE_VC', 'ROOM_STREAM_CUSTOM_VC', 'ENABLE_INN_EXTRA_MEMBER', 'INN_EXTRA_MEMBER_PRICE')",
       [guildId]
     );
 
@@ -42,7 +42,9 @@ export async function GET(
       ROOM_STREAM_GAME_VC: true,
       ROOM_STREAM_GAMBLE_VC: true,
       ROOM_STREAM_CUSTOM_VC: true,
+      ENABLE_INN_EXTRA_MEMBER: false,
     };
+    let innExtraMemberPrice = 1000;
 
     for (const row of result.rows) {
       if (row.setting_key === 'ROOM_PRICES') {
@@ -53,6 +55,11 @@ export async function GET(
         try {
           roomPanelConfigs = JSON.parse(row.setting_value);
         } catch (e) {}
+      } else if (row.setting_key === 'INN_EXTRA_MEMBER_PRICE') {
+        const parsed = parseInt(row.setting_value, 10);
+        if (!Number.isNaN(parsed) && parsed >= 0) {
+          innExtraMemberPrice = parsed;
+        }
       } else if (row.setting_key === 'ROOM_ACCESS_LOW_EVAL_INN_TEXT') {
         try {
           toggles.ROOM_ACCESS_LOW_EVAL_INN_TEXT = JSON.parse(row.setting_value);
@@ -68,7 +75,7 @@ export async function GET(
       "SELECT role_key, room_type, duration, price FROM role_room_prices ORDER BY role_key ASC, room_type ASC, duration ASC"
     );
 
-    return NextResponse.json({ ROOM_PRICES: roomPrices, roomPanelConfigs, toggles, role_prices: rolePricesResult.rows });
+    return NextResponse.json({ ROOM_PRICES: roomPrices, roomPanelConfigs, toggles, role_prices: rolePricesResult.rows, INN_EXTRA_MEMBER_PRICE: innExtraMemberPrice });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
@@ -85,7 +92,7 @@ export async function POST(
     const { action } = body;
 
     if (action === 'save') {
-      const { ROOM_PRICES, toggles, role_prices, ROOM_PANEL_CONFIGS } = body;
+      const { ROOM_PRICES, toggles, role_prices, ROOM_PANEL_CONFIGS, INN_EXTRA_MEMBER_PRICE } = body;
       
       const client = await pool.connect();
       try {
@@ -97,6 +104,16 @@ export async function POST(
              VALUES ($1, $2, $3)
              ON CONFLICT (guild_id, setting_key) DO UPDATE SET setting_value = $3`,
             [guildId, 'ROOM_PRICES', JSON.stringify(ROOM_PRICES)]
+          );
+        }
+
+        if (INN_EXTRA_MEMBER_PRICE !== undefined) {
+          const parsed = Math.max(0, Math.floor(Number(INN_EXTRA_MEMBER_PRICE) || 0));
+          await client.query(
+            `INSERT INTO bot_settings (guild_id, setting_key, setting_value)
+             VALUES ($1, $2, $3)
+             ON CONFLICT (guild_id, setting_key) DO UPDATE SET setting_value = $3`,
+            [guildId, 'INN_EXTRA_MEMBER_PRICE', String(parsed)]
           );
         }
 
