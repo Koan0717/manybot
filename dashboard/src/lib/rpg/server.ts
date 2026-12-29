@@ -81,6 +81,7 @@ const RPG_TABLES = [
 const RPG_PROFILE_COLUMNS = ['equip_weapon', 'equip_armor', 'equip_accessory', 'equip_title', 'spells', 'job', 'faction', 'dark_style', 'pvp_opt_out'];
 const RPG_INVENTORY_COLUMNS = ['enhance_lv', 'enchant_id'];
 const RPG_SHOP_COLUMNS = ['shop_id', 'faction_only', 'preset_key'];
+const RPG_PVP_MATCH_COLUMNS = ['mode', 'move_a', 'move_b', 'last_events'];
 
 const isRetryableDdlError = (e: any) => e?.code === '23505' || e?.code === '40P01';
 const waitMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -96,6 +97,8 @@ async function isRpgSchemaReady(pool: Pool): Promise<boolean> {
         (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'rpg_inventory' AND column_name = ANY($5::text[])) = $6
         AND
         (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'rpg_shop' AND column_name = ANY($7::text[])) = $8
+        AND
+        (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'rpg_pvp_matches' AND column_name = ANY($9::text[])) = $10
       AS ready`,
       [
         RPG_TABLES,
@@ -106,6 +109,8 @@ async function isRpgSchemaReady(pool: Pool): Promise<boolean> {
         RPG_INVENTORY_COLUMNS.length,
         RPG_SHOP_COLUMNS,
         RPG_SHOP_COLUMNS.length,
+        RPG_PVP_MATCH_COLUMNS,
+        RPG_PVP_MATCH_COLUMNS.length,
       ]
     );
     return r.rows[0]?.ready === true;
