@@ -294,7 +294,7 @@
   "_process_room_purchase_inner": "async def(bot, interaction: discord.interactions.Interaction, room_type: str, duration: int, panel_id: str = None, custom_name: str = None, override_price: int = None)",
   "apply_duration_restrictions": "def(view, bot, room_type: str = '宿', member=None, guild=None)",
   "build_channel_name": "def(member_name: 'str', rule: 'dict', existing_numbers: 'set[int] | None' = None) -> 'str'",
-  "build_channel_overwrites": "def(guild: 'discord.Guild', member: 'discord.Member', rule: 'dict') -> 'dict'",
+  "build_channel_overwrites": "def(guild: 'discord.Guild', member: 'discord.Member', rule: 'dict', category=None) -> 'dict'",
   "build_vc_size_panel_embed": "def(bot, guild_id: 'int | None', guild: 'discord.Guild | None' = None) -> 'discord.Embed'",
   "check_panel_permission": "async def(bot, guild, member, panel_id: str) -> bool",
   "check_room_owner": "async def(interaction: discord.interactions.Interaction) -> bool",

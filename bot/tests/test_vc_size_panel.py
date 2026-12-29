@@ -26,11 +26,12 @@ GID = 888888888888888888
 
 
 class FakeCategory:
-    def __init__(self, id, name="カテゴリ"):
+    def __init__(self, id, name="カテゴリ", overwrites=None):
         self.id = id
         self.name = name
         self.type = discord.ChannelType.category
         self.voice_channels = []
+        self.overwrites = overwrites or {}
 
 
 class FakeVoiceChannel:
@@ -187,6 +188,24 @@ def test_build_channel_overwrites():
     assert ow_allowed[guild.default_role].stream is False
     assert ow_allowed[r_allow].connect is True
     assert r_vis not in ow_allowed
+
+    r_member = FakeRole(303, "会員")
+    private_cat = FakeCategory(30, "限定カテゴリ", overwrites={
+        guild.default_role: discord.PermissionOverwrite(view_channel=False),
+        r_member: discord.PermissionOverwrite(view_channel=True, connect=True),
+    })
+    ow_inherit = build_channel_overwrites(
+        guild,
+        member,
+        {"is_invite_only": False, "allow_stream": False, "allowed_role_ids": []},
+        category=private_cat,
+    )
+    assert ow_inherit[guild.default_role].view_channel is False
+    assert ow_inherit[guild.default_role].stream is False
+    assert ow_inherit[r_member].view_channel is True
+    assert ow_inherit[r_member].connect is True
+    # 元のカテゴリー権限オブジェクトが破壊されないこと
+    assert private_cat.overwrites[guild.default_role].stream is None
 
 
 def test_vc_size_panel_view_and_embed():
