@@ -49,7 +49,9 @@ export const DEFAULT_TOGGLES = {
   ROOM_STREAM_GAME_VC: true,
   ROOM_STREAM_GAMBLE_VC: true,
   ROOM_STREAM_CUSTOM_VC: true,
+  ENABLE_INN_EXTRA_MEMBER: false,
 };
+export const DEFAULT_INN_EXTRA_MEMBER_PRICE = 1000;
 export type RoomToggles = typeof DEFAULT_TOGGLES;
 
 // カテゴリごとの「時間ボタンOFF」設定キーと実際の時間（一般宿・高級宿は12/24時間、ゲームVCは2/6/12時間、賭博VCは6/12時間）

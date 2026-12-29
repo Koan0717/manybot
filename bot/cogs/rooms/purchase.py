@@ -21,7 +21,7 @@ from helpers import (
 )
 
 from .stream import is_room_stream_allowed, stream_status_text
-from .control import CustomRoomControlView, InnControlView, RoomControlView
+from .control import CustomRoomControlView, InnControlView, RoomControlView, get_inn_extra_member_price, is_inn_extra_member_enabled
 from .access import find_existing_room
 
 
@@ -200,7 +200,11 @@ async def _process_room_purchase_inner(bot, interaction: discord.Interaction, ro
             view = CustomRoomControlView() if room_type=="カスタムVC" else (RoomControlView() if room_type=="高級宿" else InnControlView())
             
             expire_str = "無制限" if duration == 0 else f"<t:{int(expire_at.replace(tzinfo=JST).timestamp())}:F>"
-            embed = discord.Embed(title=f"🏠 {room_type}", description=f"作成者: {interaction.user.mention}\n利用期間: {f'{duration}時間' if duration > 0 else '無制限'}\n終了予定: {expire_str}\n{stream_status_text(stream_allowed)}", color=discord.Color.blue())
+            extra_info = ""
+            if room_type == "宿" and is_inn_extra_member_enabled(bot, guild_id):
+                extra_price = get_inn_extra_member_price(bot, guild_id)
+                extra_info = f"\n定員: 基本2人（人数追加: 1人あたり **{extra_price:,} {currency_name}** / ロール一律）"
+            embed = discord.Embed(title=f"🏠 {room_type}", description=f"作成者: {interaction.user.mention}\n利用期間: {f'{duration}時間' if duration > 0 else '無制限'}\n終了予定: {expire_str}\n{stream_status_text(stream_allowed)}{extra_info}", color=discord.Color.blue())
             await channel.send(content=f"{interaction.user.mention}", embed=embed, view=view)
             
             if interaction.user.voice and interaction.user.voice.channel:

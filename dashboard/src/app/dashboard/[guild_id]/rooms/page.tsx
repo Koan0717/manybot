@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 import { toast } from 'react-hot-toast';
 import { DoorOpen } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
-import { DEFAULT_TOGGLES, defaultPrices, type RoomToggles } from './roomSettings';
+import { DEFAULT_INN_EXTRA_MEMBER_PRICE, DEFAULT_TOGGLES, defaultPrices, type RoomToggles } from './roomSettings';
 import DurationButtonsSection from './DurationButtonsSection';
 import PriceSection from './PriceSection';
 import RolePriceSection from './RolePriceSection';
@@ -19,6 +19,7 @@ export default function RoomsSettingsPage({ params }: { params: { guild_id: stri
   const [error, setError] = useState<string | null>(null);
 
   const [toggles, setToggles] = useState<RoomToggles>({ ...DEFAULT_TOGGLES });
+  const [innExtraMemberPrice, setInnExtraMemberPrice] = useState<number>(DEFAULT_INN_EXTRA_MEMBER_PRICE);
   
   const defaultRolePrices = {
     MAIN_SUB_MEMBER_ROLE: JSON.parse(JSON.stringify(defaultPrices)),
@@ -66,6 +67,9 @@ export default function RoomsSettingsPage({ params }: { params: { guild_id: stri
       if (roomsData.toggles) {
         setToggles(prev => ({ ...prev, ...roomsData.toggles }));
       }
+      if (typeof roomsData.INN_EXTRA_MEMBER_PRICE === 'number' && roomsData.INN_EXTRA_MEMBER_PRICE >= 0) {
+        setInnExtraMemberPrice(roomsData.INN_EXTRA_MEMBER_PRICE);
+      }
       if (roomsData.roomPanelConfigs) {
         setPanelConfigs((prev: any) => ({ ...prev, ...roomsData.roomPanelConfigs }));
       }
@@ -110,7 +114,7 @@ export default function RoomsSettingsPage({ params }: { params: { guild_id: stri
       const res = await fetch(`/api/guilds/${guildId}/rooms`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'save', ROOM_PRICES: prices, toggles, role_prices: flattenedRolePrices, ROOM_PANEL_CONFIGS: panelConfigs })
+        body: JSON.stringify({ action: 'save', ROOM_PRICES: prices, toggles, role_prices: flattenedRolePrices, ROOM_PANEL_CONFIGS: panelConfigs, INN_EXTRA_MEMBER_PRICE: innExtraMemberPrice })
       });
       const data = await res.json();
       if (!res.ok || data.error) {
@@ -226,7 +230,16 @@ export default function RoomsSettingsPage({ params }: { params: { guild_id: stri
 
       <DurationButtonsSection toggles={toggles} saving={saving} handleSavePrices={handleSavePrices} handleDurationToggle={handleDurationToggle} />
 
-      <PriceSection prices={prices} saving={saving} handleSavePrices={handleSavePrices} handlePriceChange={handlePriceChange} />
+      <PriceSection
+        prices={prices}
+        saving={saving}
+        handleSavePrices={handleSavePrices}
+        handlePriceChange={handlePriceChange}
+        toggles={toggles}
+        setToggles={setToggles}
+        innExtraMemberPrice={innExtraMemberPrice}
+        setInnExtraMemberPrice={setInnExtraMemberPrice}
+      />
 
       <RolePriceSection toggles={toggles} setToggles={setToggles} rolePrices={rolePrices} handleRolePriceChange={handleRolePriceChange} />
 
