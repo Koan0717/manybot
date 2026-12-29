@@ -5,7 +5,7 @@ import { startPvpMatch } from '@/lib/rpg/pvpServer';
 
 export const dynamic = 'force-dynamic';
 
-/** POST /api/member/guilds/[guild_id]/rpg/pvp/start  { opponent_id }  闘技場で挑む */
+/** POST /api/member/guilds/[guild_id]/rpg/pvp/start  { opponent_id, mode?: 'ai' | 'realtime' }  闘技場で挑む */
 export async function POST(request: Request, { params }: { params: { guild_id: string } }) {
   const body = await request.json().catch(() => null);
   try {
@@ -18,7 +18,8 @@ export async function POST(request: Request, { params }: { params: { guild_id: s
       body?.opponent_id,
       c.settings,
       { rank: await c.rank(), roles: c.roles, downgraded: await c.downgraded() },
-      rankOfMember(c.pool, c.guildId)
+      rankOfMember(c.pool, c.guildId),
+      body?.mode
     );
     if (!r.ok) return jsonError(r.error, r.status);
     return NextResponse.json({ success: true, view: r.view });
