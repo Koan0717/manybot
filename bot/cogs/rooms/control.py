@@ -677,6 +677,21 @@ class VCInvitePanelView(discord.ui.View):
         await interaction.response.send_message("アクセスを許可（またはキック・拒否）するユーザーを選択してください。", view=AccessManageView(interaction.user.voice.channel), ephemeral=True)
 
 
+def _resolve_vc_room_config(bot, guild_id, room_data):
+    if not room_data:
+        return None
+    trigger_id = room_data.get("trigger_channel_id")
+    if trigger_id:
+        return getattr(bot, "auto_vc_configs", {}).get(trigger_id)
+    room_type = room_data.get("room_type")
+    if room_type:
+        from .size_panel import ROOM_TYPE_TO_SIZE_KEY, get_vc_size_rule
+        size_key = ROOM_TYPE_TO_SIZE_KEY.get(room_type)
+        if size_key:
+            return get_vc_size_rule(bot, guild_id, size_key)
+    return None
+
+
 class VCRenamePanelView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -691,10 +706,9 @@ class VCRenamePanelView(discord.ui.View):
             if not interaction.user.guild_permissions.administrator:
                 return await interaction.response.send_message("自分が作成した（所有している）部屋ではありません。", ephemeral=True)
         
-        if room_data and room_data.get("trigger_channel_id"):
-            cfg = interaction.client.auto_vc_configs.get(room_data["trigger_channel_id"])
-            if cfg and not cfg.get("allow_rename", True):
-                return await interaction.response.send_message("❌ この部屋は名前変更が禁止されています。", ephemeral=True)
+        cfg = _resolve_vc_room_config(interaction.client, interaction.guild_id, room_data)
+        if cfg and not cfg.get("allow_rename", True):
+            return await interaction.response.send_message("❌ この部屋は名前変更が禁止されています。", ephemeral=True)
         
         await interaction.response.send_modal(RenameModal(interaction.user.voice.channel))
 
@@ -711,9 +725,8 @@ class VCRenamePanelView(discord.ui.View):
         if room_data and room_data.get("room_type") == "宿" and is_inn_extra_member_enabled(interaction.client, interaction.guild_id):
             return await interaction.response.send_message("一般宿の人数追加は、部屋内のパネルの「人数追加」ボタンから行ってください。", ephemeral=True)
 
-        if room_data and room_data.get("trigger_channel_id"):
-            cfg = interaction.client.auto_vc_configs.get(room_data["trigger_channel_id"])
-            if cfg and not cfg.get("allow_limit_change", True):
-                return await interaction.response.send_message("❌ この部屋は人数制限の変更が禁止されています。", ephemeral=True)
+        cfg = _resolve_vc_room_config(interaction.client, interaction.guild_id, room_data)
+        if cfg and not cfg.get("allow_limit_change", True):
+            return await interaction.response.send_message("❌ この部屋は人数制限の変更が禁止されています。", ephemeral=True)
         
         await interaction.response.send_modal(LimitModal(interaction.user.voice.channel))

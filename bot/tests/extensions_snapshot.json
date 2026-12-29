@@ -1065,6 +1065,14 @@
      "persistent_vc_limit_panel_btn",
      "persistent_vc_rename_panel_btn"
     ]
+   ],
+   [
+    "VCSizePanelView",
+    [
+     "persistent_vc_size_large_btn",
+     "persistent_vc_size_medium_btn",
+     "persistent_vc_size_small_btn"
+    ]
    ]
   ],
   "prefix_commands": []

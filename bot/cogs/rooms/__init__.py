@@ -75,6 +75,23 @@ from .panels import (  # noqa: F401
     LuxuryInnPanelView,
     MainLuxuryInnPanelView,
 )
+from .size_panel import (  # noqa: F401
+    SETTING_KEY as VC_SIZE_PANEL_SETTING_KEY,
+    SIZE_KEYS as VC_SIZE_KEYS,
+    SIZE_KEY_TO_ROOM_TYPE,
+    ROOM_TYPE_TO_SIZE_KEY,
+    EMPTY_SIZE_PANEL_TIMEOUT_SEC,
+    DEFAULT_VC_SIZE_PANEL_CONFIG,
+    get_vc_size_panel_config,
+    get_vc_size_rule,
+    format_size_button_label,
+    build_vc_size_panel_embed,
+    build_channel_name,
+    resolve_target_category,
+    build_channel_overwrites,
+    handle_vc_size_create,
+    VCSizePanelView,
+)
 
 
 class Rooms(commands.Cog):
@@ -103,9 +120,11 @@ class Rooms(commands.Cog):
         self.bot.add_view(LuxuryInnPanelView())
         self.bot.add_view(GameRoomPanelView())
         self.bot.add_view(GambleRoomPanelView())
+        self.bot.add_view(VCSizePanelView())
         
     @tasks.loop(minutes=1)
     async def check_expired_rooms(self):
+        empty_size_vcs = getattr(self.bot, "empty_size_panel_vcs", None)
         # 1. 有効期限切れの部屋を削除
         expired_channel_ids = await database.get_expired_rooms()
         for channel_id in expired_channel_ids:
@@ -120,6 +139,8 @@ class Rooms(commands.Cog):
             except Exception:
                 pass
             self.bot.empty_custom_vcs.pop(channel_id, None)
+            if empty_size_vcs is not None:
+                empty_size_vcs.pop(channel_id, None)
         
         # 2. 無人のカスタムVCをチェックして削除 (10分経過)
         now = datetime.datetime.now(JST)
@@ -141,6 +162,29 @@ class Rooms(commands.Cog):
                 pass
             self.bot.empty_custom_vcs.pop(channel_id, None)
 
+        # 3. 作成後に誰も入室していない人数別パネルVCを削除 (3分経過)
+        if empty_size_vcs is not None:
+            size_to_delete = []
+            for channel_id, empty_since in list(empty_size_vcs.items()):
+                if (now - empty_since).total_seconds() >= EMPTY_SIZE_PANEL_TIMEOUT_SEC:
+                    size_to_delete.append(channel_id)
+
+            for channel_id in size_to_delete:
+                channel = self.bot.get_channel(channel_id)
+                if channel and any(not m.bot for m in getattr(channel, "members", [])):
+                    empty_size_vcs.pop(channel_id, None)
+                    continue
+                if channel:
+                    try:
+                        await channel.delete()
+                    except Exception:
+                        pass
+                try:
+                    await database.remove_room(channel_id)
+                except Exception:
+                    pass
+                empty_size_vcs.pop(channel_id, None)
+
     @check_expired_rooms.before_loop
     async def before_check_expired_rooms(self):
         await self.bot.wait_until_ready()
@@ -151,6 +195,8 @@ class Rooms(commands.Cog):
         if room_data:
             await database.remove_room(channel.id)
             self.bot.empty_custom_vcs.pop(channel.id, None)
+            if hasattr(self.bot, "empty_size_panel_vcs"):
+                self.bot.empty_size_panel_vcs.pop(channel.id, None)
 
     @commands.Cog.listener()
     async def on_voice_state_update(self, member, before, after):
@@ -341,6 +387,8 @@ class Rooms(commands.Cog):
                         self.bot.creating_auto_vcs.discard(member.id)
 
             self.bot.empty_custom_vcs.pop(after.channel.id, None)
+            if hasattr(self.bot, "empty_size_panel_vcs"):
+                self.bot.empty_size_panel_vcs.pop(after.channel.id, None)
         
         if before.channel is not None and (after.channel is None or before.channel != after.channel):
             humans = [m for m in before.channel.members if not m.bot]
@@ -385,6 +433,8 @@ class Rooms(commands.Cog):
                             print(f"[Auto-VC] Deleting empty room ({rtype}): {before.channel.name}")
                             await before.channel.delete()
                             await database.remove_room(before.channel.id)
+                            if hasattr(self.bot, "empty_size_panel_vcs"):
+                                self.bot.empty_size_panel_vcs.pop(before.channel.id, None)
                         except Exception as del_e:
                             print(f"[Auto-VC] Delete error: {del_e}")
 

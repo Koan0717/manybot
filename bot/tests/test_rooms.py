@@ -26,7 +26,7 @@ def test_cog_registers_all_room_panels():
         "RoomView", "LuxuryRoomView", "InnCombinedView", "CustomRoomView", "InnControlView", "RoomControlView",
         "CustomRoomControlView", "LegacyStreamButtonsView", "VCRenamePanelView", "VCInvitePanelView",
         "MainInnPanelView", "MainLuxuryInnPanelView", "TempInnPanelView", "LuxuryInnPanelView",
-        "GameRoomPanelView", "GambleRoomPanelView"]
+        "GameRoomPanelView", "GambleRoomPanelView", "VCSizePanelView"]
     assert sorted(PERSISTENT_VIEWS["cogs.rooms"]) == sorted(type(v).__name__ for v in bot.views)
 
 

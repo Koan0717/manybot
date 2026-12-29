@@ -494,6 +494,10 @@ class IPC(commands.Cog):
                         from cogs.rooms import LuxuryInnPanelView
                         embed = discord.Embed(title="🏰 高級宿", description="高級宿の作成はこちらのボタンからどうぞ。", color=discord.Color.purple())
                         view = LuxuryInnPanelView()
+                    elif panel_type == "vc_size_panel":
+                        from cogs.rooms import VCSizePanelView, build_vc_size_panel_embed
+                        embed = build_vc_size_panel_embed(self.bot, guild_id, guild)
+                        view = VCSizePanelView.for_guild(self.bot, guild_id)
                     elif panel_type == "call_board":
                         from cogs.call_board import CallBoardPanelView
                         embed = discord.Embed(
