@@ -78,12 +78,16 @@ _LEGACY_DEFAULTS = {
 DEFAULT_VC_SIZE_PANEL_CONFIG = {
     "panel_title": "🔊 VC作成パネル",
     "panel_description": "下のボタンから用途や人数に合ったVCを作成できます。全員退出すると自動で削除されます。",
+    "panel_channel_id": "",
     "items": [
         copy.deepcopy(_LEGACY_DEFAULTS["small"]),
         copy.deepcopy(_LEGACY_DEFAULTS["medium"]),
         copy.deepcopy(_LEGACY_DEFAULTS["large"]),
     ],
 }
+
+_NON_EMOJI_TEXT_RE = re.compile(r"[\x00-\x7f\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]")
+_STANDARD_EMOJI_RE = re.compile(r"[\u2300-\u23ff\u2600-\u27bf\u2b00-\u2bff\U0001f000-\U0001faff]")
 
 
 def item_room_type(item_id: str) -> str:
@@ -118,7 +122,7 @@ def _safe_button_emoji(raw: str | None):
             return discord.PartialEmoji.from_str(s)
         except Exception:
             return None
-    if any(ord(ch) > 127 for ch in s):
+    if len(s) <= 16 and not _NON_EMOJI_TEXT_RE.search(s) and _STANDARD_EMOJI_RE.search(s):
         return s
     return None
 
@@ -207,6 +211,10 @@ def _normalize_config_dict(raw) -> dict:
         return copy.deepcopy(DEFAULT_VC_SIZE_PANEL_CONFIG)
     panel_title = _sanitize_text(raw.get("panel_title"), 100, DEFAULT_VC_SIZE_PANEL_CONFIG["panel_title"])
     panel_description = _sanitize_text(raw.get("panel_description"), 1000, DEFAULT_VC_SIZE_PANEL_CONFIG["panel_description"])
+    raw_panel_ch = raw.get("panel_channel_id")
+    panel_channel_id = str(raw_panel_ch).strip() if raw_panel_ch is not None else ""
+    if not panel_channel_id.isdigit():
+        panel_channel_id = ""
 
     items_raw = raw.get("items")
     if isinstance(items_raw, list):
@@ -214,6 +222,7 @@ def _normalize_config_dict(raw) -> dict:
             return {
                 "panel_title": panel_title,
                 "panel_description": panel_description,
+                "panel_channel_id": panel_channel_id,
                 "items": copy.deepcopy(DEFAULT_VC_SIZE_PANEL_CONFIG["items"]),
             }
         used_ids: set[str] = set()
@@ -226,6 +235,7 @@ def _normalize_config_dict(raw) -> dict:
         return {
             "panel_title": panel_title,
             "panel_description": panel_description,
+            "panel_channel_id": panel_channel_id,
             "items": items,
         }
 
@@ -234,12 +244,14 @@ def _normalize_config_dict(raw) -> dict:
         return {
             "panel_title": panel_title,
             "panel_description": panel_description,
+            "panel_channel_id": panel_channel_id,
             "items": [_normalize_rule(sizes_raw.get(key), _LEGACY_DEFAULTS[key], key) for key in SIZE_KEYS],
         }
 
     return {
         "panel_title": panel_title,
         "panel_description": panel_description,
+        "panel_channel_id": panel_channel_id,
         "items": copy.deepcopy(DEFAULT_VC_SIZE_PANEL_CONFIG["items"]),
     }
 

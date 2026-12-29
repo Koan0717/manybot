@@ -36,7 +36,6 @@ interface Props {
 export default function VcSizePanelSection({ guildId, textChannels, categoryChannels, roles, onSyncRequest }: Props) {
   const [config, setConfig] = useState<VcSizePanelConfig>(() => cloneDefaultVcSizePanelConfig());
   const [activeItemId, setActiveItemId] = useState<string>(() => cloneDefaultVcSizePanelConfig().items[0]?.id ?? 'small');
-  const [deployChannelId, setDeployChannelId] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deploying, setDeploying] = useState(false);
@@ -149,10 +148,12 @@ export default function VcSizePanelSection({ guildId, textChannels, categoryChan
   };
 
   const handleDeploy = async () => {
-    if (!deployChannelId) {
+    const channelId = config.panel_channel_id;
+    if (!channelId) {
       setError('設置先チャンネルを選択してください');
       return;
     }
+    const selectedCh = textChannels.find((c) => c.id === channelId);
     setDeploying(true);
     setError(null);
     setSuccessMessage(null);
@@ -160,7 +161,12 @@ export default function VcSizePanelSection({ guildId, textChannels, categoryChan
       const res = await fetch(`/api/guilds/${guildId}/vc-size-panel`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'deploy_panel', channel_id: deployChannelId, config }),
+        body: JSON.stringify({
+          action: 'deploy_panel',
+          channel_id: channelId,
+          channel_type: selectedCh?.type,
+          config,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -171,7 +177,7 @@ export default function VcSizePanelSection({ guildId, textChannels, categoryChan
         setConfig(normalized);
         setActiveItemId((prev) => (normalized.items.some((i) => i.id === prev) ? prev : normalized.items[0]?.id ?? ''));
       }
-      setSuccessMessage('設定を保存し、Discordへのパネル設置をリクエストしました！数秒以内に送信されます。');
+      setSuccessMessage(data.message || '設定を保存し、Discordへパネルを設置しました！');
       onSyncRequest?.(data.sync_request_id ?? null);
     } catch (err: any) {
       setError(err.message);
@@ -248,24 +254,24 @@ export default function VcSizePanelSection({ guildId, textChannels, categoryChan
 
         <div className="flex flex-col md:flex-row items-stretch md:items-end gap-3 pt-2 border-t border-zinc-800">
           <div className="flex-1">
-            <label className="block text-sm font-medium text-gray-300 mb-1.5 font-tech">設置先テキストチャンネル</label>
+            <label className="block text-sm font-medium text-gray-300 mb-1.5 font-tech">設置先チャンネル</label>
             <ChannelSelect
               label="設置先チャンネル"
               placeholder="設置先チャンネルを選択..."
               channels={textChannels}
-              value={deployChannelId}
-              onChange={(id: any) => setDeployChannelId(id || '')}
+              value={config.panel_channel_id}
+              onChange={(id: any) => setConfig((prev) => ({ ...prev, panel_channel_id: id || '' }))}
               multiple={false}
             />
           </div>
           <button
             type="button"
             onClick={handleDeploy}
-            disabled={deploying || saving || !deployChannelId}
+            disabled={deploying || saving || !config.panel_channel_id}
             className="flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:bg-zinc-700 disabled:text-zinc-400 text-white px-5 py-2.5 rounded-lg font-bold transition-colors text-sm whitespace-nowrap"
           >
             <Send className="w-4 h-4" />
-            {deploying ? 'リクエスト中...' : 'パネルを設置'}
+            {deploying ? '設置中...' : 'パネルを設置'}
           </button>
         </div>
       </div>

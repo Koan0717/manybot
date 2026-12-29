@@ -142,7 +142,7 @@ export default function VCTriggersPage() {
 
   // ボイスチャンネルのみをフィルタリング (type === 2)
   const vcChannels = discordChannels.filter(c => c.type === 2);
-  const textChannels = discordChannels.filter(c => c.type === 0);
+  const textChannels = discordChannels.filter(c => c.type === 0 || c.type === 5 || c.type === 15);
   const categoryChannels = discordChannels.filter(c => c.type === 4);
 
   if (loading) {

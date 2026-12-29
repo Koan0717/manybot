@@ -28,6 +28,7 @@ export type VcPanelItem = VcSizeRule;
 export interface VcSizePanelConfig {
   panel_title: string;
   panel_description: string;
+  panel_channel_id: string;
   items: VcPanelItem[];
 }
 
@@ -72,6 +73,7 @@ const DEFAULT_LEGACY_MAP: Record<VcSizeKey, VcPanelItem> = {
 export const DEFAULT_VC_SIZE_PANEL_CONFIG: VcSizePanelConfig = {
   panel_title: '🔊 VC作成パネル',
   panel_description: '下のボタンから用途や人数に合ったVCを作成できます。全員退出すると自動で削除されます。',
+  panel_channel_id: '',
   items: [
     DEFAULT_LEGACY_MAP.small,
     DEFAULT_LEGACY_MAP.medium,
@@ -175,12 +177,14 @@ export function normalizeVcSizePanelConfig(raw: unknown): VcSizePanelConfig {
   const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const panelTitle = sanitizeText(obj.panel_title, 100, DEFAULT_VC_SIZE_PANEL_CONFIG.panel_title);
   const panelDescription = sanitizeText(obj.panel_description, 1000, DEFAULT_VC_SIZE_PANEL_CONFIG.panel_description);
+  const panelChannelId = sanitizeSnowflake(obj.panel_channel_id);
 
   if (Array.isArray(obj.items)) {
     if (obj.items.length === 0) {
       return {
         panel_title: panelTitle,
         panel_description: panelDescription,
+        panel_channel_id: panelChannelId,
         items: cloneDefaultItems(),
       };
     }
@@ -196,6 +200,7 @@ export function normalizeVcSizePanelConfig(raw: unknown): VcSizePanelConfig {
     return {
       panel_title: panelTitle,
       panel_description: panelDescription,
+      panel_channel_id: panelChannelId,
       items,
     };
   }
@@ -205,6 +210,7 @@ export function normalizeVcSizePanelConfig(raw: unknown): VcSizePanelConfig {
     return {
       panel_title: panelTitle,
       panel_description: panelDescription,
+      panel_channel_id: panelChannelId,
       items: VC_SIZE_KEYS.map((key) => normalizeRule(sizesRaw[key], DEFAULT_LEGACY_MAP[key], key)),
     };
   }
@@ -212,6 +218,7 @@ export function normalizeVcSizePanelConfig(raw: unknown): VcSizePanelConfig {
   return {
     panel_title: panelTitle,
     panel_description: panelDescription,
+    panel_channel_id: panelChannelId,
     items: cloneDefaultItems(),
   };
 }
@@ -229,4 +236,108 @@ export function validateVcSizePanelConfig(cfg: VcSizePanelConfig): string | null
 
 export function cloneDefaultVcSizePanelConfig(): VcSizePanelConfig {
   return normalizeVcSizePanelConfig(DEFAULT_VC_SIZE_PANEL_CONFIG);
+}
+
+const CUSTOM_EMOJI_RE = /^<(a?):([A-Za-z0-9_]+):(\d+)>$/;
+const NON_EMOJI_TEXT_RE = /[\x00-\x7f\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/;
+const PICTOGRAPHIC_RE = new RegExp('\\p{Extended_Pictographic}', 'u');
+
+export function formatVcPanelButtonLabel(item: Pick<VcPanelItem, 'label' | 'user_limit'>): string {
+  const label = item.label || 'VC';
+  const limit = clampUserLimit(item.user_limit, 0);
+  const suffix = limit > 0 ? ` (最大${limit}人)` : ' (無制限)';
+  return `${label}${suffix}`.slice(0, 80);
+}
+
+export function parseDiscordButtonEmoji(raw: string): { id?: string; name: string; animated?: boolean } | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const s = raw.trim();
+  if (!s) return undefined;
+
+  const customMatch = CUSTOM_EMOJI_RE.exec(s);
+  if (customMatch) {
+    return {
+      id: customMatch[3],
+      name: customMatch[2],
+      animated: customMatch[1] === 'a',
+    };
+  }
+
+  if (NON_EMOJI_TEXT_RE.test(s) || !PICTOGRAPHIC_RE.test(s)) {
+    return undefined;
+  }
+
+  const SegmenterCtor = (Intl as any)?.Segmenter;
+  if (typeof SegmenterCtor === 'function') {
+    const segs = Array.from(new SegmenterCtor(undefined, { granularity: 'grapheme' }).segment(s)) as { segment: string }[];
+    const first = segs[0]?.segment;
+    if (!first || first.length > 16 || !PICTOGRAPHIC_RE.test(first) || NON_EMOJI_TEXT_RE.test(first)) {
+      return undefined;
+    }
+    return { name: first };
+  }
+
+  if (s.length > 16) return undefined;
+  return { name: s };
+}
+
+export function buildVcPanelDiscordPayload(
+  cfg: VcSizePanelConfig,
+  categoryNameMap: Record<string, string> = {},
+  options?: { stripEmoji?: boolean }
+) {
+  const enabledItems = cfg.items.filter((i) => i.enabled).slice(0, MAX_VC_PANEL_ITEMS);
+  const fields = enabledItems.map((item) => {
+    const emoji = (item.emoji || '').trim();
+    const fieldName = (emoji ? `${emoji} ${item.label}` : item.label).trim().slice(0, 256);
+    const limit = clampUserLimit(item.user_limit, 0);
+    const limitText = limit > 0 ? `最大 ${limit} 人` : '人数無制限';
+    const catText =
+      item.category_mode === 'custom' && item.category_id
+        ? categoryNameMap[item.category_id] || '指定カテゴリー'
+        : 'パネルと同じカテゴリー';
+    const notes = [`人数上限: ${limitText}`, `作成先: ${catText}`];
+    if (item.is_invite_only) notes.push('招待専用');
+    if (item.allow_stream === false) notes.push('画面共有: 不可');
+    return {
+      name: fieldName,
+      value: notes.join('\n'),
+      inline: true,
+    };
+  });
+
+  const components: { type: number; components: any[] }[] = [];
+  for (let i = 0; i < enabledItems.length; i += 5) {
+    const rowItems = enabledItems.slice(i, i + 5);
+    components.push({
+      type: 1,
+      components: rowItems.map((item, offset) => {
+        const idx = i + offset;
+        const style = idx % 3 === 0 ? 1 : idx % 3 === 1 ? 3 : 2;
+        const btn: any = {
+          type: 2,
+          style,
+          label: formatVcPanelButtonLabel(item),
+          custom_id: `vc_panel_item:${item.id}`,
+        };
+        if (!options?.stripEmoji) {
+          const emoji = parseDiscordButtonEmoji(item.emoji);
+          if (emoji) btn.emoji = emoji;
+        }
+        return btn;
+      }),
+    });
+  }
+
+  return {
+    embeds: [
+      {
+        title: cfg.panel_title,
+        description: cfg.panel_description,
+        color: 3447003,
+        fields,
+      },
+    ],
+    components,
+  };
 }

@@ -191,10 +191,19 @@ def test_room_type_helpers_and_safe_emoji():
     assert room_type_to_item_id("宿") is None
 
     assert _safe_button_emoji("🛋️") == "🛋️"
+    assert _safe_button_emoji("💬") == "💬"
+    assert _safe_button_emoji("🌐") == "🌐"
+    assert _safe_button_emoji("🎮") == "🎮"
     assert isinstance(_safe_button_emoji("<:custom:123456>"), discord.PartialEmoji)
     assert _safe_button_emoji("abc") is None
+    assert _safe_button_emoji("部屋") is None
     assert _safe_button_emoji("   ") is None
     assert _safe_button_emoji(None) is None
+
+    cfg = get_vc_size_panel_config(FakeBot({GID: {"VC_SIZE_PANEL_CONFIG": {"panel_channel_id": "123456789012345678"}}}), GID)
+    assert cfg["panel_channel_id"] == "123456789012345678"
+    cfg_bad = get_vc_size_panel_config(FakeBot({GID: {"VC_SIZE_PANEL_CONFIG": {"panel_channel_id": "bad"}}}), GID)
+    assert cfg_bad["panel_channel_id"] == ""
 
 
 def test_format_size_button_label():
