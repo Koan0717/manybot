@@ -14,7 +14,8 @@ export interface CustomChar {
   portrait?: HTMLImageElement | null;
 }
 
-function loadImage(src: string): Promise<HTMLImageElement | null> {
+export function loadImage(src: string): Promise<HTMLImageElement | null> {
+  if (typeof Image === 'undefined') return Promise.resolve(null);
   return new Promise((resolve) => {
     let settled = false;
     const finish = (v: HTMLImageElement | null) => {
@@ -29,6 +30,42 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
     img.onerror = () => finish(null);
     img.src = src;
   });
+}
+
+/** 静的アセット（dashboard/public/rpg/npcs・portraits）の読み込み結果 */
+export interface StaticNpcAssets {
+  sprite: HTMLImageElement | null;
+  portrait: HTMLImageElement | null;
+}
+
+export async function loadStaticNpc(key: string): Promise<StaticNpcAssets> {
+  if (!/^[a-z0-9_]+$/i.test(key)) return { sprite: null, portrait: null };
+  const [sprite, portrait] = await Promise.all([
+    loadImage(`/rpg/npcs/${key}.png`),
+    loadImage(`/rpg/portraits/${key}.png`),
+  ]);
+  return { sprite, portrait };
+}
+
+/**
+ * 管理者カスタムと静的 PNG の優先順位を解決する。
+ * - custom.sprite や custom.look がある場合は管理者の変更を優先
+ * - 未変更、または name / portrait のみ変更の場合は静的 PNG を補完
+ */
+export function mergeStaticNpc(
+  custom: CustomChar | null | undefined,
+  staticNpc: StaticNpcAssets | null | undefined
+): CustomChar | null {
+  if (custom?.sprite || custom?.look) return custom;
+  if (staticNpc?.sprite || staticNpc?.portrait) {
+    return {
+      ...(custom ?? {}),
+      sprite: staticNpc.sprite ?? null,
+      layout: 'sheet',
+      portrait: custom?.portrait ?? staticNpc.portrait ?? null,
+    };
+  }
+  return custom ?? null;
 }
 
 export async function loadCustomChar(c: RpgCharacter | null | undefined): Promise<CustomChar | null> {
@@ -111,5 +148,31 @@ export function spriteDrawSize(frame: HTMLCanvasElement, custom: boolean | undef
   const s = Math.min(48 / frame.width, 64 / frame.height);
   // 小さいドット絵は整数倍にしてにじませない
   const k = s >= 1 ? Math.floor(s) : s;
-  return { w: Math.round(frame.width * k), h: Math.round(frame.height * k), smooth: frame.width > 96 };
+  return { w: Math.round(frame.width * k), h: Math.round(frame.height * k), smooth: s < 1 || frame.width > 96 };
+}
+
+const LARGE_MONSTER_KEYS = new Set(['golem', 'guardian', 'nox']);
+
+/** フィールド上のモンスター描画サイズ（解像度非依存） */
+export function calcFieldMonsterSize(spriteKey: string, imgW: number, imgH: number) {
+  const target = LARGE_MONSTER_KEYS.has(spriteKey) ? 72 : 64;
+  const scale = target / Math.max(1, imgW);
+  return { w: Math.round(imgW * scale), h: Math.round(imgH * scale), smooth: imgW > target };
+}
+
+/** 戦闘中の敵描画サイズ（解像度非依存） */
+export function calcBattleEnemySize(opts: {
+  isChar: boolean;
+  spriteKey: string;
+  enemyCount: number;
+  imgW: number;
+  imgH: number;
+}) {
+  if (opts.isChar) {
+    const scale = Math.min(112 / Math.max(1, opts.imgW), 144 / Math.max(1, opts.imgH));
+    return { w: Math.round(opts.imgW * scale), h: Math.round(opts.imgH * scale), smooth: opts.imgW > 48 };
+  }
+  const target = LARGE_MONSTER_KEYS.has(opts.spriteKey) ? 154 : opts.enemyCount >= 3 ? 109 : 128;
+  const scale = target / Math.max(1, opts.imgW);
+  return { w: Math.round(opts.imgW * scale), h: Math.round(opts.imgH * scale), smooth: opts.imgW > 48 };
 }

@@ -121,7 +121,7 @@ export default function RpgCharactersPage() {
                 </button>
               )}
             </div>
-            <CharacterEditor value={draft} onChange={setDraft} baseLook={baseLook} allowName={!!meta.name} defaultName={meta.name} />
+            <CharacterEditor value={draft} onChange={setDraft} baseLook={baseLook} allowName={!!meta.name} defaultName={meta.name} npcKey={selected} />
             {!meta.name && (
               <p className="text-[11px] text-zinc-500">
                 {selected === 'headmaster' ? '学院長の名前は「RPG設定」で変えられます。' : 'このキャラは会話に名前が出ないため、見た目だけ変えられます。'}

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, Trash2, Wand2 } from 'lucide-react';
 import type { RpgCharacter, RpgLook } from '@/lib/rpg/shared';
 import { RPG_HAIR_STYLES, RPG_IMAGE_MAX_CHARS } from '@/lib/rpg/shared';
-import { buildCustomSprite, loadCustomChar, spriteDrawSize } from '@/lib/rpg/game/custom';
+import { buildCustomSprite, loadCustomChar, loadStaticNpc, mergeStaticNpc, spriteDrawSize } from '@/lib/rpg/game/custom';
 
 const STYLE_LABEL: Record<string, string> = { short: 'ショート', long: 'ロング', spiky: 'ツンツン', bun: 'おだんご', bald: 'なし' };
 
@@ -53,15 +53,17 @@ async function fileToDataUrl(file: File, maxW: number, maxH: number): Promise<st
 }
 
 /** プレビュー: 4方向に歩くキャラと、会話の顔 */
-function Preview({ value, baseLook }: { value: RpgCharacter | null; baseLook: RpgLook }) {
+function Preview({ value, baseLook, npcKey }: { value: RpgCharacter | null; baseLook: RpgLook; npcKey?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     let raf = 0;
     let alive = true;
     (async () => {
       const custom = (await loadCustomChar(value ?? {})) ?? {};
+      const staticNpc = npcKey && !custom.sprite && !custom.look ? await loadStaticNpc(npcKey) : null;
+      const merged = mergeStaticNpc(custom, staticNpc) ?? custom;
       if (!alive || !ref.current) return;
-      const spr = buildCustomSprite(custom, baseLook as any);
+      const spr = buildCustomSprite(merged, baseLook as any);
       const c = ref.current.getContext('2d')!;
       const loop = (t: number) => {
         c.clearRect(0, 0, 400, 140);
@@ -98,7 +100,7 @@ function Preview({ value, baseLook }: { value: RpgCharacter | null; baseLook: Rp
       alive = false;
       cancelAnimationFrame(raf);
     };
-  }, [value, baseLook]);
+  }, [value, baseLook, npcKey]);
   return (
     <canvas ref={ref} width={400} height={140} className="w-full max-w-[400px] rounded-lg border border-zinc-700" style={{ imageRendering: 'pixelated' }} />
   );
@@ -138,12 +140,14 @@ export default function CharacterEditor({
   baseLook,
   allowName,
   defaultName,
+  npcKey,
 }: {
   value: RpgCharacter | null;
   onChange: (v: RpgCharacter | null) => void;
   baseLook: RpgLook;
   allowName?: boolean;
   defaultName?: string;
+  npcKey?: string;
 }) {
   const v = value ?? {};
   const look: RpgLook = { ...baseLook, ...(v.look ?? {}) };
@@ -177,7 +181,7 @@ export default function CharacterEditor({
 
   return (
     <div className="space-y-4">
-      <Preview value={value} baseLook={baseLook} />
+      <Preview value={value} baseLook={baseLook} npcKey={npcKey} />
 
       {allowName && (
         <label className="block">

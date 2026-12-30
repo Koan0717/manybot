@@ -418,11 +418,23 @@ export default function RpgEndgame({
       {!loading && tab === 'raid' && raid && (
         <div className="space-y-3 text-sm">
           <div className="rounded-xl bg-zinc-950/70 border border-zinc-800 p-3 space-y-2">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div>
-                <div className="text-[11px] text-zinc-400">{raid.week_key} 週次レイド</div>
-                <div className="font-black text-base" style={{ color: raid.boss.color }}>{raid.boss.name}</div>
-                <div className="text-xs text-zinc-400">{raid.boss.desc}</div>
+            <div className="flex items-center justify-between flex-wrap gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                {raid.boss.image && (
+                  <img
+                    src={raid.boss.image}
+                    alt={raid.boss.name}
+                    className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl border border-zinc-700/80 bg-zinc-900/80 object-contain shrink-0"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                  />
+                )}
+                <div className="min-w-0">
+                  <div className="text-[11px] text-zinc-400">{raid.week_key} 週次レイド</div>
+                  <div className="font-black text-base" style={{ color: raid.boss.color }}>{raid.boss.name}</div>
+                  <div className="text-xs text-zinc-400">{raid.boss.desc}</div>
+                </div>
               </div>
               <div className="text-right text-xs">
                 <div>残りHP: <strong className="text-rose-300">{raid.cur_hp.toLocaleString('ja-JP')}</strong> / {raid.max_hp.toLocaleString('ja-JP')}</div>

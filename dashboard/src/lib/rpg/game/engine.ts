@@ -20,7 +20,17 @@ import {
 import { Dir, LOOKS, MAPS, MapDef, NpcDef, respawnPoint } from './maps';
 import { runNpc, runSign, runOpening } from './story';
 import { renderMap, type RenderedMap } from './mapRender';
-import { buildCustomSprite, spriteDrawSize, type CustomChar } from './custom';
+import {
+  buildCustomSprite,
+  calcBattleEnemySize,
+  calcFieldMonsterSize,
+  loadImage,
+  loadStaticNpc,
+  mergeStaticNpc,
+  spriteDrawSize,
+  type CustomChar,
+  type StaticNpcAssets,
+} from './custom';
 import { buildBattleBg, buildNightCastle, BG_H } from './battleBg';
 import type { RpgLearnedSpell, RpgProfileView } from '../server';
 import { GATHER_POINTS, type RpgRecipe } from '../crafting';
@@ -380,7 +390,11 @@ class DialogModal implements Modal {
       ctx.beginPath();
       ctx.rect(22, y - 112, 100, 100);
       ctx.clip();
-      if (face.portrait) ctx.drawImage(face.portrait, 24, y - 110, 96, 96);
+      if (face.portrait) {
+        ctx.imageSmoothingEnabled = face.portrait.width > 96;
+        ctx.drawImage(face.portrait, 24, y - 110, 96, 96);
+        ctx.imageSmoothingEnabled = false;
+      }
       ctx.restore();
     }
     if (this.speaker) {
@@ -429,6 +443,9 @@ interface ListOpts {
   promptRect?: { x: number; y: number; w: number; h: number };
   /** カーソルが動いたとき */
   onMove?: (i: number) => void;
+  /** 左側に出すプレビュー画像（レイドボスなど） */
+  previewImage?: HTMLImageElement | null;
+  previewBox?: { x: number; y: number; size: number };
 }
 
 class ListModal implements Modal {
@@ -471,7 +488,19 @@ class ListModal implements Modal {
     }
   }
   render(g: Game, ctx: CanvasRenderingContext2D) {
-    const { x, y, w, title, prompt, desc } = this.o;
+    const { x, y, w, title, prompt, desc, previewImage, previewBox } = this.o;
+    if (previewImage && previewBox && previewImage.naturalWidth > 0) {
+      const { x: px, y: py, size } = previewBox;
+      drawWindow(ctx, px, py, size, size);
+      const pad = 10;
+      const box = size - pad * 2;
+      const sc = Math.min(box / previewImage.naturalWidth, box / previewImage.naturalHeight);
+      const dw = Math.round(previewImage.naturalWidth * sc);
+      const dh = Math.round(previewImage.naturalHeight * sc);
+      ctx.imageSmoothingEnabled = sc < 1;
+      ctx.drawImage(previewImage, px + pad + Math.round((box - dw) / 2), py + pad + Math.round((box - dh) / 2), dw, dh);
+      ctx.imageSmoothingEnabled = false;
+    }
     if (prompt) {
       const r = this.o.promptRect ?? { x: 16, y: H - 150, w: W - 32, h: 136 };
       drawWindow(ctx, r.x, r.y, r.w, r.h);
@@ -935,6 +964,9 @@ export class Game {
 
   private tiles!: TileAtlas;
   private monsters: Record<string, HTMLCanvasElement> | null = null;
+  private staticMonstersStarted = false;
+  private staticNpcs = new Map<string, StaticNpcAssets>();
+  private staticNpcPending = new Map<string, Promise<void>>();
   private objects!: Record<string, HTMLCanvasElement>;
   private spriteCache = new Map<string, Sprite>();
   /** 会話中の相手（会話ウィンドウに顔を出す） */
@@ -985,8 +1017,23 @@ export class Game {
   }
 
   private getMonsters(): Record<string, HTMLCanvasElement> {
-    if (!this.monsters) this.monsters = buildMonsters();
+    if (!this.monsters) this.monsters = { ...buildMonsters() };
     return this.monsters;
+  }
+
+  /** dashboard/public/rpg/monsters/*.png を非同期読み込みし、あれば差し替える */
+  private loadStaticMonsters() {
+    if (this.staticMonstersStarted || typeof window === 'undefined' || typeof Image === 'undefined') return;
+    this.staticMonstersStarted = true;
+    const monsters = this.getMonsters();
+    Object.keys(monsters).forEach((key) => {
+      void loadImage(`/rpg/monsters/${key}.png`).then((img) => {
+        if (!img || this.destroyed || !this.monsters || img.naturalWidth <= 0) return;
+        const cv = makeCanvas(img.naturalWidth, img.naturalHeight);
+        cv.getContext('2d')!.drawImage(img, 0, 0);
+        this.monsters[key] = cv;
+      });
+    });
   }
 
   private async net<T>(fn: () => Promise<T>): Promise<T> {
@@ -1004,6 +1051,8 @@ export class Game {
   start() {
     this.tiles = buildTiles();
     this.objects = buildObjects();
+    this.loadStaticMonsters();
+    ['rio', 'mina', 'seira', 'examiner', 'headmaster'].forEach((k) => void this.ensureStaticNpc(k));
     this.warmTimer = setTimeout(() => {
       if (!this.destroyed) this.getMonsters();
     }, 50);
@@ -1298,14 +1347,53 @@ export class Game {
 
   // ───── マップ ─────
 
+  /** dashboard/public/rpg/npcs・portraits/{key}.png を読み込み、キャッシュと画面上のNPCを差し替える */
+  private ensureStaticNpc(key: string): Promise<void> {
+    if (typeof window === 'undefined' || typeof Image === 'undefined' || !/^[a-z0-9_]+$/i.test(key)) {
+      return Promise.resolve();
+    }
+    if (this.staticNpcs.has(key)) return Promise.resolve();
+    const pending = this.staticNpcPending.get(key);
+    if (pending) return pending;
+    const custom = this.o.npcs?.[key];
+    if (custom?.sprite || custom?.look) return Promise.resolve();
+    const p = loadStaticNpc(key)
+      .then((res) => {
+        this.staticNpcs.set(key, res);
+        if (this.destroyed || (!res.sprite && !res.portrait)) return;
+        const merged = mergeStaticNpc(this.o.npcs?.[key], res);
+        if (!merged) return;
+        const base = LOOKS[key] ?? LOOKS.student_a;
+        const prev = this.spriteCache.get(key);
+        const built = buildCustomSprite(merged, base);
+        this.spriteCache.set(key, built);
+        this.npcs.forEach((a) => {
+          if (!a.monster && a.npc?.look === key) {
+            a.sprite = built;
+          }
+        });
+        if (prev && this.talkSprite === prev) this.talkSprite = built;
+      })
+      .finally(() => {
+        this.staticNpcPending.delete(key);
+      });
+    this.staticNpcPending.set(key, p);
+    return p;
+  }
+
   private sprite(look: NpcDef['look']): Sprite {
     const key = typeof look === 'string' ? look : JSON.stringify(look);
     let s = this.spriteCache.get(key);
     if (!s) {
       const custom = typeof look === 'string' ? this.o.npcs?.[look] : undefined;
+      const staticNpc = typeof look === 'string' ? this.staticNpcs.get(look) : undefined;
+      const merged = typeof look === 'string' ? mergeStaticNpc(custom, staticNpc) : null;
       const base = typeof look === 'string' ? (LOOKS[look] ?? LOOKS.student_a) : look;
-      s = custom ? buildCustomSprite(custom, base) : buildPerson(base);
+      s = merged ? buildCustomSprite(merged, base) : buildPerson(base);
       this.spriteCache.set(key, s);
+      if (typeof look === 'string' && !staticNpc && !custom?.sprite && !custom?.look) {
+        void this.ensureStaticNpc(look);
+      }
     }
     return s;
   }
@@ -3599,6 +3687,7 @@ export class Game {
       return;
     }
     let cur: RaidView = view;
+    const raidImg = cur.boss.image ? await loadImage(cur.boss.image) : null;
     for (;;) {
       if (this.destroyed) return;
       const items: ListItem[] = [];
@@ -3619,9 +3708,11 @@ export class Game {
       const i = await this.list({
         title: `討伐戦レイド — ${cur.boss.name}`,
         items,
-        x: 64,
+        x: raidImg ? 220 : 64,
         y: 66,
-        w: 512,
+        w: raidImg ? 392 : 512,
+        previewImage: raidImg,
+        previewBox: raidImg ? { x: 28, y: 66, size: 176 } : undefined,
         cancel: true,
         prompt: `HP: ${cur.cur_hp.toLocaleString('ja-JP')} / ${cur.max_hp.toLocaleString('ja-JP')}${cur.defeated ? '（討伐済み！）' : ''}\nあなたの累計与ダメ: ${cur.my_damage.toLocaleString('ja-JP')}　残り出撃: ${cur.left_today}/${cur.daily_limit}\n支援仲間: ${alliesText}`,
         promptRect: { x: 32, y: H - 128, w: W - 64, h: 112 },
@@ -3795,6 +3886,7 @@ export class Game {
     const rankDef = COLOSSEUM_RANKS[Math.min(COLOSSEUM_RANKS.length - 1, Math.max(0, ab.rank_idx))];
     const champLooks = ['student_d', 'student_c', 'instructor', 'seira', 'arena_clerk', 'headmaster'];
     const champLook = champLooks[Math.min(champLooks.length - 1, Math.max(0, ab.rank_idx))];
+    await this.ensureStaticNpc(champLook);
     const foeImg = this.sprite(champLook)[0][0];
     const foe: BEnemy = {
       key: 'colosseum',
@@ -5345,10 +5437,11 @@ export class Game {
     const sy = Math.round(fy * T - cy);
     if (a.monster) {
       const img = this.getMonsters()[a.monster];
-      const sc = img.width >= 48 ? 1.5 : 2;
-      const w = img.width * sc;
+      const sz = calcFieldMonsterSize(a.monster, img.width, img.height);
       const bob = Math.round(Math.sin(this.time / 400) * 3);
-      ctx.drawImage(img, sx + T / 2 - w / 2, sy + T - w + bob, w, w);
+      ctx.imageSmoothingEnabled = sz.smooth;
+      ctx.drawImage(img, Math.round(sx + T / 2 - sz.w / 2), Math.round(sy + T - sz.h + bob), sz.w, sz.h);
+      ctx.imageSmoothingEnabled = false;
       return;
     }
     if (!a.sprite) return;
@@ -5373,7 +5466,11 @@ export class Game {
     const st = this.stats();
     drawWindow(ctx, 40, 30, W - 80, H - 60);
     const spr = this.player?.sprite ?? this.playerSprite(s.attr);
-    if (spr.portrait) ctx.drawImage(spr.portrait, 60, 44, 80, 80);
+    if (spr.portrait) {
+      ctx.imageSmoothingEnabled = spr.portrait.width > 80;
+      ctx.drawImage(spr.portrait, 60, 44, 80, 80);
+      ctx.imageSmoothingEnabled = false;
+    }
     text(ctx, s.name, 150, 56, '#ffffff', 26);
     const fac = this.o.profile?.faction;
     const facLabel = fac && fac !== 'none' ? FACTION_DEFS[fac].shortName : '学生';
@@ -5445,7 +5542,11 @@ export class Game {
       const lv = this.save.bonds[f];
       const y = 96 + i * 108;
       const spr = this.sprite(LOOKS[f] ? f : d.look);
-      if (spr.portrait) ctx.drawImage(spr.portrait, 60, y - 6, 64, 64);
+      if (spr.portrait) {
+        ctx.imageSmoothingEnabled = spr.portrait.width > 64;
+        ctx.drawImage(spr.portrait, 60, y - 6, 64, 64);
+        ctx.imageSmoothingEnabled = false;
+      }
       text(ctx, `${lv > 0 ? this.friendName(f) : '？？？'}　${lv > 0 ? d.title : ''}`, 140, y, '#ffffff', 20);
       text(ctx, `絆Lv ${lv}　${lv > 0 ? BOND_NAMES[lv] : 'まだ出会っていない'}`, 140, y + 28, '#c9b8ff', 18);
       for (let k = 0; k < 3; k++) text(ctx, k < lv ? '♥' : '♡', 420 + k * 26, y + 26, k < lv ? '#ff7aa8' : '#6a6090', 22);
@@ -5475,9 +5576,15 @@ export class Game {
     b.enemies.forEach((e, i) => {
       if (!e.alive && e.dying <= 0) return;
       const img = e.img ?? this.getMonsters()[e.def.sprite];
-      const sc = e.img ? 6 : img.width >= 48 ? 3.2 : b.enemies.length >= 3 ? 3.4 : 4;
-      const w = img.width * sc;
-      const h = img.height * sc;
+      const sz = calcBattleEnemySize({
+        isChar: !!e.img,
+        spriteKey: e.def.sprite,
+        enemyCount: b.enemies.length,
+        imgW: img.width,
+        imgH: img.height,
+      });
+      const w = sz.w;
+      const h = sz.h;
       const x = this.enemyX(i, b.enemies.length) - w / 2;
       const bob = Math.sin(this.time / 380 + i) * 4;
       const y = FLOOR - h + 8 + bob;
@@ -5492,6 +5599,7 @@ export class Game {
         ctx.ellipse(x + w / 2, FLOOR + 2, w / 2, 12, 0, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.imageSmoothingEnabled = sz.smooth;
       ctx.drawImage(img, Math.round(x), Math.round(y), w, h);
       ctx.restore();
       if (e.alive) {

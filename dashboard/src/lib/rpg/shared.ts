@@ -378,6 +378,7 @@ export const RPG_NPC_CHARACTERS: { key: string; label: string; name?: string }[]
   { key: 'applicant', label: '受験生', name: '受験生' },
   { key: 'vendor', label: '屋台の先輩', name: '屋台の先輩' },
   { key: 'vendor2', label: '屋台の先輩2', name: '屋台の先輩' },
+  { key: 'arena_clerk', label: '闘技場の受付', name: '闘技場の受付' },
   { key: 'musician', label: '楽士' },
   { key: 'guild_clerk', label: 'ギルドの受付', name: 'ギルド受付リナ' },
   { key: 'forge_master', label: '精錬所の鍛冶師', name: '鍛冶師ガルド' },
