@@ -3,7 +3,7 @@ import { buildEndgameFighter } from './endgame';
 import { unlockedFactionSpells } from './factions';
 import { fakePool } from './fakePool';
 import { BASE_ITEM_DEFS } from './items';
-import { calcRaidMaxHp, raidBossForWeek, simulateRaidAttack } from './raid';
+import { calcRaidMaxHp, RAID_BOSSES, raidBossForWeek, simulateRaidAttack } from './raid';
 import { handleRaidAction } from './raidServer';
 import { DEFAULT_RPG_SETTINGS } from './shared';
 import { EMPTY_ALLOC } from './stats';
@@ -14,6 +14,9 @@ describe('討伐戦レイド (raid.ts)', () => {
     expect(b1.id).toBeTruthy();
     expect(calcRaidMaxHp(1)).toBe(30000);
     expect(calcRaidMaxHp(100)).toBe(500000);
+    for (const boss of RAID_BOSSES) {
+      expect(boss.image).toMatch(/^\/rpg\/raids\/[a-z0-9_]+\.png$/i);
+    }
   });
 
   it('支援パーティに光・土が含まれると第3弾パーティ特権が両方発動し、ボス専用アイテムも使える', () => {

@@ -30,6 +30,7 @@ export interface RaidBossDef {
   name: string;
   title: string;
   color: string;
+  image: string;
   atk: number;
   def: number;
   mag: number;
@@ -43,6 +44,7 @@ export const RAID_BOSSES: RaidBossDef[] = [
     name: '星喰いの巨竜・アストラ',
     title: '星辰を呑む古竜',
     color: '#ff6a3d',
+    image: '/rpg/raids/raid_astra.png',
     atk: 42,
     def: 18,
     mag: 44,
@@ -53,6 +55,7 @@ export const RAID_BOSSES: RaidBossDef[] = [
     name: '虚無の王ノクス・覚醒',
     title: '深淵より蘇りし虚無',
     color: '#a855f7',
+    image: '/rpg/raids/raid_nox.png',
     atk: 38,
     def: 20,
     mag: 48,
@@ -64,6 +67,7 @@ export const RAID_BOSSES: RaidBossDef[] = [
     name: '氷獄の魔神・グラキエス',
     title: '絶対零度の守護者',
     color: '#7dd3fc',
+    image: '/rpg/raids/raid_glacies.png',
     atk: 40,
     def: 26,
     mag: 38,
@@ -75,6 +79,7 @@ export const RAID_BOSSES: RaidBossDef[] = [
     name: '雷帝ヴァルキリー',
     title: '蒼雷を纏う戦乙女',
     color: '#fde047',
+    image: '/rpg/raids/raid_valkyrie.png',
     atk: 46,
     def: 16,
     mag: 42,

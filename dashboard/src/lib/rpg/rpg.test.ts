@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { TILE_INFO } from './game/art';
 import { templateRows } from './game/chars';
@@ -319,5 +321,22 @@ describe('闘技場のマップ', () => {
     expect(MAPS.training.warps.some((w) => w.to === 'arena')).toBe(true);
     expect(arena.warps.some((w) => w.to === 'training')).toBe(true);
     expect(arena.encounter).toBeUndefined();
+  });
+});
+
+describe('RPG 静的ドット絵アセット', () => {
+  it('RPG_NPC_CHARACTERS に arena_clerk が含まれる', () => {
+    expect(RPG_NPC_CHARACTERS.some((c) => c.key === 'arena_clerk')).toBe(true);
+  });
+
+  it('dashboard/public/rpg/ に 53 枚の PNG アセットが配置されている', () => {
+    const base = path.resolve(process.cwd(), 'public/rpg');
+    const countPng = (dir: string) => fs.readdirSync(path.join(base, dir)).filter((f) => f.endsWith('.png')).length;
+    expect(countPng('npcs')).toBe(18);
+    expect(countPng('portraits')).toBe(18);
+    expect(countPng('monsters')).toBe(13);
+    expect(countPng('raids')).toBe(4);
+    expect(fs.existsSync(path.join(base, 'npcs/arena_clerk.png'))).toBe(true);
+    expect(fs.existsSync(path.join(base, 'portraits/arena_clerk.png'))).toBe(true);
   });
 });
