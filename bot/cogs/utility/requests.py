@@ -14,11 +14,41 @@ from helpers import (
 from .tickets import TicketControlView
 
 
-def resolve_stamp_price(panel: dict | None, staff_user_id: int) -> int:
-    """スタンプチケットの担当者ごとの料金を解決する。"""
+def find_stamp_price_item(panel: dict | None, item_id: str | None) -> dict | None:
+    """panel の stamp_price_items から item_id に一致する項目辞書を返す。"""
+    if not panel or not item_id:
+        return None
+    items = panel.get("stamp_price_items") or []
+    if not isinstance(items, list):
+        return None
+    for entry in items:
+        if isinstance(entry, dict) and str(entry.get("id") or "") == str(item_id):
+            return entry
+    return None
+
+
+def resolve_stamp_price(panel: dict | None, staff_user_id: int, item_id: str | None = None) -> int:
+    """スタンプチケットの料金（項目指定時は項目基本料金および担当者×項目個別上書き）を解決する。"""
     if not panel:
         return 0
     mode = panel.get("stamp_price_mode", "uniform")
+    item = find_stamp_price_item(panel, item_id)
+    if item is not None:
+        try:
+            base_item_price = max(0, int(item.get("price") or 0))
+        except (TypeError, ValueError):
+            base_item_price = 0
+        if mode == "per_staff":
+            staff_item_prices = panel.get("stamp_staff_item_prices") or {}
+            if isinstance(staff_item_prices, dict):
+                item_map = staff_item_prices.get(str(staff_user_id))
+                if isinstance(item_map, dict) and str(item.get("id")) in item_map:
+                    try:
+                        return max(0, int(item_map[str(item.get("id"))]))
+                    except (TypeError, ValueError):
+                        pass
+        return base_item_price
+
     try:
         default_price = max(0, int(panel.get("stamp_default_price") or 0))
     except (TypeError, ValueError):
@@ -39,13 +69,56 @@ def resolve_stamp_effective_price(
     panel: dict | None,
     staff_user_id: int,
     is_first_free_eligible: bool = False,
+    item_id: str | None = None,
 ) -> tuple[int, int, bool]:
     """(実際に支払う金額, 通常料金, 初回無料が適用されたか) を返す。"""
-    base_price = resolve_stamp_price(panel, staff_user_id)
+    base_price = resolve_stamp_price(panel, staff_user_id, item_id=item_id)
     first_free_enabled = bool(panel.get("stamp_first_free_enabled")) if panel else False
-    first_free_applied = bool(is_first_free_eligible and first_free_enabled and base_price > 0)
+    item = find_stamp_price_item(panel, item_id)
+    item_allows_first_free = True if item is None else (item.get("first_free_eligible", True) is not False)
+    first_free_applied = bool(
+        is_first_free_eligible and first_free_enabled and item_allows_first_free and base_price > 0
+    )
     effective_price = 0 if first_free_applied else base_price
     return effective_price, base_price, first_free_applied
+
+
+def _format_item_option_description(
+    panel: dict | None,
+    item: dict,
+    currency_name: str,
+    is_first_free_eligible: bool,
+) -> str:
+    """項目選択セレクトボックスの説明文を作成する。"""
+    try:
+        base_price = max(0, int(item.get("price") or 0))
+    except (TypeError, ValueError):
+        base_price = 0
+    first_free_enabled = bool(panel.get("stamp_first_free_enabled")) if panel else False
+    item_allows_free = item.get("first_free_eligible", True) is not False
+    item_id = str(item.get("id") or "")
+
+    has_staff_override = False
+    if panel and panel.get("stamp_price_mode") == "per_staff":
+        staff_item_prices = panel.get("stamp_staff_item_prices") or {}
+        if isinstance(staff_item_prices, dict):
+            has_staff_override = any(
+                isinstance(m, dict) and item_id in m for m in staff_item_prices.values()
+            )
+
+    if has_staff_override:
+        if first_free_enabled and is_first_free_eligible and item_allows_free:
+            return f"初回無料対象 | 基本 {base_price:,}{currency_name}（担当者により異なる）"[:100]
+        if first_free_enabled and is_first_free_eligible and not item_allows_free:
+            return f"基本 {base_price:,}{currency_name}（担当者により異なる）（初回無料対象外）"[:100]
+        return f"基本 {base_price:,}{currency_name}（担当者により異なる）"[:100]
+
+    if first_free_enabled and is_first_free_eligible and item_allows_free and base_price > 0:
+        return f"初回無料（通常 {base_price:,}{currency_name}）"[:100]
+    if base_price > 0:
+        suffix = "（初回無料対象外）" if (first_free_enabled and is_first_free_eligible and not item_allows_free) else ""
+        return f"料金: {base_price:,}{currency_name}{suffix}"[:100]
+    return "料金: 無料"
 
 
 class EmblemConfirmView(discord.ui.View):
@@ -60,6 +133,8 @@ class EmblemConfirmView(discord.ui.View):
         original_price: int | None = None,
         first_free_applied: bool = False,
         panel_id: int | None = None,
+        item_id: str | None = None,
+        item_name: str | None = None,
     ):
         super().__init__(timeout=120)
         self.target_member = target_member
@@ -69,6 +144,8 @@ class EmblemConfirmView(discord.ui.View):
         self.original_price = self.price if original_price is None else max(0, int(original_price or 0))
         self.first_free_applied = bool(first_free_applied)
         self.panel_id = panel_id
+        self.item_id = item_id
+        self.item_name = item_name
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.requester_id:
@@ -94,6 +171,8 @@ class EmblemConfirmView(discord.ui.View):
                 original_price=self.original_price,
                 first_free_applied=self.first_free_applied,
                 panel_id=self.panel_id,
+                item_id=self.item_id,
+                item_name=self.item_name,
             )
         )
 
@@ -121,8 +200,11 @@ class EmblemRequestModal(discord.ui.Modal, title='スタンプ制作依頼'):
         original_price: int | None = None,
         first_free_applied: bool = False,
         panel_id: int | None = None,
+        item_id: str | None = None,
+        item_name: str | None = None,
     ):
-        super().__init__()
+        modal_title = f"{item_name}の制作依頼"[:45] if item_name else "スタンプ制作依頼"
+        super().__init__(title=modal_title)
         self.target_member = target_member
         self.price = max(0, int(price or 0))
         self.currency_name = currency_name or "コイン"
@@ -130,6 +212,8 @@ class EmblemRequestModal(discord.ui.Modal, title='スタンプ制作依頼'):
         self.original_price = self.price if original_price is None else max(0, int(original_price or 0))
         self.first_free_applied = bool(first_free_applied)
         self.panel_id = panel_id
+        self.item_id = item_id
+        self.item_name = item_name
 
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
@@ -142,12 +226,18 @@ class EmblemRequestModal(discord.ui.Modal, title='スタンプ制作依頼'):
         ticket_created = False
         paid_to_bot_id = None
         bot_mention = bot.user.mention if getattr(bot, "user", None) else "BOT"
+        usage_item_kwargs = (
+            {"item_id": self.item_id, "item_name": self.item_name}
+            if (self.item_id or self.item_name)
+            else {}
+        )
         if self.payment_enabled and self.first_free_applied:
             claimed_usage_id = await database.claim_stamp_ticket_first_free(
                 guild.id,
                 interaction.user.id,
                 panel_id=self.panel_id,
                 staff_user_id=self.target_member.id,
+                **usage_item_kwargs,
             )
             if claimed_usage_id is None:
                 return await interaction.followup.send(
@@ -234,9 +324,12 @@ class EmblemRequestModal(discord.ui.Modal, title='スタンプ制作依頼'):
                 fee_text = f"{self.price:,} {self.currency_name}（支払い済み / 支払先: {bot_mention}）"
             else:
                 fee_text = f"{self.price:,} {self.currency_name}" if self.price > 0 else "無料"
+            embed_title = f"🎨 {self.item_name}制作依頼チケット"[:256] if self.item_name else "🎨 スタンプ制作依頼チケット"
+            item_line = f"**依頼種類:** {self.item_name}\n" if self.item_name else ""
             embed = discord.Embed(
-                title="🎨 スタンプ制作依頼チケット",
+                title=embed_title,
                 description=(
+                    f"{item_line}"
                     f"**依頼者:** {interaction.user.mention}\n"
                     f"**担当者:** {self.target_member.mention}\n"
                     f"**料金:** {fee_text}\n\n"
@@ -269,6 +362,7 @@ class EmblemRequestModal(discord.ui.Modal, title='スタンプ制作依頼'):
                         price_paid=self.price if charged else 0,
                         used_first_free=False,
                         channel_id=ticket_channel.id,
+                        **usage_item_kwargs,
                     )
                 except Exception as log_err:
                     print(f"[StampTicket] failed to record usage: {log_err}")
@@ -315,13 +409,81 @@ class EmblemRequestModal(discord.ui.Modal, title='スタンプ制作依頼'):
             await interaction.followup.send(f"❌ エラーが発生しました: {e}", ephemeral=True)
 
 
-class EmblemSelectView(discord.ui.View):
+class EmblemItemSelectView(discord.ui.View):
+    """制作項目（ポスター・ヘッダー等）を選択するビュー。"""
+
     def __init__(self, bot, guild, panel: dict | None = None, is_first_free_eligible: bool = False):
         super().__init__(timeout=60)
+        self.bot = bot
+        self.guild = guild
+        self.panel = panel
+        self.is_first_free_eligible = bool(is_first_free_eligible)
+        self.currency_name = get_setting(bot, "CURRENCY_NAME", guild.id) or "コイン"
+        raw_items = (panel.get("stamp_price_items") or []) if panel else []
+        self.items = [
+            it for it in raw_items
+            if isinstance(it, dict) and str(it.get("id") or "") and str(it.get("name") or "").strip()
+        ][:25]
+
+        options = [
+            discord.SelectOption(
+                label=str(it["name"])[:100],
+                value=str(it["id"])[:100],
+                description=_format_item_option_description(
+                    self.panel, it, self.currency_name, self.is_first_free_eligible
+                ),
+            )
+            for it in self.items
+        ]
+        self.item_select = discord.ui.Select(
+            placeholder="依頼する種類（項目）を選択してください...",
+            options=options,
+        )
+        self.item_select.callback = self._select_callback
+        self.add_item(self.item_select)
+
+    async def _select_callback(self, interaction: discord.Interaction):
+        try:
+            selected_id = str(interaction.data["values"][0])
+            selected_item = next((it for it in self.items if str(it["id"]) == selected_id), None)
+            if not selected_item:
+                await interaction.response.send_message("選択された項目が見つかりませんでした。", ephemeral=True)
+                return
+            view = EmblemSelectView(
+                self.bot,
+                self.guild,
+                panel=self.panel,
+                is_first_free_eligible=self.is_first_free_eligible,
+                selected_item=selected_item,
+            )
+            await interaction.response.edit_message(
+                content=f"種類: **{selected_item['name']}**\n担当者を選択してください：",
+                view=view,
+            )
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message(f"❌ エラーが発生しました: {e}", ephemeral=True)
+
+
+class EmblemSelectView(discord.ui.View):
+    def __init__(
+        self,
+        bot,
+        guild,
+        panel: dict | None = None,
+        is_first_free_eligible: bool = False,
+        selected_item: dict | None = None,
+    ):
+        super().__init__(timeout=60)
+        self.bot = bot
+        self.guild = guild
         self.panel = panel
         self.panel_id = panel.get("id") if panel else None
         self.payment_enabled = bool(panel.get("stamp_payment_enabled")) if panel else False
         self.is_first_free_eligible = bool(is_first_free_eligible)
+        self.selected_item = selected_item
+        self.selected_item_id = str(selected_item.get("id")) if selected_item and selected_item.get("id") else None
+        self.selected_item_name = str(selected_item.get("name")) if selected_item and selected_item.get("name") else None
         self.currency_name = get_setting(bot, "CURRENCY_NAME", guild.id) or "コイン"
 
         master_role_ids = get_setting(bot, "EMBLEM_MASTER_ROLE_IDS", guild.id) or []
@@ -357,7 +519,10 @@ class EmblemSelectView(discord.ui.View):
         for member in sorted(member_set, key=lambda m: m.display_name):
             if self.payment_enabled:
                 effective_price, base_price, first_free_applied = resolve_stamp_effective_price(
-                    self.panel, member.id, self.is_first_free_eligible
+                    self.panel,
+                    member.id,
+                    self.is_first_free_eligible,
+                    item_id=self.selected_item_id,
                 )
                 if first_free_applied:
                     price_label = f"料金: 初回無料（通常 {base_price:,}{self.currency_name}）"
@@ -384,6 +549,30 @@ class EmblemSelectView(discord.ui.View):
             self.master_select.callback = self._select_callback
             self.add_item(self.master_select)
 
+        if self.selected_item is not None:
+            self.back_button = discord.ui.Button(
+                label="← 種類を選び直す",
+                style=discord.ButtonStyle.secondary,
+            )
+            self.back_button.callback = self._back_to_items_callback
+            self.add_item(self.back_button)
+
+    async def _back_to_items_callback(self, interaction: discord.Interaction):
+        try:
+            view = EmblemItemSelectView(
+                self.bot,
+                self.guild,
+                panel=self.panel,
+                is_first_free_eligible=self.is_first_free_eligible,
+            )
+            await interaction.response.edit_message(
+                content="依頼する種類（項目）を選択してください：",
+                view=view,
+            )
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message(f"❌ エラーが発生しました: {e}", ephemeral=True)
+
     async def _select_callback(self, interaction: discord.Interaction):
         try:
             user_id = int(interaction.data['values'][0])
@@ -399,16 +588,39 @@ class EmblemSelectView(discord.ui.View):
 
             if not self.payment_enabled:
                 await interaction.response.send_modal(
-                    EmblemRequestModal(target_member, payment_enabled=False, panel_id=self.panel_id)
+                    EmblemRequestModal(
+                        target_member,
+                        payment_enabled=False,
+                        panel_id=self.panel_id,
+                        item_id=self.selected_item_id,
+                        item_name=self.selected_item_name,
+                    )
                 )
                 return
 
             effective_price, base_price, first_free_applied = resolve_stamp_effective_price(
-                self.panel, target_member.id, self.is_first_free_eligible
+                self.panel,
+                target_member.id,
+                self.is_first_free_eligible,
+                item_id=self.selected_item_id,
             )
             currency = self.currency_name
+            item_prefix = f"種類: **{self.selected_item_name}**\n" if self.selected_item_name else ""
+            not_eligible_note = (
+                "\n※ この項目は初回無料の対象外です。"
+                if (
+                    self.selected_item is not None
+                    and self.panel
+                    and bool(self.panel.get("stamp_first_free_enabled"))
+                    and self.is_first_free_eligible
+                    and self.selected_item.get("first_free_eligible", True) is False
+                    and effective_price > 0
+                )
+                else ""
+            )
             if first_free_applied:
                 msg = (
+                    f"{item_prefix}"
                     f"担当者: **{target_member.display_name}**\n"
                     f"**初回無料**が適用されます！（通常 {base_price:,}{currency} → **無料**）\n"
                     f"依頼を進めますか？"
@@ -416,12 +628,14 @@ class EmblemSelectView(discord.ui.View):
             elif effective_price > 0:
                 bot_mention = interaction.client.user.mention if getattr(interaction.client, "user", None) else "BOT"
                 msg = (
+                    f"{item_prefix}"
                     f"担当者: **{target_member.display_name}**\n"
                     f"**{effective_price:,}{currency}**かかりますがよろしいでしょうか？\n"
-                    f"（支払先: {bot_mention}）"
+                    f"（支払先: {bot_mention}）{not_eligible_note}"
                 )
             else:
                 msg = (
+                    f"{item_prefix}"
                     f"担当者: **{target_member.display_name}**\n"
                     f"料金は**無料（0{currency}）**です。依頼を進めますか？"
                 )
@@ -433,6 +647,8 @@ class EmblemSelectView(discord.ui.View):
                 original_price=base_price,
                 first_free_applied=first_free_applied,
                 panel_id=self.panel_id,
+                item_id=self.selected_item_id,
+                item_name=self.selected_item_name,
             )
             await interaction.response.edit_message(content=msg, view=confirm_view)
         except Exception as e:
@@ -452,13 +668,23 @@ class EmblemRequestPanelView(discord.ui.View):
             is_first_free_eligible = False
             if panel and panel.get("stamp_payment_enabled") and panel.get("stamp_first_free_enabled"):
                 is_first_free_eligible = not await database.has_used_stamp_ticket(interaction.guild.id, interaction.user.id)
-            view = EmblemSelectView(
-                interaction.client,
-                interaction.guild,
-                panel=panel,
-                is_first_free_eligible=is_first_free_eligible,
-            )
-            await interaction.followup.send("担当者を選択してください：", view=view, ephemeral=True)
+            items = (panel.get("stamp_price_items") or []) if panel else []
+            if panel and panel.get("stamp_payment_enabled") and any(isinstance(it, dict) and it.get("id") and it.get("name") for it in items):
+                view = EmblemItemSelectView(
+                    interaction.client,
+                    interaction.guild,
+                    panel=panel,
+                    is_first_free_eligible=is_first_free_eligible,
+                )
+                await interaction.followup.send("依頼する種類（項目）を選択してください：", view=view, ephemeral=True)
+            else:
+                view = EmblemSelectView(
+                    interaction.client,
+                    interaction.guild,
+                    panel=panel,
+                    is_first_free_eligible=is_first_free_eligible,
+                )
+                await interaction.followup.send("担当者を選択してください：", view=view, ephemeral=True)
         except Exception as e:
             if not interaction.response.is_done():
                 await interaction.response.send_message(f"❌ エラーが発生しました: {e}", ephemeral=True)
