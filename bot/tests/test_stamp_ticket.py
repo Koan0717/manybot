@@ -455,3 +455,169 @@ def test_modal_submit_payment_off_records_zero_usage(monkeypatch):
 
     assert transfer_called is False
     assert recorded == [(100, 999, 7, 10, 0, False, 779)]
+
+
+# --- Item-based pricing & selection flow --------------------------------------
+
+def test_resolve_stamp_item_price_and_first_free():
+    panel_uniform = _sample_panel(
+        stamp_price_mode="uniform",
+        stamp_default_price=300,
+        stamp_first_free_enabled=True,
+        stamp_price_items=[
+            {"id": "stamp", "name": "スタンプ", "price": 500, "first_free_eligible": True},
+            {"id": "poster", "name": "ポスター", "price": 1000, "first_free_eligible": False},
+        ],
+        stamp_staff_item_prices={"10": {"poster": 1500}},
+    )
+    assert req.resolve_stamp_price(panel_uniform, 10, item_id="poster") == 1000
+    assert req.resolve_stamp_effective_price(panel_uniform, 10, True, item_id="stamp") == (0, 500, True)
+    assert req.resolve_stamp_effective_price(panel_uniform, 10, True, item_id="poster") == (1000, 1000, False)
+
+    panel_per_staff = _sample_panel(
+        stamp_price_mode="per_staff",
+        stamp_default_price=300,
+        stamp_first_free_enabled=True,
+        stamp_price_items=[
+            {"id": "stamp", "name": "スタンプ", "price": 500, "first_free_eligible": True},
+            {"id": "poster", "name": "ポスター", "price": 1000, "first_free_eligible": False},
+        ],
+        stamp_staff_item_prices={"10": {"stamp": 700, "poster": 0}, "20": {"poster": 1500}},
+    )
+    assert req.resolve_stamp_price(panel_per_staff, 10, item_id="stamp") == 700
+    assert req.resolve_stamp_price(panel_per_staff, 10, item_id="poster") == 0
+    assert req.resolve_stamp_price(panel_per_staff, 20, item_id="poster") == 1500
+    assert req.resolve_stamp_price(panel_per_staff, 30, item_id="poster") == 1000
+    assert req.resolve_stamp_effective_price(panel_per_staff, 10, True, item_id="stamp") == (0, 700, True)
+    assert req.resolve_stamp_effective_price(panel_per_staff, 20, True, item_id="poster") == (1500, 1500, False)
+    assert req.resolve_stamp_effective_price(panel_per_staff, 10, True, item_id="poster") == (0, 0, False)
+
+
+def test_item_select_flow_back_button_confirm_embed_and_db_record(monkeypatch):
+    staff_a = _make_member(10, name="staff_a", display_name="絵師A", role_ids=(300,))
+    staff_b = _make_member(20, name="staff_b", display_name="絵師B", role_ids=(300,))
+    role = FakeRole(300, "製作者")
+    role.members = [staff_a, staff_b]
+    ticket_ch = FakeChannel(id=888)
+    guild = _make_guild(100, members=[staff_a, staff_b], roles=[role], created_channel=ticket_ch)
+    bot = FakeBot({100: {"CURRENCY_NAME": "コイン", "EMBLEM_MASTER_ROLE_IDS": [300]}})
+    bot.user = _make_member(1, display_name="ManyBot")
+    user = _make_member(999, name="buyer", display_name="依頼者")
+
+    panel = _sample_panel(
+        stamp_price_mode="per_staff",
+        stamp_first_free_enabled=True,
+        stamp_price_items=[
+            {"id": "stamp", "name": "スタンプ", "price": 500, "first_free_eligible": True},
+            {"id": "poster", "name": "ポスター", "price": 1000, "first_free_eligible": False},
+        ],
+        stamp_staff_item_prices={"10": {"poster": 1500}},
+    )
+
+    async def fake_get_panel(guild_id, channel_id):
+        return panel
+
+    async def fake_has_used(guild_id, user_id):
+        return False
+
+    transferred = []
+    recorded = []
+
+    async def fake_transfer(guild_id, sender_id, receiver_id, amount, source="pay"):
+        transferred.append((guild_id, sender_id, receiver_id, amount, source))
+        return True
+
+    async def fake_get_balance(guild_id, user_id):
+        return 5000
+
+    async def fake_record(
+        guild_id,
+        user_id,
+        panel_id=None,
+        staff_user_id=None,
+        price_paid=0,
+        used_first_free=False,
+        channel_id=None,
+        item_id=None,
+        item_name=None,
+    ):
+        recorded.append((guild_id, user_id, panel_id, staff_user_id, price_paid, used_first_free, channel_id, item_id, item_name))
+        return 42
+
+    monkeypatch.setattr(database, "get_stamp_ticket_panel", fake_get_panel)
+    monkeypatch.setattr(database, "has_used_stamp_ticket", fake_has_used)
+    monkeypatch.setattr(database, "transfer_balance", fake_transfer)
+    monkeypatch.setattr(database, "get_balance", fake_get_balance)
+    monkeypatch.setattr(database, "record_stamp_ticket_usage", fake_record)
+
+    # 1. パネルボタン押下 -> 項目選択ビュー
+    inter = _make_interaction(bot, guild, user)
+    run(req.EmblemRequestPanelView().request_button.callback(inter))
+    sent_text, sent_kwargs = inter.followup.sent[0]
+    assert sent_text == "依頼する種類（項目）を選択してください："
+    item_view = sent_kwargs["view"]
+    assert isinstance(item_view, req.EmblemItemSelectView)
+    item_descs = {opt.value: opt.description for opt in item_view.item_select.options}
+    assert "初回無料（通常 500コイン）" in item_descs["stamp"]
+    assert "基本 1,000コイン（担当者により異なる）（初回無料対象外）" == item_descs["poster"]
+
+    # 2. ポスターを選択 -> 担当者選択ビュー（戻るボタン付き）
+    item_inter = _make_interaction(bot, guild, user, data={"values": ["poster"]})
+    run(item_view._select_callback(item_inter))
+    assert "種類: **ポスター**" in item_inter.response.edited[0]["content"]
+    select_view = item_inter.response.edited[0]["view"]
+    assert isinstance(select_view, req.EmblemSelectView)
+    assert hasattr(select_view, "back_button")
+    staff_descs = {opt.value: opt.description for opt in select_view.master_select.options}
+    assert staff_descs["10"] == "料金: 1,500コイン | @staff_a"
+    assert staff_descs["20"] == "料金: 1,000コイン | @staff_b"
+
+    # 3. 戻るボタンで項目選択ビューに戻れる
+    back_inter = _make_interaction(bot, guild, user)
+    run(select_view.back_button.callback(back_inter))
+    assert isinstance(back_inter.response.edited[0]["view"], req.EmblemItemSelectView)
+
+    # 4. 絵師Aを選択 -> 確認画面に種類名と初回無料対象外の注記
+    sel_inter = _make_interaction(bot, guild, user, data={"values": ["10"]})
+    run(select_view._select_callback(sel_inter))
+    confirm_msg = sel_inter.response.edited[0]["content"]
+    assert "種類: **ポスター**" in confirm_msg
+    assert "1,500コイン" in confirm_msg
+    assert "※ この項目は初回無料の対象外です。" in confirm_msg
+    confirm_view = sel_inter.response.edited[0]["view"]
+    assert confirm_view.item_id == "poster"
+    assert confirm_view.item_name == "ポスター"
+
+    # 5. 確定 -> モーダル -> 送信 -> Embed & DB 記録確認
+    confirm_inter = _make_interaction(bot, guild, user)
+    run(confirm_view.confirm_button.callback(confirm_inter))
+    modal = confirm_inter.response.modals[0]
+    assert modal.title == "ポスターの制作依頼"
+    modal.details._value = "イベントポスターをお願いします"
+    submit_inter = _make_interaction(bot, guild, user)
+    run(modal.on_submit(submit_inter))
+
+    assert transferred == [(100, 999, 1, 1500, "stamp_ticket")]
+    assert recorded == [(100, 999, 7, 10, 1500, False, 888, "poster", "ポスター")]
+    embed = ticket_ch.sent[0][1]["embed"]
+    assert embed.title == "🎨 ポスター制作依頼チケット"
+    assert "**依頼種類:** ポスター" in embed.description
+
+
+def test_panel_parsers_in_database_panels():
+    from database import panels as db_panels
+
+    items = db_panels._parse_stamp_price_items(
+        '[{"id":"poster","name":" ポスター ","price":"1000.9"},{"id":"bad id!","name":"ヘッダー","price":-5,"first_free_eligible":false},{"name":" "}]'
+    )
+    assert items == [
+        {"id": "poster", "name": "ポスター", "price": 1000, "first_free_eligible": True},
+        {"id": "item_2", "name": "ヘッダー", "price": 0, "first_free_eligible": False},
+    ]
+
+    staff_item_prices = db_panels._parse_stamp_staff_item_prices(
+        '{"10":{"poster":1500,"header":0,"bad id!":200,"neg":-1},"abc":{"poster":500}}'
+    )
+    assert staff_item_prices == {
+        "10": {"poster": 1500, "header": 0},
+    }

@@ -231,6 +231,223 @@ export function resolveEffectiveStampPrice(
   };
 }
 
+export const MAX_STAMP_PRICE_ITEMS = 25;
+
+export const STAMP_PRICE_ITEM_PRESETS = [
+  { name: 'スタンプ', price: 500 },
+  { name: 'ポスター', price: 1000 },
+  { name: 'ヘッダー', price: 800 },
+  { name: 'アイコン', price: 500 },
+] as const;
+
+export interface StampPriceItem {
+  id: string;
+  name: string;
+  price: number;
+  first_free_eligible: boolean;
+}
+
+export type StampStaffItemPrices = Record<string, Record<string, number>>;
+
+export const newStampPriceItemId = (): string =>
+  `item_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+export const newStampPriceItem = (
+  name = '',
+  price = 0,
+  firstFreeEligible = true
+): StampPriceItem => ({
+  id: newStampPriceItemId(),
+  name,
+  price: normalizeStampPrice(price),
+  first_free_eligible: Boolean(firstFreeEligible),
+});
+
+function makeUniqueStampItemId(rawId: unknown, index: number, usedIds: Set<string>): string {
+  const candidate = String(rawId || '');
+  const base = /^[A-Za-z0-9_-]{1,40}$/.test(candidate) ? candidate : `item_${index + 1}`;
+  let unique = base;
+  let suffix = 1;
+  while (usedIds.has(unique)) {
+    const tag = `_${suffix++}`;
+    unique = `${base.slice(0, 40 - tag.length)}${tag}`;
+  }
+  usedIds.add(unique);
+  return unique;
+}
+
+export function normalizeStampPriceItems(raw: unknown): StampPriceItem[] {
+  let parsed = raw;
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(parsed)) return [];
+
+  const items: StampPriceItem[] = [];
+  const usedIds = new Set<string>();
+  for (let i = 0; i < parsed.length && items.length < MAX_STAMP_PRICE_ITEMS; i++) {
+    const entry = parsed[i] as any;
+    if (!entry || typeof entry !== 'object') continue;
+    const name = String(entry.name || '').trim().slice(0, 80);
+    if (!name) continue;
+    const id = makeUniqueStampItemId(entry.id, i, usedIds);
+    items.push({
+      id,
+      name,
+      price: normalizeStampPrice(entry.price),
+      first_free_eligible: entry.first_free_eligible !== false,
+    });
+  }
+  return items;
+}
+
+export function cleanStampPriceItems(raw: unknown): {
+  items: StampPriceItem[];
+  error?: string;
+} {
+  let parsed = raw;
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return { items: [] };
+    }
+  }
+  if (!Array.isArray(parsed)) return { items: [] };
+
+  const list = parsed.slice(0, MAX_STAMP_PRICE_ITEMS);
+  const items: StampPriceItem[] = [];
+  const usedIds = new Set<string>();
+  const usedNames = new Set<string>();
+
+  for (let i = 0; i < list.length; i++) {
+    const entry = list[i] as any;
+    if (!entry || typeof entry !== 'object') continue;
+    const name = String(entry.name || '').trim().slice(0, 80);
+    if (!name) {
+      return { items, error: `項目${i + 1} の名前を入力してください` };
+    }
+    if (usedNames.has(name)) {
+      return { items, error: `項目名「${name}」が重複しています` };
+    }
+    usedNames.add(name);
+    const id = makeUniqueStampItemId(entry.id, i, usedIds);
+    items.push({
+      id,
+      name,
+      price: normalizeStampPrice(entry.price),
+      first_free_eligible: entry.first_free_eligible !== false,
+    });
+  }
+  return { items };
+}
+
+export function normalizeStampStaffItemPrices(
+  raw: unknown,
+  allowedItemIds?: Set<string>
+): StampStaffItemPrices {
+  let parsed = raw;
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return {};
+  }
+
+  const out: StampStaffItemPrices = {};
+  for (const [rawStaffId, itemMap] of Object.entries(parsed as Record<string, unknown>)) {
+    const staffId = String(rawStaffId).trim();
+    if (!/^\d+$/.test(staffId)) continue;
+    if (!itemMap || typeof itemMap !== 'object' || Array.isArray(itemMap)) continue;
+    const normalizedItems: Record<string, number> = {};
+    for (const [rawItemId, v] of Object.entries(itemMap as Record<string, unknown>)) {
+      const itemId = String(rawItemId).trim();
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(itemId)) continue;
+      if (allowedItemIds && !allowedItemIds.has(itemId)) continue;
+      if (v === '' || v === null || v === undefined) continue;
+      const price = Number(v);
+      if (!Number.isFinite(price) || price < 0) continue;
+      normalizedItems[itemId] = Math.floor(price);
+    }
+    if (Object.keys(normalizedItems).length > 0) {
+      out[staffId] = normalizedItems;
+    }
+  }
+  return out;
+}
+
+export function resolveStampItemPrice(
+  mode: StampPriceMode,
+  defaultPrice: number,
+  staffPrices: Record<string, number>,
+  items: StampPriceItem[],
+  staffItemPrices: StampStaffItemPrices,
+  staffUserId: string,
+  itemId?: string | null
+): number {
+  const matched = itemId ? items.find((it) => it.id === itemId) : undefined;
+  if (matched) {
+    if (
+      mode === 'per_staff' &&
+      Object.prototype.hasOwnProperty.call(staffItemPrices, staffUserId) &&
+      Object.prototype.hasOwnProperty.call(staffItemPrices[staffUserId], matched.id)
+    ) {
+      return normalizeStampPrice(staffItemPrices[staffUserId][matched.id]);
+    }
+    return normalizeStampPrice(matched.price);
+  }
+  return resolveStampPrice(mode, defaultPrice, staffPrices, staffUserId);
+}
+
+export function resolveEffectiveStampItemPrice(
+  mode: StampPriceMode,
+  defaultPrice: number,
+  staffPrices: Record<string, number>,
+  items: StampPriceItem[],
+  staffItemPrices: StampStaffItemPrices,
+  staffUserId: string,
+  firstFreeEnabled: boolean,
+  isFirstTime: boolean,
+  itemId?: string | null
+): { effectivePrice: number; basePrice: number; firstFreeApplied: boolean } {
+  const matched = itemId ? items.find((it) => it.id === itemId) : undefined;
+  if (matched) {
+    const basePrice = resolveStampItemPrice(
+      mode,
+      defaultPrice,
+      staffPrices,
+      items,
+      staffItemPrices,
+      staffUserId,
+      matched.id
+    );
+    const firstFreeApplied = Boolean(
+      firstFreeEnabled && isFirstTime && matched.first_free_eligible !== false && basePrice > 0
+    );
+    return {
+      effectivePrice: firstFreeApplied ? 0 : basePrice,
+      basePrice,
+      firstFreeApplied,
+    };
+  }
+  return resolveEffectiveStampPrice(
+    mode,
+    defaultPrice,
+    staffPrices,
+    staffUserId,
+    firstFreeEnabled,
+    isFirstTime
+  );
+}
+
 const ensuredPools = new WeakSet<Pool>();
 
 /**
@@ -268,6 +485,8 @@ export async function ensureTicketSchema(pool: Pool) {
     `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_price_mode TEXT DEFAULT 'uniform'`,
     `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_default_price INTEGER DEFAULT 0`,
     `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_staff_prices JSONB DEFAULT '{}'::jsonb`,
+    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_price_items JSONB DEFAULT '[]'::jsonb`,
+    `ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_staff_item_prices JSONB DEFAULT '{}'::jsonb`,
     `ALTER TABLE custom_ticket_panels DROP CONSTRAINT IF EXISTS custom_ticket_panels_pkey`,
     `DROP INDEX IF EXISTS idx_custom_ticket_panels_channel_id`,
     `CREATE UNIQUE INDEX IF NOT EXISTS idx_custom_ticket_panels_id ON custom_ticket_panels (id)`,
@@ -305,6 +524,8 @@ export async function ensureTicketSchema(pool: Pool) {
       channel_id BIGINT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
+    `ALTER TABLE stamp_ticket_usages ADD COLUMN IF NOT EXISTS item_id TEXT`,
+    `ALTER TABLE stamp_ticket_usages ADD COLUMN IF NOT EXISTS item_name TEXT`,
     `CREATE INDEX IF NOT EXISTS idx_stamp_ticket_usages_guild_user ON stamp_ticket_usages (guild_id, user_id)`,
   ];
 

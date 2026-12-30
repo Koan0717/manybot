@@ -266,3 +266,151 @@ describe('カスタムチケット設定ページのアンケートチケット'
     expect(screen.getByText('まだ回答がありません。')).toBeTruthy();
   });
 });
+
+describe('カスタムチケット設定ページのスタンプチケット項目別価格', () => {
+  const STAMP_PANEL = {
+    id: 30,
+    channel_id: 'c0',
+    panel_title: '制作依頼窓口',
+    panel_description: '制作の依頼はこちら',
+    button_label: '依頼する',
+    button_emoji: '🎨',
+    mention_role_ids: [],
+    target_role_ids: [],
+    staff_role_ids: [],
+    ticket_prefix: 'stamp',
+    panel_type: 'stamp',
+    forum_post_title: '',
+    forum_post_content: '',
+    stamp_payment_enabled: true,
+    stamp_first_free_enabled: true,
+    stamp_price_mode: 'per_staff',
+    stamp_default_price: 500,
+    stamp_staff_prices: {},
+    stamp_price_items: [
+      { id: 'stamp', name: 'スタンプ', price: 500, first_free_eligible: true },
+      { id: 'poster', name: 'ポスター', price: 1000, first_free_eligible: false },
+    ],
+    stamp_staff_item_prices: {
+      u1: { poster: 1500 },
+    },
+  };
+
+  it('カード上に項目数・モード・初回無料・価格プレビューを表示する', async () => {
+    setupRoutes({
+      'GET /api/guilds/42/tickets': () => ({ json: [STAMP_PANEL] }),
+      'GET /api/guilds/42/member-list': () => ({
+        json: {
+          currency_name: 'コイン',
+          members: [{ id: 'u1', display_name: '絵師A', username: 'artist_a', roles: [{ id: 'r_staff' }] }],
+        },
+      }),
+      'GET /api/guilds/42/settings': () => ({
+        json: { CURRENCY_NAME: 'コイン', EMBLEM_MASTER_ROLE_IDS: ['r_staff'] },
+      }),
+    });
+
+    render(<TicketsSettingsPage params={{ guild_id: '42' }} />);
+    await screen.findByText('制作依頼窓口');
+
+    expect(screen.getByText('ON・項目別 2件（担当者別上書き可）・初回無料あり')).toBeTruthy();
+    expect(screen.getByText('スタンプ: 500コイン / ポスター: 1,000コイン(初回対象外)')).toBeTruthy();
+  });
+
+  it('新規作成でプリセット・自由追加・初回無料対象外・担当者×項目個別料金・空名検証ができる', async () => {
+    setupRoutes({
+      'GET /api/guilds/42/tickets': () => ({ json: [] }),
+      'GET /api/guilds/42/member-list': () => ({
+        json: {
+          currency_name: 'コイン',
+          members: [
+            { id: '101', display_name: '絵師A', username: 'artist_a', roles: [{ id: 'r_staff' }] },
+            { id: '102', display_name: '絵師B', username: 'artist_b', roles: [] },
+          ],
+        },
+      }),
+      'GET /api/guilds/42/settings': () => ({
+        json: { CURRENCY_NAME: 'コイン', EMBLEM_MASTER_ROLE_IDS: ['r_staff'] },
+      }),
+      'POST /api/guilds/42/tickets': (b) => ({
+        json: {
+          success: true,
+          id: b.panel_id ?? 40,
+          updated: Boolean(b.panel_id),
+          stamp_payment_enabled: b.stamp_payment_enabled,
+          stamp_first_free_enabled: b.stamp_first_free_enabled,
+          stamp_price_mode: b.stamp_price_mode,
+          stamp_default_price: b.stamp_default_price,
+          stamp_staff_prices: b.stamp_staff_prices,
+          stamp_price_items: b.stamp_price_items,
+          stamp_staff_item_prices: b.stamp_staff_item_prices,
+        },
+      }),
+    });
+
+    render(<TicketsSettingsPage params={{ guild_id: '42' }} />);
+    await screen.findByText('設定されているチケットパネルはありません。');
+
+    await click(screen.getByRole('button', { name: /パネルを新規作成/ }));
+    await change(screen.getByRole('combobox', { name: '設置先チャンネル' }), 'c0');
+
+    const typeSelect = screen.getAllByRole('combobox').find((s) =>
+      Array.from((s as HTMLSelectElement).options).some((o) => o.value === 'stamp')
+    )!;
+    await change(typeSelect, 'stamp');
+
+    // 支払い ON & 初回無料 ON
+    const switches = screen.getAllByRole('switch');
+    await click(switches[0]);
+    const switchesAfter = screen.getAllByRole('switch');
+    await click(switchesAfter[1]);
+
+    // プリセット「ポスター」追加 + 自由項目追加
+    await click(screen.getByRole('button', { name: 'ポスター' }));
+    await click(screen.getByRole('button', { name: '項目を追加' }));
+
+    // 空名で保存するとエラー
+    await click(screen.getByRole('button', { name: '設定を保存' }));
+    expect(toastCalls.at(-1)).toBe('error:項目2 の名前を入力してください');
+
+    // 項目2の名前・料金を入力し、ポスターを初回無料対象外にする
+    await change(screen.getByLabelText('項目2の名前'), 'ロゴ');
+    await change(screen.getByLabelText('項目2の基本料金'), '1500');
+    const freeCheckboxes = screen.getAllByRole('checkbox', { name: '初回無料の対象にする' });
+    await click(freeCheckboxes[0]);
+    expect(screen.getByText('初回無料対象外')).toBeTruthy();
+
+    // 担当者ごとに設定へ切り替え、絵師Aと追加した絵師Bの個別金額を入力
+    await click(screen.getByRole('button', { name: '担当者ごとに設定' }));
+    await change(screen.getByLabelText('絵師Aのポスター料金'), '2000');
+    await change(screen.getByLabelText('追加する担当者'), '102');
+    await click(screen.getByRole('button', { name: '追加' }));
+    await change(screen.getByLabelText('絵師Bのロゴ料金'), '0');
+
+    await click(screen.getByRole('button', { name: '設定を保存' }));
+
+    const postCall = calls.find((c) => c.method === 'POST' && c.url === '/api/guilds/42/tickets')!;
+    expect(postCall.body.panel_type).toBe('stamp');
+    expect(postCall.body.stamp_payment_enabled).toBe(true);
+    expect(postCall.body.stamp_first_free_enabled).toBe(true);
+    expect(postCall.body.stamp_price_mode).toBe('per_staff');
+    expect(postCall.body.stamp_price_items).toHaveLength(2);
+    expect(postCall.body.stamp_price_items[0]).toMatchObject({
+      name: 'ポスター',
+      price: 1000,
+      first_free_eligible: false,
+    });
+    expect(postCall.body.stamp_price_items[1]).toMatchObject({
+      name: 'ロゴ',
+      price: 1500,
+      first_free_eligible: true,
+    });
+    const posterId = postCall.body.stamp_price_items[0].id;
+    const logoId = postCall.body.stamp_price_items[1].id;
+    expect(postCall.body.stamp_staff_item_prices).toEqual({
+      '101': { [posterId]: 2000 },
+      '102': { [logoId]: 0 },
+    });
+    expect(toastCalls.at(-1)).toBe('success:チケットパネル設定を保存しました');
+  });
+});

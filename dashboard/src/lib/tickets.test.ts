@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_STAMP_PRICE_ITEMS,
   MAX_SURVEY_OPTIONS,
   MAX_SURVEY_QUESTIONS,
+  cleanStampPriceItems,
   cleanSurveyQuestions,
   formatSurveyAnswer,
   normalizeStampPrice,
+  normalizeStampPriceItems,
   normalizeStampPriceMode,
+  normalizeStampStaffItemPrices,
   normalizeStampStaffPrices,
   normalizeSurveyQuestions,
+  resolveEffectiveStampItemPrice,
   resolveEffectiveStampPrice,
+  resolveStampItemPrice,
   resolveStampPrice,
 } from './tickets';
 
@@ -173,5 +179,90 @@ describe('stamp ticket pricing helpers', () => {
       basePrice: 0,
       firstFreeApplied: false,
     });
+  });
+
+  it('normalizeStampPriceItems / cleanStampPriceItems は正常値・デフォルト値・エラー・上限を処理する', () => {
+    const normalized = normalizeStampPriceItems(
+      JSON.stringify([
+        { id: 'poster', name: ' ポスター ', price: '1000.9' },
+        { id: 'bad id!', name: 'ヘッダー', price: -50, first_free_eligible: false },
+        { id: 'empty', name: '   ', price: 300 },
+        { id: 'poster', name: 'アイコン', price: 500 },
+      ])
+    );
+    expect(normalized).toEqual([
+      { id: 'poster', name: 'ポスター', price: 1000, first_free_eligible: true },
+      { id: 'item_2', name: 'ヘッダー', price: 0, first_free_eligible: false },
+      { id: 'poster_1', name: 'アイコン', price: 500, first_free_eligible: true },
+    ]);
+
+    expect(cleanStampPriceItems([{ id: 'a', name: '   ', price: 100 }]).error).toBe(
+      '項目1 の名前を入力してください'
+    );
+    expect(
+      cleanStampPriceItems([
+        { id: 'a', name: 'ポスター', price: 1000 },
+        { id: 'b', name: 'ポスター', price: 1200 },
+      ]).error
+    ).toBe('項目名「ポスター」が重複しています');
+
+    const many = Array.from({ length: 30 }, (_, i) => ({
+      id: `item_${i}`,
+      name: `項目${i + 1}`,
+      price: i * 100,
+      first_free_eligible: true,
+    }));
+    const cleaned = cleanStampPriceItems(many);
+    expect(cleaned.error).toBeUndefined();
+    expect(cleaned.items).toHaveLength(MAX_STAMP_PRICE_ITEMS);
+  });
+
+  it('normalizeStampStaffItemPrices は不正キー・負数・許可外項目IDを除外し 0 円を保持する', () => {
+    const allowed = new Set(['poster', 'header']);
+    const result = normalizeStampStaffItemPrices(
+      JSON.stringify({
+        '111': { poster: 1500, header: 0, removed_item: 999, 'bad id!': 200 },
+        '222': { poster: -10, header: '' },
+        not_a_user: { poster: 500 },
+      }),
+      allowed
+    );
+    expect(result).toEqual({
+      '111': { poster: 1500, header: 0 },
+    });
+  });
+
+  it('resolveStampItemPrice / resolveEffectiveStampItemPrice は項目別・担当者×項目別・初回無料対象外・フォールバックを判定する', () => {
+    const items = [
+      { id: 'stamp', name: 'スタンプ', price: 500, first_free_eligible: true },
+      { id: 'poster', name: 'ポスター', price: 1000, first_free_eligible: false },
+    ];
+    const staffItemPrices = {
+      '111': { stamp: 700, poster: 0 },
+    };
+    const legacyOverrides = { '111': 1200 };
+
+    // uniform モードでは項目基本料金
+    expect(resolveStampItemPrice('uniform', 300, legacyOverrides, items, staffItemPrices, '111', 'poster')).toBe(1000);
+    // per_staff モードでは個別上書き（0円含む）、未設定は項目基本料金
+    expect(resolveStampItemPrice('per_staff', 300, legacyOverrides, items, staffItemPrices, '111', 'stamp')).toBe(700);
+    expect(resolveStampItemPrice('per_staff', 300, legacyOverrides, items, staffItemPrices, '111', 'poster')).toBe(0);
+    expect(resolveStampItemPrice('per_staff', 300, legacyOverrides, items, staffItemPrices, '222', 'poster')).toBe(1000);
+    // itemId 未指定時は従来ロジックへフォールバック
+    expect(resolveStampItemPrice('per_staff', 300, legacyOverrides, items, staffItemPrices, '111', undefined)).toBe(1200);
+
+    // 初回無料判定
+    expect(
+      resolveEffectiveStampItemPrice('per_staff', 300, legacyOverrides, items, staffItemPrices, '111', true, true, 'stamp')
+    ).toEqual({ effectivePrice: 0, basePrice: 700, firstFreeApplied: true });
+    expect(
+      resolveEffectiveStampItemPrice('uniform', 300, legacyOverrides, items, staffItemPrices, '111', true, true, 'poster')
+    ).toEqual({ effectivePrice: 1000, basePrice: 1000, firstFreeApplied: false });
+    expect(
+      resolveEffectiveStampItemPrice('per_staff', 300, legacyOverrides, items, staffItemPrices, '111', true, true, 'poster')
+    ).toEqual({ effectivePrice: 0, basePrice: 0, firstFreeApplied: false });
+    expect(
+      resolveEffectiveStampItemPrice('per_staff', 300, legacyOverrides, items, staffItemPrices, '111', true, true, null)
+    ).toEqual({ effectivePrice: 0, basePrice: 1200, firstFreeApplied: true });
   });
 });

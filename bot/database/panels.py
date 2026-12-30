@@ -128,6 +128,8 @@ async def _ensure_ticket_panel_schema(p):
                 "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_price_mode TEXT DEFAULT 'uniform'",
                 "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_default_price INTEGER DEFAULT 0",
                 "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_staff_prices JSONB DEFAULT '{}'::jsonb",
+                "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_price_items JSONB DEFAULT '[]'::jsonb",
+                "ALTER TABLE custom_ticket_panels ADD COLUMN IF NOT EXISTS stamp_staff_item_prices JSONB DEFAULT '{}'::jsonb",
                 "ALTER TABLE custom_ticket_panels DROP CONSTRAINT IF EXISTS custom_ticket_panels_pkey",
                 "DROP INDEX IF EXISTS idx_custom_ticket_panels_channel_id",
                 "CREATE UNIQUE INDEX IF NOT EXISTS idx_custom_ticket_panels_id ON custom_ticket_panels (id)",
@@ -157,6 +159,8 @@ async def _ensure_ticket_panel_schema(p):
                     channel_id BIGINT,
                     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 )""",
+                "ALTER TABLE stamp_ticket_usages ADD COLUMN IF NOT EXISTS item_id TEXT",
+                "ALTER TABLE stamp_ticket_usages ADD COLUMN IF NOT EXISTS item_name TEXT",
                 "CREATE INDEX IF NOT EXISTS idx_stamp_ticket_usages_guild_user ON stamp_ticket_usages (guild_id, user_id)",
             ):
                 try:
@@ -213,13 +217,13 @@ async def get_custom_ticket_panel(guild_id: int, channel_id: int, panel_id: int 
     async with p.acquire() as conn:
         if panel_id is not None:
             row = await conn.fetchrow('''
-                SELECT id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids, forum_post_title, forum_post_content, output_channel_id, survey_questions, single_response_only, stamp_payment_enabled, stamp_first_free_enabled, stamp_price_mode, stamp_default_price, stamp_staff_prices
+                SELECT id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids, forum_post_title, forum_post_content, output_channel_id, survey_questions, single_response_only, stamp_payment_enabled, stamp_first_free_enabled, stamp_price_mode, stamp_default_price, stamp_staff_prices, stamp_price_items, stamp_staff_item_prices
                 FROM custom_ticket_panels
                 WHERE id = $1
             ''', panel_id)
         else:
             row = await conn.fetchrow('''
-                SELECT id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids, forum_post_title, forum_post_content, output_channel_id, survey_questions, single_response_only, stamp_payment_enabled, stamp_first_free_enabled, stamp_price_mode, stamp_default_price, stamp_staff_prices
+                SELECT id, panel_title, panel_description, button_label, button_emoji, mention_role_ids, target_role_ids, ticket_prefix, panel_type, staff_role_ids, forum_post_title, forum_post_content, output_channel_id, survey_questions, single_response_only, stamp_payment_enabled, stamp_first_free_enabled, stamp_price_mode, stamp_default_price, stamp_staff_prices, stamp_price_items, stamp_staff_item_prices
                 FROM custom_ticket_panels
                 WHERE channel_id = $1
                 ORDER BY id ASC
@@ -255,6 +259,8 @@ async def get_custom_ticket_panel(guild_id: int, channel_id: int, panel_id: int 
                 "stamp_price_mode": "per_staff" if row["stamp_price_mode"] == "per_staff" else "uniform",
                 "stamp_default_price": max(0, int(row["stamp_default_price"] or 0)),
                 "stamp_staff_prices": _parse_stamp_staff_prices(row["stamp_staff_prices"]),
+                "stamp_price_items": _parse_stamp_price_items(row["stamp_price_items"]),
+                "stamp_staff_item_prices": _parse_stamp_staff_item_prices(row["stamp_staff_item_prices"]),
             }
 
         return None
@@ -285,6 +291,81 @@ def _parse_stamp_staff_prices(raw) -> dict[str, int]:
     return out
 
 
+def _parse_stamp_price_items(raw) -> list[dict]:
+    """スタンプチケットの制作項目リスト [{id, name, price, first_free_eligible}] を正規化する。"""
+    import re
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except Exception:
+            return []
+    if not isinstance(raw, list):
+        return []
+    items: list[dict] = []
+    used_ids: set[str] = set()
+    for i, entry in enumerate(raw):
+        if len(items) >= 25:
+            break
+        if not isinstance(entry, dict):
+            continue
+        name = str(entry.get("name") or "").strip()[:80]
+        if not name:
+            continue
+        raw_id = str(entry.get("id") or "")
+        base = raw_id if re.fullmatch(r"[A-Za-z0-9_-]{1,40}", raw_id) else f"item_{i + 1}"
+        unique_id = base
+        suffix = 1
+        while unique_id in used_ids:
+            tag = f"_{suffix}"
+            suffix += 1
+            unique_id = f"{base[:40 - len(tag)]}{tag}"
+        used_ids.add(unique_id)
+        try:
+            price = max(0, int(float(entry.get("price") or 0)))
+        except (TypeError, ValueError):
+            price = 0
+        items.append({
+            "id": unique_id,
+            "name": name,
+            "price": price,
+            "first_free_eligible": entry.get("first_free_eligible", True) is not False,
+        })
+    return items
+
+
+def _parse_stamp_staff_item_prices(raw) -> dict[str, dict[str, int]]:
+    """スタンプチケットの担当者×項目ごと料金マップ {user_id: {item_id: price}} を正規化する。"""
+    import re
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except Exception:
+            return {}
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, dict[str, int]] = {}
+    for raw_staff_id, item_map in raw.items():
+        staff_id = str(raw_staff_id).strip()
+        if not staff_id.isdigit() or not isinstance(item_map, dict):
+            continue
+        parsed_items: dict[str, int] = {}
+        for raw_item_id, val in item_map.items():
+            item_id = str(raw_item_id).strip()
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", item_id):
+                continue
+            if val is None or val == "" or isinstance(val, bool):
+                continue
+            try:
+                price = int(float(val))
+            except (TypeError, ValueError):
+                continue
+            if price >= 0:
+                parsed_items[item_id] = price
+        if parsed_items:
+            out[staff_id] = parsed_items
+    return out
+
+
 async def get_stamp_ticket_panel(guild_id: int, channel_id: int = None) -> dict | None:
     """スタンプチケットパネルの料金設定を取得する。channel_id優先、なければギルド内の最新stampパネル。"""
     p = await get_pool(guild_id)
@@ -296,7 +377,8 @@ async def get_stamp_ticket_panel(guild_id: int, channel_id: int = None) -> dict 
                 SELECT id, panel_title, panel_description, button_label, button_emoji,
                        mention_role_ids, target_role_ids, ticket_prefix, panel_type,
                        staff_role_ids, stamp_payment_enabled, stamp_first_free_enabled,
-                       stamp_price_mode, stamp_default_price, stamp_staff_prices
+                       stamp_price_mode, stamp_default_price, stamp_staff_prices,
+                       stamp_price_items, stamp_staff_item_prices
                 FROM custom_ticket_panels
                 WHERE channel_id = $1 AND panel_type IN ('stamp', 'stamp_req', 'emblem_req')
                 ORDER BY id DESC
@@ -307,7 +389,8 @@ async def get_stamp_ticket_panel(guild_id: int, channel_id: int = None) -> dict 
                 SELECT id, panel_title, panel_description, button_label, button_emoji,
                        mention_role_ids, target_role_ids, ticket_prefix, panel_type,
                        staff_role_ids, stamp_payment_enabled, stamp_first_free_enabled,
-                       stamp_price_mode, stamp_default_price, stamp_staff_prices
+                       stamp_price_mode, stamp_default_price, stamp_staff_prices,
+                       stamp_price_items, stamp_staff_item_prices
                 FROM custom_ticket_panels
                 WHERE guild_id = $1 AND panel_type IN ('stamp', 'stamp_req', 'emblem_req')
                 ORDER BY id DESC
@@ -331,6 +414,8 @@ async def get_stamp_ticket_panel(guild_id: int, channel_id: int = None) -> dict 
             "stamp_price_mode": "per_staff" if row["stamp_price_mode"] == "per_staff" else "uniform",
             "stamp_default_price": max(0, int(row["stamp_default_price"] or 0)),
             "stamp_staff_prices": _parse_stamp_staff_prices(row["stamp_staff_prices"]),
+            "stamp_price_items": _parse_stamp_price_items(row["stamp_price_items"]),
+            "stamp_staff_item_prices": _parse_stamp_staff_item_prices(row["stamp_staff_item_prices"]),
         }
 
 
@@ -351,6 +436,8 @@ async def claim_stamp_ticket_first_free(
     user_id: int,
     panel_id: int | None = None,
     staff_user_id: int | None = None,
+    item_id: str | None = None,
+    item_name: str | None = None,
 ) -> int | None:
     """初回無料枠を排他ロック付きで確保する。使用済みなら None を返す。"""
     p = await get_pool(guild_id)
@@ -369,10 +456,10 @@ async def claim_stamp_ticket_first_free(
                 return None
             return await conn.fetchval(
                 '''INSERT INTO stamp_ticket_usages (
-                       guild_id, user_id, panel_id, staff_user_id, price_paid, used_first_free
-                   ) VALUES ($1, $2, $3, $4, 0, TRUE)
+                       guild_id, user_id, panel_id, staff_user_id, price_paid, used_first_free, item_id, item_name
+                   ) VALUES ($1, $2, $3, $4, 0, TRUE, $5, $6)
                    RETURNING id''',
-                guild_id, user_id, panel_id, staff_user_id,
+                guild_id, user_id, panel_id, staff_user_id, item_id, item_name,
             )
 
 
@@ -384,6 +471,8 @@ async def record_stamp_ticket_usage(
     price_paid: int = 0,
     used_first_free: bool = False,
     channel_id: int | None = None,
+    item_id: str | None = None,
+    item_name: str | None = None,
 ) -> int:
     """スタンプチケットの作成履歴を記録してIDを返す。"""
     p = await get_pool(guild_id)
@@ -391,10 +480,10 @@ async def record_stamp_ticket_usage(
     async with p.acquire() as conn:
         return await conn.fetchval(
             '''INSERT INTO stamp_ticket_usages (
-                   guild_id, user_id, panel_id, staff_user_id, price_paid, used_first_free, channel_id
-               ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+                   guild_id, user_id, panel_id, staff_user_id, price_paid, used_first_free, channel_id, item_id, item_name
+               ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
                RETURNING id''',
-            guild_id, user_id, panel_id, staff_user_id, price_paid, used_first_free, channel_id,
+            guild_id, user_id, panel_id, staff_user_id, price_paid, used_first_free, channel_id, item_id, item_name,
         )
 
 
