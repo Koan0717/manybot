@@ -64,6 +64,42 @@ export interface LabyrinthRun {
   logs: string[];
 }
 
+export interface LabyrinthClientRun {
+  floor: number;
+  hp: number;
+  maxhp: number;
+  mp: number;
+  maxmp: number;
+  status: LabyrinthRun['status'];
+  light_heal_used: boolean;
+  thunder_extra_left: number;
+  phase: LabyrinthRun['phase'];
+  routes: ReturnType<typeof maskRoutesForFaction>;
+  enemy: LabyrinthRun['enemy'];
+  turn: number;
+  pending_currency: number;
+  pending_items: Record<string, number>;
+  logs: string[];
+}
+
+export interface LabyrinthView {
+  best_floor: number;
+  left_today: number;
+  daily_limit: number;
+  faction: string;
+  spells: { id: string; name: string; mp: number; kind: 'attack' | 'heal' }[];
+  consumables: { item_id: string; name: string; qty: number; boss_only: boolean; cure: boolean }[];
+  key_count: number;
+  run: LabyrinthClientRun | null;
+  ranking: { user_id: string; name: string; best_floor: number }[];
+}
+
+export interface LabyrinthActionResult {
+  view: LabyrinthView;
+  message?: string;
+  finished?: { defeated: boolean; currency: number; items: { item_id: string; qty: number }[] };
+}
+
 const ENEMY_TEMPLATES = [
   { name: '迷宮の影兵', hp: 58, atk: 18, def: 10, mag: 10, spd: 11, status_skill: undefined },
   { name: '毒霧の魔花', hp: 54, atk: 16, def: 9, mag: 16, spd: 10, status_skill: 'poison' as const },
@@ -78,7 +114,7 @@ const BOSS_TEMPLATES = [
 ];
 
 export function floorScale(floor: number): number {
-  return 1 + Math.max(0, floor - 1) * 0.14;
+  return 1 + Math.max(0, floor - 1) * 0.16;
 }
 
 export function generateFloorRoutes(floor: number, rng: SeededRng): LabyrinthRoute[] {
@@ -180,15 +216,15 @@ function spawnEnemy(floor: number, boss: boolean, rng: SeededRng): LabyrinthEnem
   const tpl = boss
     ? BOSS_TEMPLATES[Math.floor((floor / 5 - 1) % BOSS_TEMPLATES.length)]
     : ENEMY_TEMPLATES[rngInt(rng, 0, ENEMY_TEMPLATES.length - 1)];
-  const maxhp = Math.round(tpl.hp * sc * (boss ? 1.5 : 1));
+  const maxhp = Math.round(tpl.hp * sc * (boss ? 1.6 : 1.12));
   return {
     name: `${tpl.name} (B${floor}F)`,
     boss,
     maxhp,
     hp: maxhp,
-    atk: Math.round(tpl.atk * sc),
-    def: Math.round(tpl.def * sc),
-    mag: Math.round(tpl.mag * sc),
+    atk: Math.round(tpl.atk * sc * 1.08),
+    def: Math.round(tpl.def * sc * 1.08),
+    mag: Math.round(tpl.mag * sc * 1.08),
     spd: Math.round(tpl.spd * (1 + (floor - 1) * 0.05)),
     debuff_turns: 0,
     status_skill: tpl.status_skill,
@@ -316,25 +352,34 @@ export function resolveLabyrinthBattleTurn(
     if (next.mp < sp.mp) return { run: next, defeated: false, bossCleared: false, error: 'MPが足りません' };
     next.mp -= sp.mp;
     if (sp.kind === 'heal') {
-      const heal = Math.round((sp.power + fighter.mag * 0.6) * fighter.heal_rate);
+      const baseHeal = Math.round((sp.power + fighter.mag * 0.6) * fighter.heal_rate);
+      const pctHeal = sp.self_heal_pct ? Math.round(next.maxhp * sp.self_heal_pct * fighter.heal_rate) : 0;
+      const heal = baseHeal + pctHeal;
       next.hp = Math.min(next.maxhp, next.hp + heal);
       if (sp.self_buff === 'atk') next.atk_buff = Math.max(next.atk_buff, 3);
+      if (sp.self_buff === 'def') next.def_buff = Math.max(next.def_buff, 3);
       next.logs.push(`${sp.name}を唱えた！ HPが ${heal} 回復。`);
     } else {
       let dmg = 0;
       if (sp.hybrid) {
-        const raw = sp.power + fighter.atk * (sp.atk_scale ?? 0.6) + fighter.mag * (sp.mag_scale ?? 0.6) - enemy.def * (sp.def_scale ?? 0.35);
+        const raw = sp.power + fighter.atk * (sp.atk_scale ?? 0.6) + fighter.mag * (sp.mag_scale ?? 0.6) - enemy.def * (sp.def_scale ?? 0.35) * eDefMult;
         dmg = Math.max(1, Math.round(raw * pAtkMult * (0.9 + rng.next() * 0.2)));
       } else {
-        dmg = Math.max(1, Math.round((sp.power + fighter.mag * 0.7 - enemy.def * 0.25) * pAtkMult * (0.9 + rng.next() * 0.2)));
+        const raw = sp.power + fighter.mag * (sp.mag_scale ?? 0.7) - enemy.def * (sp.def_scale ?? 0.25) * eDefMult;
+        dmg = Math.max(1, Math.round(raw * pAtkMult * (0.9 + rng.next() * 0.2)));
       }
-      if (sp.pct_hp) dmg += Math.max(1, Math.round(enemy.hp * sp.pct_hp));
+      if (sp.pct_hp) {
+        const rawPct = Math.max(1, Math.round(enemy.hp * sp.pct_hp));
+        const cap = Math.max(1, Math.round(enemy.maxhp * (enemy.boss ? 0.15 : 0.25)));
+        dmg += Math.min(rawPct, cap);
+      }
       enemy.hp = Math.max(0, enemy.hp - dmg);
       if (sp.self_heal_pct) {
         const sh = Math.round(next.maxhp * sp.self_heal_pct * fighter.heal_rate);
         next.hp = Math.min(next.maxhp, next.hp + sh);
       }
       if (sp.self_buff === 'def') next.def_buff = Math.max(next.def_buff, 3);
+      if (sp.self_buff === 'atk') next.atk_buff = Math.max(next.atk_buff, 3);
       if (sp.debuff) enemy.debuff_turns = Math.max(enemy.debuff_turns, 3);
       next.logs.push(`${sp.name}！ ${enemy.name}に ${dmg} ダメージ！`);
     }

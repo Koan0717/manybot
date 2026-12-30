@@ -116,6 +116,32 @@ describe('RPG のマップ', () => {
   it('属性ごとの魔法がすべて定義されている', () => {
     for (const a of Object.values(ATTRS)) for (const s of a.spells) expect(SPELLS[s.id], s.id).toBeDefined();
   });
+
+  it('第0章から学院正門前を南に出て門前町・宿屋・道具屋・蒼霧の森・古の迷宮へ往復できる', () => {
+    const ch0 = { chapter: 0, flags: [] as string[] } as RpgSave;
+    const southWarp = MAPS.gate.warps.find((w) => w.x === 10 && w.y === 20);
+    expect(southWarp?.to).toBe('town');
+    expect(southWarp?.block?.(ch0) ?? null).toBeNull();
+
+    const links: [string, string][] = [
+      ['gate', 'town'],
+      ['town', 'gate'],
+      ['town', 'inn'],
+      ['inn', 'town'],
+      ['town', 'town_shop'],
+      ['town_shop', 'town'],
+      ['town', 'outer_forest'],
+      ['outer_forest', 'town'],
+      ['town', 'abyss_dungeon'],
+      ['abyss_dungeon', 'town'],
+    ];
+    for (const [from, to] of links) {
+      expect(MAPS[from].warps.some((w) => w.to === to), `${from} → ${to}`).toBe(true);
+    }
+    expect(MAPS.abyss_dungeon.npcs.some((n) => n.id === 'labyrinth_keeper')).toBe(true);
+    expect(MAPS.gate.signs.some((s) => s.id === 'gate_south')).toBe(true);
+    expect(MAPS.town.signs.some((s) => s.id === 'town_sign')).toBe(true);
+  });
 });
 
 describe('RPG の設定・セーブデータ', () => {

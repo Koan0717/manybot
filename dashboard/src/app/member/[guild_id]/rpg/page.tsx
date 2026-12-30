@@ -270,6 +270,14 @@ export default function RpgPage() {
             const r = await api('/pvp/act', 'POST', { match_id: matchId, move });
             return typeof r === 'string' ? r : { events: r.events, view: r.view };
           },
+          labyrinth: async () => {
+            const r = await api('/labyrinth', 'GET');
+            return typeof r === 'string' ? r : r;
+          },
+          labyrinthAct: async (body) => {
+            const r = await api('/labyrinth', 'POST', body);
+            return typeof r === 'string' ? r : { view: r.view, message: r.message, finished: r.finished };
+          },
         },
         onSave: save,
         onAutoSaveLocal: (s) => {

@@ -8,7 +8,14 @@
 import { SeededRng } from './battle/rng';
 import type { RpgFactionState } from './factions';
 import type { RpgConsumableEffect } from './items';
-import { hasAnyStatus, tickStatusEffects, type EndgameFighter, type EndgameStatusEffects } from './endgame';
+import {
+  estimateAttackSpellScore,
+  estimateHealSpellScore,
+  hasAnyStatus,
+  tickStatusEffects,
+  type EndgameFighter,
+  type EndgameStatusEffects,
+} from './endgame';
 
 export const RAID_DAILY_LIMIT = 3;
 export const RAID_MAX_TURNS = 10;
@@ -154,8 +161,12 @@ export function simulateRaidAttack(params: {
     }
   }
 
-  const attackSpells = fighter.spells.filter((s) => s.kind === 'attack').sort((a, b) => b.power - a.power);
-  const healSpells = fighter.spells.filter((s) => s.kind === 'heal').sort((a, b) => b.power - a.power);
+  const attackSpells = fighter.spells
+    .filter((s) => s.kind === 'attack')
+    .sort((a, b) => estimateAttackSpellScore(b, fighter, boss.def, 0.75) - estimateAttackSpellScore(a, fighter, boss.def, 0.75));
+  const healSpells = fighter.spells
+    .filter((s) => s.kind === 'heal')
+    .sort((a, b) => estimateHealSpellScore(b, fighter) - estimateHealSpellScore(a, fighter));
 
   for (let t = 1; t <= RAID_MAX_TURNS && hp > 0; t++) {
     turns = t;
@@ -170,9 +181,12 @@ export function simulateRaidAttack(params: {
 
     if (needHeal && healSp) {
       mp -= healSp.mp;
-      const heal = Math.round((healSp.power + fighter.mag * 0.6) * healMult);
+      const baseHeal = Math.round((healSp.power + fighter.mag * 0.6) * healMult);
+      const pctHeal = healSp.self_heal_pct ? Math.round(fighter.maxhp * healSp.self_heal_pct * healMult) : 0;
+      const heal = baseHeal + pctHeal;
       hp = Math.min(fighter.maxhp, hp + heal);
       if (healSp.self_buff === 'atk') atkBuff = Math.max(atkBuff, 3);
+      if (healSp.self_buff === 'def') defBuff = Math.max(defBuff, 3);
       logs.push(`T${t}: ${healSp.name}で HP+${heal} 回復。`);
     } else if (atkSp && (strategy !== 'guard' || t % 2 === 1)) {
       mp -= atkSp.mp;
@@ -181,12 +195,14 @@ export function simulateRaidAttack(params: {
         const raw = atkSp.power + fighter.atk * (atkSp.atk_scale ?? 0.6) + fighter.mag * (atkSp.mag_scale ?? 0.6) - boss.def * (atkSp.def_scale ?? 0.35) * bDefMult;
         dmg = Math.max(10, Math.round(raw * pAtkMult * (0.9 + rng.next() * 0.2)));
       } else {
-        dmg = Math.max(10, Math.round((atkSp.power + fighter.mag * 0.75 - boss.def * 0.25 * bDefMult) * pAtkMult * (0.9 + rng.next() * 0.2)));
+        const raw = atkSp.power + fighter.mag * (atkSp.mag_scale ?? 0.75) - boss.def * (atkSp.def_scale ?? 0.25) * bDefMult;
+        dmg = Math.max(10, Math.round(raw * pAtkMult * (0.9 + rng.next() * 0.2)));
       }
       if (atkSp.pct_hp) dmg += Math.round(25 + fighter.level * 1.5); // レイドボス用割合ダメージ上限
       totalDamage += dmg;
       if (atkSp.self_heal_pct) hp = Math.min(fighter.maxhp, hp + Math.round(fighter.maxhp * atkSp.self_heal_pct * healMult));
       if (atkSp.self_buff === 'def') defBuff = Math.max(defBuff, 3);
+      if (atkSp.self_buff === 'atk') atkBuff = Math.max(atkBuff, 3);
       if (atkSp.debuff) bossDebuff = Math.max(bossDebuff, 3);
       logs.push(`T${t}: ${atkSp.name}で ${dmg} ダメージ！`);
     } else {

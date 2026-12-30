@@ -18,39 +18,14 @@ import {
   maskRoutesForFaction,
   resolveLabyrinthBattleTurn,
   resolveLabyrinthRoute,
+  type LabyrinthActionResult,
   type LabyrinthBattleMove,
+  type LabyrinthClientRun,
   type LabyrinthRun,
+  type LabyrinthView,
 } from './labyrinth';
 
-export interface LabyrinthClientRun {
-  floor: number;
-  hp: number;
-  maxhp: number;
-  mp: number;
-  maxmp: number;
-  status: LabyrinthRun['status'];
-  light_heal_used: boolean;
-  thunder_extra_left: number;
-  phase: LabyrinthRun['phase'];
-  routes: ReturnType<typeof maskRoutesForFaction>;
-  enemy: LabyrinthRun['enemy'];
-  turn: number;
-  pending_currency: number;
-  pending_items: Record<string, number>;
-  logs: string[];
-}
-
-export interface LabyrinthView {
-  best_floor: number;
-  left_today: number;
-  daily_limit: number;
-  faction: string;
-  spells: { id: string; name: string; mp: number; kind: 'attack' | 'heal' }[];
-  consumables: { item_id: string; name: string; qty: number; boss_only: boolean; cure: boolean }[];
-  key_count: number;
-  run: LabyrinthClientRun | null;
-  ranking: { user_id: string; name: string; best_floor: number }[];
-}
+export type { LabyrinthActionResult, LabyrinthClientRun, LabyrinthView };
 
 function toClientRun(run: LabyrinthRun | null, faction: any): LabyrinthClientRun | null {
   if (!run) return null;

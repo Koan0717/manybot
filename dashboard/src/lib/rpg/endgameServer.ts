@@ -65,6 +65,7 @@ export async function requireEndgameMember(
     heal_rate: profile.heal_rate,
     faction: profile.faction,
     faction_skill: profile.faction_skill,
+    faction_spells: profile.faction_spells,
     endure_once: profile.endure_once,
     first_strike_bonus: profile.first_strike_bonus,
   });

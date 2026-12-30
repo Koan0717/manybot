@@ -58,3 +58,20 @@ export function nextChallenge(s: ChallengeState, o: BattleOutcome): ChallengeSta
 
 export const challengeEnemyRate = (challenge: number) => 1 + 0.15 * challenge;
 export const challengeRewardRate = (challenge: number) => 1 + 0.1 * challenge;
+
+/**
+ * 高レベル（既定: Lv16〜）向けのゆるやかな敵補正と報酬補正。
+ * Lv1〜baseLv では常に 1.0 で、レベル上昇に対して平方根で緩やかに上がり上限で止まるため、
+ * 高レベルほど有利な前提を保ちつつ少しだけ歯ごたえと報酬が増える。
+ */
+export function levelEnemyScales(playerLv: number, baseLv = 15): { hp: number; atk: number; def: number; reward: number } {
+  const excess = Math.max(0, Math.floor(playerLv) - baseLv);
+  if (excess <= 0) return { hp: 1, atk: 1, def: 1, reward: 1 };
+  const root = Math.sqrt(excess);
+  return {
+    hp: Math.min(2.0, 1 + 0.065 * root),
+    atk: Math.min(1.5, 1 + 0.035 * root),
+    def: Math.min(1.35, 1 + 0.025 * root),
+    reward: Math.min(1.5, 1 + 0.035 * root),
+  };
+}
