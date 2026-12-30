@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Compass, Crown, Flame, Loader2, Lock, Shield, Skull, Sparkles, Swords, Trophy } from 'lucide-react';
 import { memberFetch } from '@/lib/memberClient';
-import { STATUS_LABELS } from '@/lib/rpg/endgame';
 import { FACTION_DEFS, isRpgFaction } from '@/lib/rpg/factions';
 import type { LabyrinthView } from '@/lib/rpg/labyrinthServer';
 import type { RaidView } from '@/lib/rpg/raidServer';
@@ -55,7 +54,6 @@ export default function RpgEndgame({
   const [leg, setLeg] = useState<LegendaryView | null>(null);
 
   // Sub-controls
-  const [useKey, setUseKey] = useState(true);
   const [raidStrategy, setRaidStrategy] = useState<'offense' | 'balanced' | 'guard'>('balanced');
   const [raidItem, setRaidItem] = useState('');
   const [raidLogs, setRaidLogs] = useState<string[]>([]);
@@ -226,177 +224,6 @@ export default function RpgEndgame({
             )}
           </div>
 
-          {lab.run && (
-            <div className="rounded-xl bg-zinc-950/70 border border-zinc-800 p-3 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="font-bold text-sky-300">第 {lab.run.floor} 階層</div>
-                <div className="flex gap-3">
-                  <span>HP: <strong className="text-emerald-300">{lab.run.hp}/{lab.run.maxhp}</strong></span>
-                  <span>MP: <strong className="text-sky-300">{lab.run.mp}/{lab.run.maxmp}</strong></span>
-                  <span>未確定報酬: <strong className="text-amber-300">{lab.run.pending_currency} {currencyName}</strong></span>
-                </div>
-              </div>
-
-              {Object.keys(lab.run.status).length > 0 && (
-                <div className="flex gap-1.5 flex-wrap">
-                  {Object.entries(lab.run.status).map(([k, v]) => (
-                    <span key={k} className="text-[11px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">
-                      {STATUS_LABELS[k as keyof typeof STATUS_LABELS] ?? k}（残り{v}T）
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {/* 派閥特権アクション（光・雷） */}
-              <div className="flex flex-wrap gap-2">
-                {lab.faction === 'light' && !lab.run.light_heal_used && lab.run.phase !== 'battle' && (
-                  <button
-                    disabled={busy}
-                    onClick={() => postAction('labyrinth', { action: 'light_heal' })}
-                    className="px-3 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold hover:bg-amber-500/30"
-                  >
-                    光の特権: 導きの祈り（HP40%回復）
-                  </button>
-                )}
-                {lab.faction === 'thunder' && lab.run.thunder_extra_left > 0 && lab.run.phase === 'floor_clear' && (
-                  <button
-                    disabled={busy}
-                    onClick={() => postAction('labyrinth', { action: 'thunder_extra' })}
-                    className="px-3 py-1 rounded-lg bg-yellow-500/20 border border-yellow-400/40 text-yellow-200 text-xs font-bold hover:bg-yellow-500/30"
-                  >
-                    雷の特権: 閃光ステップ（残り{lab.run.thunder_extra_left}回）
-                  </button>
-                )}
-              </div>
-
-              {/* ルート選択 */}
-              {lab.run.phase === 'choose' && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs text-zinc-400">
-                    <span>進むルートを選んでください</span>
-                    {lab.key_count > 0 && (
-                      <label className="inline-flex items-center gap-1 cursor-pointer text-amber-300">
-                        <input type="checkbox" checked={useKey} onChange={(e) => setUseKey(e.target.checked)} />
-                        施錠宝箱で鍵束を使う
-                      </label>
-                    )}
-                  </div>
-                  <div className="grid sm:grid-cols-3 gap-2">
-                    {lab.run.routes.map((rt) => (
-                      <button
-                        key={rt.id}
-                        disabled={busy}
-                        onClick={() => postAction('labyrinth', { action: 'choose_route', route_id: rt.id, use_key: useKey })}
-                        className={`text-left p-2.5 rounded-xl border transition ${
-                          rt.danger_hint
-                            ? 'border-rose-500/50 bg-rose-950/30 hover:bg-rose-950/50'
-                            : 'border-zinc-700 bg-zinc-900 hover:bg-zinc-800'
-                        }`}
-                      >
-                        <div className="font-bold text-xs flex items-center justify-between">
-                          <span>{rt.label}</span>
-                          {rt.danger_hint && <span className="text-[10px] text-rose-300">危険</span>}
-                        </div>
-                        {rt.detail_hint && <div className="text-[11px] text-zinc-400 mt-1">{rt.detail_hint}</div>}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* 戦闘中 */}
-              {lab.run.phase === 'battle' && lab.run.enemy && (
-                <div className="space-y-2.5">
-                  <div className="p-2.5 rounded-lg bg-rose-950/30 border border-rose-800/50 flex items-center justify-between text-xs gap-2">
-                    <span className="font-bold text-rose-200 flex items-center gap-1.5">
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
-                          lab.run.enemy.major_boss
-                            ? 'bg-fuchsia-500/30 text-fuchsia-200'
-                            : lab.run.enemy.boss
-                              ? 'bg-amber-500/30 text-amber-200'
-                              : 'bg-zinc-800 text-zinc-300'
-                        }`}
-                      >
-                        {lab.run.enemy.major_boss ? '守護ボス戦' : lab.run.enemy.boss ? '階層ボス戦' : '雑魚戦'}
-                      </span>
-                      {lab.run.enemy.name}
-                    </span>
-                    <span>
-                      HP: <strong>{lab.run.enemy.hp}/{lab.run.enemy.maxhp}</strong>
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      disabled={busy}
-                      onClick={() => postAction('labyrinth', { action: 'battle_move', move_kind: 'attack' })}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
-                    >
-                      <Swords className="w-3.5 h-3.5" /> 攻撃
-                    </button>
-                    <button
-                      disabled={busy}
-                      onClick={() => postAction('labyrinth', { action: 'battle_move', move_kind: 'guard' })}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold"
-                    >
-                      <Shield className="w-3.5 h-3.5" /> 防御
-                    </button>
-                    {lab.spells.map((sp) => (
-                      <button
-                        key={sp.id}
-                        disabled={busy || lab.run!.mp < sp.mp}
-                        onClick={() => postAction('labyrinth', { action: 'battle_move', move_kind: 'spell', spell_id: sp.id })}
-                        className="px-2.5 py-1.5 rounded-lg bg-violet-700/80 hover:bg-violet-600 disabled:opacity-40 text-white text-xs font-bold"
-                      >
-                        {sp.name} ({sp.mp}MP)
-                      </button>
-                    ))}
-                  </div>
-                  {lab.consumables.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {lab.consumables.slice(0, 6).map((it) => (
-                        <button
-                          key={it.item_id}
-                          disabled={busy || (it.boss_only && !lab.run!.enemy?.boss)}
-                          onClick={() => postAction('labyrinth', { action: 'battle_move', move_kind: 'item', item_id: it.item_id })}
-                          className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-zinc-200 text-[11px]"
-                        >
-                          {it.name} ×{it.qty}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* 階層クリア */}
-              {lab.run.phase === 'floor_clear' && (
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    disabled={busy}
-                    onClick={() => postAction('labyrinth', { action: 'next_floor' })}
-                    className="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-zinc-950 font-black text-xs"
-                  >
-                    第 {lab.run.floor + 1} 階層へ進む
-                  </button>
-                  <button
-                    disabled={busy}
-                    onClick={() => postAction('labyrinth', { action: 'retreat' })}
-                    className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs"
-                  >
-                    安全に帰還（報酬100%持ち帰り）
-                  </button>
-                </div>
-              )}
-
-              {/* ログ */}
-              <div className="text-[11px] text-zinc-400 bg-zinc-900/80 rounded-lg p-2 space-y-0.5 max-h-32 overflow-y-auto">
-                {lab.run.logs.map((l, idx) => (
-                  <div key={idx}>{l}</div>
-                ))}
-              </div>
-            </div>
-          )}
 
           {lab.ranking.length > 0 && (
             <div className="text-xs text-zinc-400">
