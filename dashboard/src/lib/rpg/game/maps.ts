@@ -53,7 +53,7 @@ export interface MapDef {
   name: string;
   tiles: string[];
   bg: 'field' | 'dungeon' | 'forest' | 'tower' | 'hall';
-  encounter?: { rate: number; groups: string[][] };
+  encounter?: { rate: number; groups: string[][]; scale?: number };
   npcs: NpcDef[];
   warps: WarpDef[];
   chests: ChestDef[];
@@ -645,6 +645,7 @@ export const MAPS: Record<string, MapDef> = {
     ],
     encounter: {
       rate: 0.06,
+      scale: 1.15,
       groups: [['slime'], ['bat'], ['pixie'], ['slime', 'bat'], ['mushroom'], ['wisp']],
     },
     npcs: [{ id: 'forest_hunter', x: 5, y: 8, look: 'hunter', dir: 0 }],
@@ -689,6 +690,7 @@ export const MAPS: Record<string, MapDef> = {
     ],
     encounter: {
       rate: 0.065,
+      scale: 1.25,
       groups: [['slime', 'bat'], ['pixie', 'bat'], ['wisp'], ['mushroom'], ['wisp', 'mushroom']],
     },
     npcs: [{ id: 'labyrinth_keeper', x: 10, y: 15, look: 'labyrinth_keeper', dir: 3 }],

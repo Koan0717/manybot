@@ -114,7 +114,7 @@ const BOSS_TEMPLATES = [
 ];
 
 export function floorScale(floor: number): number {
-  return 1 + Math.max(0, floor - 1) * 0.14;
+  return 1 + Math.max(0, floor - 1) * 0.16;
 }
 
 export function generateFloorRoutes(floor: number, rng: SeededRng): LabyrinthRoute[] {
@@ -216,15 +216,15 @@ function spawnEnemy(floor: number, boss: boolean, rng: SeededRng): LabyrinthEnem
   const tpl = boss
     ? BOSS_TEMPLATES[Math.floor((floor / 5 - 1) % BOSS_TEMPLATES.length)]
     : ENEMY_TEMPLATES[rngInt(rng, 0, ENEMY_TEMPLATES.length - 1)];
-  const maxhp = Math.round(tpl.hp * sc * (boss ? 1.5 : 1));
+  const maxhp = Math.round(tpl.hp * sc * (boss ? 1.6 : 1.12));
   return {
     name: `${tpl.name} (B${floor}F)`,
     boss,
     maxhp,
     hp: maxhp,
-    atk: Math.round(tpl.atk * sc),
-    def: Math.round(tpl.def * sc),
-    mag: Math.round(tpl.mag * sc),
+    atk: Math.round(tpl.atk * sc * 1.08),
+    def: Math.round(tpl.def * sc * 1.08),
+    mag: Math.round(tpl.mag * sc * 1.08),
     spd: Math.round(tpl.spd * (1 + (floor - 1) * 0.05)),
     debuff_turns: 0,
     status_skill: tpl.status_skill,

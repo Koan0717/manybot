@@ -35,7 +35,7 @@ import { PVP_BASE_LEVEL, type PvpEvent, type PvpFighterState, type PvpMode, type
 import type { PvpOverview, PvpView } from '../pvpServer';
 import { STATUS_LABELS, type EndgameStatusType } from '../endgame';
 import type { LabyrinthActionResult, LabyrinthView } from '../labyrinth';
-import { MAX_CHALLENGE, challengeEnemyRate, challengeRewardRate, nextChallenge, enemyScales } from '../difficulty';
+import { MAX_CHALLENGE, challengeEnemyRate, challengeRewardRate, nextChallenge, enemyScales, levelEnemyScales } from '../difficulty';
 
 // ───────────────────────── 定数 ─────────────────────────
 
@@ -1361,7 +1361,7 @@ export class Game {
         this.stepsSinceBattle = 0;
         const group = enc.groups[Math.floor(Math.random() * enc.groups.length)];
         this.runScript(async () => {
-          await this.fight(group);
+          await this.fight(group, enc.scale ? { scale: enc.scale } : {});
         });
       }
     }
@@ -2360,6 +2360,7 @@ export class Game {
 
   /** 無限迷宮の敵名から既存のドット絵定義を選ぶ */
   private labyrinthEnemyDef(name: string, boss: boolean): EnemyDef {
+    const baseName = name.replace(/\s*\(B\d+F\)$/, '');
     const map: Record<string, EnemyDef> = {
       迷宮の影兵: ENEMIES.shadow,
       毒霧の魔花: ENEMIES.mushroom,
@@ -2369,7 +2370,7 @@ export class Game {
       '深層の呪術王・ヴェノム': ENEMIES.guardian,
       星封の魔導騎士: ENEMIES.nox,
     };
-    return map[name] ?? (boss ? ENEMIES.golem : ENEMIES.shadow);
+    return map[baseName] ?? (boss ? ENEMIES.golem : ENEMIES.shadow);
   }
 
   /** 無限迷宮の状態異常テキスト */
@@ -2926,10 +2927,12 @@ export class Game {
 
   /** 戦闘。'win' | 'lose' | 'escape' */
   async fight(group: string[], opts: { boss?: boolean; noEscape?: boolean; scale?: number; sparring?: boolean } = {}): Promise<'win' | 'lose' | 'escape'> {
-    // 強さに合わせる（伸ばした能力に向き合う敵の能力だけ）× 挑戦度
+    // 強さに合わせる（伸ばした能力に向き合う敵の能力だけ）× 挑戦度 × 高レベル向けのゆるやかな補正
+    const isDummy = group.every((k) => k === 'dummy');
     const sc = enemyScales(this.baseStats(), this.bonus);
     const ch = challengeEnemyRate(this.save.challenge);
-    this.enemyScale = { hp: sc.hp * ch, atk: sc.atk * ch };
+    const lvSc = isDummy ? { hp: 1, atk: 1, def: 1, reward: 1 } : levelEnemyScales(this.save.lv);
+    this.enemyScale = { hp: sc.hp * ch * lvSc.hp, atk: sc.atk * ch * lvSc.atk };
     const rate = calcEnemyRate(this.settings) * (opts.scale ?? 1);
     const grow = (v: number) => v * (0.5 + rate * 0.5);
     const enemies: BEnemy[] = group.map((key) => {
@@ -2942,7 +2945,7 @@ export class Game {
         hp,
         maxhp: hp,
         atk: Math.round(grow(d.atk) * this.enemyScale.atk),
-        df: Math.round(grow(d.def * ch)),
+        df: Math.round(grow(d.def * ch * lvSc.def)),
         mag: Math.round(grow(d.mag) * this.enemyScale.atk),
         spd: d.spd,
         flash: 0,
@@ -3029,7 +3032,7 @@ export class Game {
       }
     }
 
-    const bonusRate = challengeRewardRate(this.save.challenge);
+    const bonusRate = challengeRewardRate(this.save.challenge) * lvSc.reward;
     if (result === 'win') {
       this.sfx('win');
       // 勝利メッセージや経験値表示の間に裏で素材ドロップ通信を進める

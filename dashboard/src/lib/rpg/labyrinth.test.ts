@@ -7,6 +7,7 @@ import {
   applyThunderExtraAction,
   createLabyrinthRun,
   finalizeLabyrinthRewards,
+  floorScale,
   maskRoutesForFaction,
   resolveLabyrinthBattleTurn,
   resolveLabyrinthRoute,
@@ -159,5 +160,11 @@ describe('無限迷宮 (labyrinth.ts)', () => {
     const buffRes = resolveLabyrinthBattleTurn(atkBuffRun, light, { kind: 'spell', spell_id: 'fac_light_lv23' });
     expect(buffRes.error).toBeUndefined();
     expect(buffRes.run.atk_buff).toBeGreaterThanOrEqual(2);
+  });
+
+  it('floorScale が階層に応じて増加し、B5F 以降で緩やかに強化される', () => {
+    expect(floorScale(1)).toBeCloseTo(1.0);
+    expect(floorScale(5)).toBeCloseTo(1.64);
+    expect(floorScale(10)).toBeGreaterThan(floorScale(5));
   });
 });

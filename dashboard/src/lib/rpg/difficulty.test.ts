@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { enemyScales, nextChallenge } from './difficulty';
+import { enemyScales, levelEnemyScales, nextChallenge } from './difficulty';
+import { statsAt } from './game/data';
 import { EMPTY_ALLOC } from './stats';
 
 describe('強さに合わせた難しさ', () => {
@@ -47,5 +48,36 @@ describe('挑戦度は苦戦が続いても下がる', () => {
     let s = { challenge: 2, streak: 0 };
     for (let i = 0; i < 4; i++) s = nextChallenge(nextChallenge(s, hard), { result: 'win', turns: 2, hpLostRatio: 0.05 });
     expect(s.challenge).toBe(2);
+  });
+});
+
+describe('高レベル向けのゆるやかな敵補正 (levelEnemyScales)', () => {
+  it('Lv1〜15 ではすべて 1.0 で初心者に影響しない', () => {
+    for (const lv of [1, 5, 10, 15]) {
+      expect(levelEnemyScales(lv)).toEqual({ hp: 1, atk: 1, def: 1, reward: 1 });
+    }
+  });
+
+  it('Lv25・Lv45・Lv100 でゆるやかに単調増加し上限内に収まる', () => {
+    const s25 = levelEnemyScales(25);
+    const s45 = levelEnemyScales(45);
+    const s100 = levelEnemyScales(100);
+    const s999 = levelEnemyScales(999);
+
+    expect(s25.hp).toBeGreaterThan(1);
+    expect(s45.hp).toBeGreaterThan(s25.hp);
+    expect(s100.hp).toBeGreaterThan(s45.hp);
+    expect(s45.atk).toBeGreaterThan(s25.atk);
+    expect(s100.atk).toBeGreaterThan(s45.atk);
+    expect(s45.reward).toBeGreaterThan(1);
+
+    expect(s999.hp).toBeLessThanOrEqual(2.0);
+    expect(s999.atk).toBeLessThanOrEqual(1.5);
+    expect(s999.def).toBeLessThanOrEqual(1.35);
+    expect(s999.reward).toBeLessThanOrEqual(1.5);
+
+    // 同じレベル増加に対してプレイヤー基礎HP伸びより敵攻撃伸びが十分小さい（高レベルほど有利が保たれる）
+    const hpRatio = statsAt('fire', 45).hp / statsAt('fire', 15).hp;
+    expect(s45.atk).toBeLessThan(hpRatio);
   });
 });
