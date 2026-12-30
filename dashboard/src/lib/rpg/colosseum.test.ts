@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildEndgameFighter } from './endgame';
 import { unlockedFactionSpells } from './factions';
-import { COLOSSEUM_RANKS, simulateColosseumMatch } from './colosseum';
+import { COLOSSEUM_RANKS, createColosseumBattle, resolveColosseumTurn, simulateColosseumMatch } from './colosseum';
 import { EMPTY_ALLOC } from './stats';
 
 describe('魔導闘技場コロシアム (colosseum.ts)', () => {
@@ -39,5 +39,40 @@ describe('魔導闘技場コロシアム (colosseum.ts)', () => {
     });
     const res = simulateColosseumMatch(fighter, COLOSSEUM_RANKS[5], 42);
     expect(res.logs.some((l) => l.includes(topSpell.name))).toBe(true);
+  });
+
+  it('手動PvP形式バトルでこうげき・ぼうぎょ・まほう・勝利・こうさんが正しく動作する', () => {
+    const fSpells = unlockedFactionSpells('fire', 130);
+    const fighter = buildEndgameFighter({
+      user_id: '3',
+      name: '操作プレイヤー',
+      attr: 'fire',
+      level: 50,
+      bonus: { ...EMPTY_ALLOC, atk: 35, def: 25, hp: 120, mag: 40 },
+      learned: [],
+      faction: 'fire',
+      faction_spells: fSpells,
+    });
+    const b0 = createColosseumBattle(fighter, 0, 999);
+    expect(b0.turn).toBe(1);
+
+    const t1 = resolveColosseumTurn(b0, fighter, { kind: 'guard' });
+    expect(t1.finished).toBe(false);
+    expect(t1.battle.turn).toBe(2);
+    expect(t1.events.some((e) => e.kind === 'guard')).toBe(true);
+
+    const t2 = resolveColosseumTurn(t1.battle, fighter, { kind: 'spell', spell_id: fSpells[0].id });
+    expect(t2.error).toBeUndefined();
+    expect(t2.battle.f_hp).toBeLessThan(b0.f_hp);
+
+    const almostDone = structuredClone(t2.battle);
+    almostDone.f_hp = 1;
+    const winRes = resolveColosseumTurn(almostDone, fighter, { kind: 'attack' });
+    expect(winRes.finished).toBe(true);
+    expect(winRes.win).toBe(true);
+
+    const surr = resolveColosseumTurn(b0, fighter, { kind: 'surrender' });
+    expect(surr.finished).toBe(true);
+    expect(surr.win).toBe(false);
   });
 });

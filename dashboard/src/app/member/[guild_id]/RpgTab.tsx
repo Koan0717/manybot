@@ -145,7 +145,7 @@ export default function RpgTab({ guildId, info, onProfile, onAvatar }: { guildId
 
       {info.profile && <RpgStats guildId={guildId} settings={s} currencyName={info.currency_name} profile={info.profile} onChange={onProfile} />}
 
-      <RpgItems guildId={guildId} reloadKey={itemsKey} onProfile={onProfile} />
+      <RpgItems guildId={guildId} currencyName={info.currency_name} reloadKey={itemsKey} onProfile={onProfile} />
 
       <RpgShop guildId={guildId} reloadKey={shopKey} onBought={() => setItemsKey((k) => k + 1)} />
 
@@ -165,6 +165,11 @@ export default function RpgTab({ guildId, info, onProfile, onAvatar }: { guildId
         guildId={guildId}
         chapter={save?.chapter ?? 0}
         currencyName={info.currency_name}
+        endgameSettings={{
+          labyrinth: s.endgame_labyrinth_enabled,
+          guild: s.endgame_guild_enabled,
+          forge: s.endgame_forge_enabled,
+        }}
         reloadKey={itemsKey}
         onChanged={() => {
           setItemsKey((k) => k + 1);

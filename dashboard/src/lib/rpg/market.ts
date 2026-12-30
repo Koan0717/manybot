@@ -220,7 +220,7 @@ export async function createListing(pool: Pool, guildId: string, me: string, raw
     ]);
     if (Number(c.rows[0]?.n) >= MAX_ACTIVE_LISTINGS) return { ok: false, error: `出品できるのは同時に ${MAX_ACTIVE_LISTINGS} 件までです`, status: 400 };
     const r = await client.query(
-      `SELECT i.id::text AS id, i.item_id, i.qty, i.enhance_lv, i.enchant_id, d.data FROM rpg_inventory i
+      `SELECT i.id::text AS id, i.item_id, i.qty, i.enhance_lv, i.enchant_id, i.gear_lv, i.gear_asc, d.data FROM rpg_inventory i
          LEFT JOIN rpg_item_defs d ON d.guild_id = i.guild_id AND d.id = i.item_id
         WHERE i.id = $1 AND i.guild_id = $2 AND i.user_id = $3 FOR UPDATE OF i`,
       [invId, guildId, me]
@@ -231,7 +231,12 @@ export async function createListing(pool: Pool, guildId: string, me: string, raw
     if (!d) return { ok: false, error: 'この品物は出品できません', status: 400 };
     if (d.type === 'title') return { ok: false, error: '称号は出品できません', status: 400 };
     if (d.legendary) return { ok: false, error: '伝説武具は市場に出品できません', status: 400 };
-    if (Number(row.enhance_lv ?? 0) > 0 || (row.enchant_id !== null && row.enchant_id !== undefined && row.enchant_id !== ''))
+    if (
+      Number(row.enhance_lv ?? 0) > 0 ||
+      Number(row.gear_lv ?? 1) > 1 ||
+      Number(row.gear_asc ?? 0) > 0 ||
+      (row.enchant_id !== null && row.enchant_id !== undefined && row.enchant_id !== '')
+    )
       return { ok: false, error: '強化・エンチャント済みの装備は市場に出品できません', status: 400 };
     const have = Number(row.qty);
     if (!isStackableType(d.type) && qty !== 1) return { ok: false, error: '武器・防具・魔装具・魔導書は1個ずつ出品します', status: 400 };

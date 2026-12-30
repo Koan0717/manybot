@@ -278,6 +278,48 @@ export default function RpgPage() {
             const r = await api('/labyrinth', 'POST', body);
             return typeof r === 'string' ? r : { view: r.view, message: r.message, finished: r.finished };
           },
+          expedition: async () => {
+            const r = await api('/expedition', 'GET');
+            return typeof r === 'string' ? r : r;
+          },
+          expeditionAct: async (body) => {
+            const r = await api('/expedition', 'POST', body);
+            return typeof r === 'string' ? r : { view: r.view, message: r.message };
+          },
+          raid: async () => {
+            const r = await api('/raid', 'GET');
+            return typeof r === 'string' ? r : r;
+          },
+          raidAct: async (body) => {
+            const r = await api('/raid', 'POST', body);
+            return typeof r === 'string' ? r : { view: r.view, message: r.message };
+          },
+          colosseum: async () => {
+            const r = await api('/colosseum', 'GET');
+            return typeof r === 'string' ? r : r;
+          },
+          colosseumAct: async (body) => {
+            const r = await api('/colosseum', 'POST', body);
+            return typeof r === 'string'
+              ? r
+              : { view: r.view, match: r.match, promoted: r.promoted, finished: r.finished, message: r.message };
+          },
+          legendary: async () => {
+            const r = await api('/legendary', 'GET');
+            return typeof r === 'string' ? r : r;
+          },
+          legendaryAct: async (body) => {
+            const r = await api('/legendary', 'POST', body);
+            return typeof r === 'string' ? r : { view: r.view, message: r.message, forged: r.forged };
+          },
+          gearLevelUp: async (invId, materials) => {
+            const r = await api('/enchant', 'POST', { action: 'levelup', inv_id: invId, materials });
+            return typeof r === 'string' ? r : r;
+          },
+          gearAscend: async (invId) => {
+            const r = await api('/enchant', 'POST', { action: 'ascend', inv_id: invId });
+            return typeof r === 'string' ? r : r;
+          },
         },
         onSave: save,
         onAutoSaveLocal: (s) => {

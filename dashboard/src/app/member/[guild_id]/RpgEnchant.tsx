@@ -5,7 +5,17 @@ import toast from 'react-hot-toast';
 import { Hammer, Loader2, Sparkles } from 'lucide-react';
 import RpgItemIcon from '@/components/RpgItemIcon';
 import { memberFetch } from '@/lib/memberClient';
-import { ENCHANT_DEFS, ENCHANT_IDS, ENHANCE_TABLE, MAX_ENHANCE_LV, isEnchantId, totalGearBonus, type RpgEnchantId } from '@/lib/rpg/enchant';
+import {
+  ENCHANT_DEFS,
+  ENCHANT_IDS,
+  ENHANCE_TABLE,
+  MAX_ENHANCE_LV,
+  gearLevelCap,
+  isEnchantId,
+  resolveGearLevelState,
+  totalGearBonus,
+  type RpgEnchantId,
+} from '@/lib/rpg/enchant';
 import type { RpgOwnedItem } from '@/lib/rpg/inventory';
 import { BASE_ITEM_DEFS, isGearType } from '@/lib/rpg/items';
 
@@ -133,8 +143,20 @@ export default function RpgEnchant({
   }
 
   const lv = target?.enhance_lv ?? 0;
+  const gl = target ? resolveGearLevelState(target) : null;
   const nextStep = lv < MAX_ENHANCE_LV ? ENHANCE_TABLE[lv + 1] : null;
-  const currentBonus = target ? totalGearBonus([{ ...target.item, enhance_lv: lv, enchant_id: target.enchant_id ?? null }]) : null;
+  const currentBonus = target
+    ? totalGearBonus([
+        {
+          ...target.item,
+          enhance_lv: lv,
+          enchant_id: target.enchant_id ?? null,
+          gear_lv: target.gear_lv,
+          gear_exp: target.gear_exp,
+          gear_asc: target.gear_asc,
+        },
+      ])
+    : null;
   const needMatHave = nextStep ? materialCounts[nextStep.material_id] ?? 0 : 0;
   const canEnhance = !!nextStep && balance >= nextStep.cost && needMatHave >= nextStep.material_qty;
 
@@ -145,6 +167,9 @@ export default function RpgEnchant({
 
   return (
     <div className="space-y-4">
+      <div className="rounded-xl bg-sky-950/30 border border-sky-500/30 px-3 py-2 text-[11px] text-sky-200">
+        装備のレベルアップ（最大Lv.100）と20Lvごとの限界突破は、上の「持ち物（サーバー）」から各装備の「レベルアップ / 突破」ボタンで行えます。
+      </div>
       <div className="space-y-1.5">
         <label className="block text-[11px] text-zinc-400">強化・刻印する装備を選ぶ</label>
         <select
@@ -153,17 +178,25 @@ export default function RpgEnchant({
           onChange={(e) => setSelectedId(e.target.value)}
           className="w-full bg-black/50 border border-zinc-700 rounded-lg px-2.5 py-2 text-sm text-white"
         >
-          {gears.map((g) => (
-            <option key={g.inv_id} value={g.inv_id}>
-              {g.item.name}
-              {g.enhance_lv ? ` +${g.enhance_lv}` : ''}
-              {isEnchantId(g.enchant_id) ? ` [${ENCHANT_DEFS[g.enchant_id].name}]` : ''}
-              {g.equipped ? '（装備中）' : ''}
-            </option>
-          ))}
+          {gears.map((g) => {
+            const gState = resolveGearLevelState(g);
+            return (
+              <option key={g.inv_id} value={g.inv_id}>
+                {g.item.name} Lv.{gState.gear_lv}/{gearLevelCap(gState.gear_asc)}
+                {g.enhance_lv ? ` +${g.enhance_lv}` : ''}
+                {isEnchantId(g.enchant_id) ? ` [${ENCHANT_DEFS[g.enchant_id].name}]` : ''}
+                {g.equipped ? '（装備中）' : ''}
+              </option>
+            );
+          })}
         </select>
         {target && currentBonus && (
           <div className="text-[11px] text-sky-300 flex flex-wrap gap-2">
+            {gl && (
+              <span className="font-bold text-sky-200">
+                Lv.{gl.gear_lv}/{gearLevelCap(gl.gear_asc)}
+              </span>
+            )}
             <span>合計補正: {bonusText(currentBonus) || 'なし'}</span>
             {isEnchantId(target.enchant_id) && <span className="text-violet-300">刻印: {ENCHANT_DEFS[target.enchant_id].name}</span>}
           </div>
@@ -210,6 +243,7 @@ export default function RpgEnchant({
             <RpgItemIcon item={target.item} size="lg" />
             <div className="text-sm font-black text-white drop-shadow">
               {target.item.name}
+              {gl ? ` Lv.${gl.gear_lv}/${gearLevelCap(gl.gear_asc)}` : ''}
               {lv > 0 ? ` +${lv}` : ''}
             </div>
             <div
@@ -226,7 +260,7 @@ export default function RpgEnchant({
       <div className="rounded-xl border border-zinc-800 bg-black/30 p-3 space-y-2">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200">
-            <Hammer className="w-3.5 h-3.5" /> 装備強化（+{lv} / +{MAX_ENHANCE_LV}）
+            <Hammer className="w-3.5 h-3.5" /> 旧式・装備強化（+{lv} / +{MAX_ENHANCE_LV}）
           </div>
           <span className="text-[10px] text-zinc-500">失敗しても破損・強化値ダウンなし</span>
         </div>
