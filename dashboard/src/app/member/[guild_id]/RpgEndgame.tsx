@@ -26,17 +26,25 @@ export default function RpgEndgame({
   guildId,
   chapter,
   currencyName,
+  endgameSettings,
   reloadKey,
   onChanged,
 }: {
   guildId: string;
   chapter: number;
   currencyName: string;
+  endgameSettings?: { labyrinth?: boolean; guild?: boolean; forge?: boolean };
   reloadKey?: number;
   onChanged?: () => void;
 }) {
   const unlocked = chapter >= 3;
-  const [tab, setTab] = useState<SubTab>('labyrinth');
+  const visibleTabs = TABS.filter((t) => {
+    if (t.id === 'labyrinth' || t.id === 'expedition') return endgameSettings?.labyrinth !== false;
+    if (t.id === 'raid' || t.id === 'colosseum') return endgameSettings?.guild !== false;
+    if (t.id === 'legendary') return endgameSettings?.forge !== false;
+    return true;
+  });
+  const [tab, setTab] = useState<SubTab>(() => visibleTabs[0]?.id ?? 'labyrinth');
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -57,9 +65,15 @@ export default function RpgEndgame({
   const [expStrat, setExpStrat] = useState<'safe' | 'material' | 'rare'>('safe');
   const [expLogs, setExpLogs] = useState<string[]>([]);
 
+  useEffect(() => {
+    if (visibleTabs.length > 0 && !visibleTabs.some((t) => t.id === tab)) {
+      setTab(visibleTabs[0].id);
+    }
+  }, [tab, visibleTabs]);
+
   const loadTab = useCallback(
     async (target: SubTab) => {
-      if (!unlocked) return;
+      if (!unlocked || !visibleTabs.some((t) => t.id === target)) return;
       setLoading(true);
       try {
         const res = await memberFetch(`/api/member/guilds/${guildId}/rpg/${target}`);
@@ -76,7 +90,7 @@ export default function RpgEndgame({
         setLoading(false);
       }
     },
-    [guildId, unlocked]
+    [guildId, unlocked, visibleTabs.map((t) => t.id).join(',')]
   );
 
   useEffect(() => {
@@ -131,6 +145,17 @@ export default function RpgEndgame({
     );
   }
 
+  if (visibleTabs.length === 0) {
+    return (
+      <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-4 space-y-2">
+        <div className="flex items-center gap-2 font-bold text-zinc-300">
+          <Crown className="w-4 h-4 text-zinc-500" /> エンドコンテンツ
+        </div>
+        <p className="text-xs text-zinc-400">現在、エンドコンテンツは設定によりすべて無効になっています。</p>
+      </div>
+    );
+  }
+
   return (
     <div className="rounded-2xl bg-zinc-900/80 border border-violet-700/40 p-4 space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
@@ -145,7 +170,7 @@ export default function RpgEndgame({
 
       {/* サブタブ */}
       <div className="flex gap-1.5 overflow-x-auto pb-1">
-        {TABS.map((t) => {
+        {visibleTabs.map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
           return (
@@ -180,13 +205,24 @@ export default function RpgEndgame({
               <span className="font-bold">{lab.daily_limit === 0 ? '無制限' : `${lab.left_today}/${lab.daily_limit}`}</span> ・ 解錠の鍵束: <span className="font-bold">{lab.key_count}</span>
             </div>
             {!lab.run && (
-              <button
-                disabled={busy || (lab.daily_limit > 0 && lab.left_today <= 0)}
-                onClick={() => postAction('labyrinth', { action: 'start' })}
-                className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-zinc-900 font-black"
-              >
-                迷宮へ挑む
-              </button>
+              <div className="flex flex-wrap gap-1.5">
+                {lab.resume_floor && lab.resume_floor > 1 && (
+                  <button
+                    disabled={busy || (lab.daily_limit > 0 && lab.left_today <= 0)}
+                    onClick={() => postAction('labyrinth', { action: 'start', mode: 'continue' })}
+                    className="px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-zinc-950 font-black"
+                  >
+                    続きから挑む（B{lab.resume_floor}Fから）
+                  </button>
+                )}
+                <button
+                  disabled={busy || (lab.daily_limit > 0 && lab.left_today <= 0)}
+                  onClick={() => postAction('labyrinth', { action: 'start', mode: 'fresh' })}
+                  className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-zinc-900 font-black"
+                >
+                  {lab.resume_floor && lab.resume_floor > 1 ? '初めから挑む（B1Fから）' : '迷宮へ挑む'}
+                </button>
+              </div>
             )}
           </div>
 
@@ -271,8 +307,21 @@ export default function RpgEndgame({
               {/* 戦闘中 */}
               {lab.run.phase === 'battle' && lab.run.enemy && (
                 <div className="space-y-2.5">
-                  <div className="p-2.5 rounded-lg bg-rose-950/30 border border-rose-800/50 flex items-center justify-between text-xs">
-                    <span className="font-bold text-rose-200">{lab.run.enemy.name}</span>
+                  <div className="p-2.5 rounded-lg bg-rose-950/30 border border-rose-800/50 flex items-center justify-between text-xs gap-2">
+                    <span className="font-bold text-rose-200 flex items-center gap-1.5">
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
+                          lab.run.enemy.major_boss
+                            ? 'bg-fuchsia-500/30 text-fuchsia-200'
+                            : lab.run.enemy.boss
+                              ? 'bg-amber-500/30 text-amber-200'
+                              : 'bg-zinc-800 text-zinc-300'
+                        }`}
+                      >
+                        {lab.run.enemy.major_boss ? '守護ボス戦' : lab.run.enemy.boss ? '階層ボス戦' : '雑魚戦'}
+                      </span>
+                      {lab.run.enemy.name}
+                    </span>
                     <span>
                       HP: <strong>{lab.run.enemy.hp}/{lab.run.enemy.maxhp}</strong>
                     </span>
@@ -496,33 +545,97 @@ export default function RpgEndgame({
             <div>本日残り挑戦: <strong>{col.left_today}/{col.daily_limit}</strong></div>
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-2">
-            {col.ranks.map((rk, idx) => {
-              const locked = idx > col.rank_idx;
-              const cleared = col.claimed_ranks.includes(rk.id);
-              return (
-                <div key={rk.id} className={`p-3 rounded-xl border ${locked ? 'border-zinc-800 bg-zinc-950/40 opacity-50' : 'border-zinc-700 bg-zinc-950/70'}`}>
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold" style={{ color: rk.color }}>{rk.name}級（推奨Lv{rk.rec_lv}）</span>
-                    {cleared && <span className="text-[10px] text-emerald-300">初回達成済</span>}
-                  </div>
-                  <div className="text-zinc-400 mt-0.5">相手: {rk.champion_name}</div>
-                  <div className="text-[11px] text-zinc-500 mt-1">
-                    勝利: {rk.win_currency} {currencyName} / 初回昇格: 闘技の証×{rk.first_crests}
-                  </div>
-                  <button
-                    disabled={busy || locked || col.left_today <= 0}
-                    onClick={() => postAction('colosseum', { rank_idx: idx })}
-                    className="mt-2 w-full py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-zinc-900 font-black"
-                  >
-                    {locked ? '未解放' : '挑戦する'}
-                  </button>
+          {col.active_battle ? (
+            <div className="rounded-xl bg-zinc-950/80 border border-amber-500/40 p-3 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-black text-amber-300">
+                  手動対決 T{col.active_battle.turn} — {col.ranks[col.active_battle.rank_idx]?.name}級「{col.active_battle.champion_name}」
                 </div>
-              );
-            })}
-          </div>
+                <span className="text-rose-300 font-bold">
+                  敵HP: {col.active_battle.f_hp}/{col.active_battle.f_maxhp}
+                </span>
+              </div>
+              <div className="w-full h-2 bg-zinc-800 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-rose-500 transition-all"
+                  style={{ width: `${Math.max(0, Math.min(100, (col.active_battle.f_hp / Math.max(1, col.active_battle.f_maxhp)) * 100))}%` }}
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-zinc-200">
+                <span>あなたのHP: <strong className="text-emerald-300">{col.active_battle.p_hp}/{col.active_battle.p_maxhp}</strong></span>
+                <span>MP: <strong className="text-sky-300">{col.active_battle.p_mp}/{col.active_battle.p_maxmp}</strong></span>
+                {col.active_battle.p_atk_buff > 0 && <span className="text-amber-300">攻UP({col.active_battle.p_atk_buff}T)</span>}
+                {col.active_battle.p_def_buff > 0 && <span className="text-sky-300">防UP({col.active_battle.p_def_buff}T)</span>}
+                {col.active_battle.f_debuff > 0 && <span className="text-violet-300">敵弱体({col.active_battle.f_debuff}T)</span>}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  disabled={busy}
+                  onClick={() => postAction('colosseum', { action: 'move', move_kind: 'attack' })}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold"
+                >
+                  <Swords className="w-3.5 h-3.5" /> こうげき
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => postAction('colosseum', { action: 'move', move_kind: 'guard' })}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-600 text-white font-bold"
+                >
+                  <Shield className="w-3.5 h-3.5" /> ぼうぎょ
+                </button>
+                {(col.spells ?? []).map((sp) => (
+                  <button
+                    key={sp.id}
+                    disabled={busy || col.active_battle!.p_mp < sp.mp}
+                    onClick={() => postAction('colosseum', { action: 'move', move_kind: 'spell', spell_id: sp.id })}
+                    className="px-2.5 py-1.5 rounded-lg bg-violet-700/80 hover:bg-violet-600 disabled:opacity-40 text-white font-bold"
+                  >
+                    {sp.name} ({sp.mp}MP)
+                  </button>
+                ))}
+                <button
+                  disabled={busy}
+                  onClick={() => postAction('colosseum', { action: 'move', move_kind: 'surrender' })}
+                  className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-bold"
+                >
+                  こうさん
+                </button>
+              </div>
+              <div className="text-[11px] text-zinc-400 bg-zinc-900/80 rounded-lg p-2 space-y-0.5 max-h-32 overflow-y-auto">
+                {col.active_battle.logs.map((l, i) => (
+                  <div key={i}>{l}</div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="grid sm:grid-cols-2 gap-2">
+              {col.ranks.map((rk, idx) => {
+                const locked = idx > col.rank_idx;
+                const cleared = col.claimed_ranks.includes(rk.id);
+                return (
+                  <div key={rk.id} className={`p-3 rounded-xl border ${locked ? 'border-zinc-800 bg-zinc-950/40 opacity-50' : 'border-zinc-700 bg-zinc-950/70'}`}>
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold" style={{ color: rk.color }}>{rk.name}級（推奨Lv{rk.rec_lv}）</span>
+                      {cleared && <span className="text-[10px] text-emerald-300">初回達成済</span>}
+                    </div>
+                    <div className="text-zinc-400 mt-0.5">相手: {rk.champion_name}</div>
+                    <div className="text-[11px] text-zinc-500 mt-1">
+                      勝利: {rk.win_currency} {currencyName} / 初回昇格: 闘技の証×{rk.first_crests}
+                    </div>
+                    <button
+                      disabled={busy || locked || col.left_today <= 0}
+                      onClick={() => postAction('colosseum', { action: 'start', rank_idx: idx })}
+                      className="mt-2 w-full py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-zinc-900 font-black"
+                    >
+                      {locked ? '未解放' : '挑戦する（手動対決）'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
-          {colLogs.length > 0 && (
+          {colLogs.length > 0 && !col.active_battle && (
             <div className="text-[11px] text-zinc-400 bg-zinc-950/70 rounded-lg p-2 space-y-0.5 max-h-32 overflow-y-auto">
               {colLogs.map((l, i) => (
                 <div key={i}>{l}</div>
@@ -620,6 +733,9 @@ export default function RpgEndgame({
       {/* ⑤ 伝説武具収集 */}
       {!loading && tab === 'legendary' && leg && (
         <div className="space-y-3 text-xs">
+          <div className="rounded-xl bg-amber-950/25 border border-amber-500/30 px-3 py-2 text-[11px] text-amber-200">
+            ゲーム内の「門前町エリシア → 南東の精錬所」で精錬すると、タイミングゲーム（3打制）の結果で初期レベルが最大Lv.20まで上がります！
+          </div>
           <div className="p-3 rounded-xl bg-zinc-950/70 border border-zinc-800 space-y-2">
             <div className="flex justify-between font-bold">
               <span className="text-amber-300">伝説武具図鑑</span>
@@ -647,16 +763,22 @@ export default function RpgEndgame({
 
           <div className="grid sm:grid-cols-2 gap-2">
             {leg.recipes.map((r) => {
-              const canForge = r.material_labels.every((m) => m.have >= m.need);
+              const canForge = r.material_labels.every((m) => m.have >= m.need) && r.required_item_have;
               return (
                 <div key={r.item_id} className="p-3 rounded-xl bg-zinc-950/70 border border-zinc-800 space-y-1.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="font-bold" style={{ color: r.def?.color ?? '#fde047' }}>
                       {r.def?.name ?? r.item_id}
                     </span>
                     {r.unlocked && <span className="text-[10px] text-emerald-300">図鑑登録済</span>}
                   </div>
                   <div className="text-[11px] text-zinc-400">{r.def?.desc}</div>
+                  {r.required_item_name && (
+                    <div className={`text-[11px] font-bold ${r.required_item_have ? 'text-emerald-300' : 'text-rose-300'}`}>
+                      条件アイテム（要所持・消費なし）: {r.required_item_name} {r.required_item_have ? '✓' : '（未所持）'}
+                    </div>
+                  )}
+                  {r.condition_note && <div className="text-[11px] text-amber-200/80">条件メモ: {r.condition_note}</div>}
                   <div className="text-[11px] text-zinc-300">
                     必要: {r.material_labels.map((m) => `${m.name} ${m.have}/${m.need}`).join('・')}・{r.cost_currency.toLocaleString('ja-JP')} {currencyName}
                   </div>
@@ -665,7 +787,7 @@ export default function RpgEndgame({
                     onClick={() => postAction('legendary', { action: 'forge', item_id: r.item_id })}
                     className="w-full py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white font-bold"
                   >
-                    鍛造する
+                    鍛造する（初期Lv.1）
                   </button>
                 </div>
               );

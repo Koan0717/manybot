@@ -4,11 +4,12 @@
  */
 import type { Pool } from 'pg';
 import { withTransaction } from '@/lib/casino/db';
-import { isEnchantId } from './enchant';
+import { isEnchantId, resolveGearLevelState } from './enchant';
 import {
   ITEM_ID_RE,
   RPG_RANK_LABELS,
   isBattleOnlyEffect,
+  isGearType,
   isStackableType,
   rankAtLeast,
   sanitizeItemDef,
@@ -107,6 +108,9 @@ export interface RpgOwnedItem {
   equipped: boolean;
   enhance_lv?: number;
   enchant_id?: string | null;
+  gear_lv?: number;
+  gear_exp?: number;
+  gear_asc?: number;
 }
 
 /** 自分の持ち物。非表示になった品物も出す（定義が無いものは仮の名前） */
@@ -115,7 +119,7 @@ export async function loadInventory(pool: Pool, guildId: string, userId: string)
   await seedItemDefs(pool, guildId);
   const [r, eq] = await Promise.all([
     pool.query(
-      `SELECT i.id::text AS inv_id, i.item_id, i.qty, i.enhance_lv, i.enchant_id, d.data FROM rpg_inventory i
+      `SELECT i.id::text AS inv_id, i.item_id, i.qty, i.enhance_lv, i.enchant_id, i.gear_lv, i.gear_exp, i.gear_asc, d.data FROM rpg_inventory i
          LEFT JOIN rpg_item_defs d ON d.guild_id = i.guild_id AND d.id = i.item_id
         WHERE i.guild_id = $1 AND i.user_id = $2 ORDER BY i.id`,
       [guildId, userId]
@@ -124,15 +128,25 @@ export async function loadInventory(pool: Pool, guildId: string, userId: string)
   ]);
   const equipped = new Set([eq.weapon, eq.armor, eq.accessory, eq.title].filter(Boolean));
   return r.rows.map((row: any) => {
+    const item = sanitizeItemDef(row.data) ?? missingItemDef(String(row.item_id));
     const enhance_lv = Math.max(0, Math.floor(Number(row.enhance_lv) || 0));
     const enchant_id = isEnchantId(row.enchant_id) ? row.enchant_id : null;
+    const gearFields = isGearType(item.type)
+      ? resolveGearLevelState({
+          gear_lv: row.gear_lv,
+          gear_exp: row.gear_exp,
+          gear_asc: row.gear_asc,
+          enhance_lv,
+        })
+      : null;
     return {
       inv_id: String(row.inv_id),
-      item: sanitizeItemDef(row.data) ?? missingItemDef(String(row.item_id)),
+      item,
       qty: Number(row.qty),
       equipped: equipped.has(String(row.inv_id)),
       ...(enhance_lv > 0 ? { enhance_lv } : {}),
       ...(enchant_id ? { enchant_id } : {}),
+      ...(gearFields ?? {}),
     };
   });
 }

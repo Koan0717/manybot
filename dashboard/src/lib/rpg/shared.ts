@@ -29,6 +29,14 @@ export const DEFAULT_RPG_INTRO = [
   'さあ、扉を開きましょう。その先に待つのは、あなたがまだ知らない世界。',
 ].join('\n');
 
+export interface LegendaryRecipeOverride {
+  enabled: boolean;
+  cost_currency: number;
+  materials: { item_id: string; qty: number }[];
+  condition_note?: string;
+  required_item_id?: string | null;
+}
+
 export interface RpgSettings {
   is_enabled: boolean;
   /** タイトル画面の大きい文字 */
@@ -64,6 +72,12 @@ export interface RpgSettings {
   pvp_daily_per_opponent: number;
   /** 無限迷宮に1日に挑める回数（0〜50、0 で無制限） */
   labyrinth_daily_limit: number;
+  /** エンドコンテンツの公開ON/OFF */
+  endgame_labyrinth_enabled: boolean;
+  endgame_guild_enabled: boolean;
+  endgame_forge_enabled: boolean;
+  /** 伝説武具ごとの表示ON/OFF・必要通貨・素材・条件設定 */
+  legendary_overrides: Record<string, LegendaryRecipeOverride>;
   /** 派閥: ロールID → 派閥 */
   faction_roles: Record<string, RpgFaction>;
   /** 市場の手数料（%） */
@@ -102,6 +116,10 @@ export const DEFAULT_RPG_SETTINGS: RpgSettings = {
   gather_cooldown_min: 60,
   pvp_daily_per_opponent: 3,
   labyrinth_daily_limit: 3,
+  endgame_labyrinth_enabled: true,
+  endgame_guild_enabled: true,
+  endgame_forge_enabled: true,
+  legendary_overrides: {},
   faction_roles: {},
   market_fee_pct: 5,
   market_days: 7,
@@ -122,6 +140,35 @@ const int = (v: unknown, fallback: number, min: number, max: number) => {
   const n = Math.floor(Number(v));
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 };
+
+const OVERRIDE_KEY_RE = /^[a-z0-9_]{1,40}$/;
+
+function sanitizeLegendaryOverrides(raw: unknown): Record<string, LegendaryRecipeOverride> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, LegendaryRecipeOverride> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, any>).slice(0, 30)) {
+    if (!OVERRIDE_KEY_RE.test(key) || !val || typeof val !== 'object' || Array.isArray(val)) continue;
+    const mats: { item_id: string; qty: number }[] = [];
+    if (Array.isArray(val.materials)) {
+      for (const m of val.materials.slice(0, 8)) {
+        if (!m || typeof m !== 'object') continue;
+        const itemId = typeof m.item_id === 'string' ? m.item_id.trim() : '';
+        if (!OVERRIDE_KEY_RE.test(itemId)) continue;
+        mats.push({ item_id: itemId, qty: int(m.qty, 1, 1, 99) });
+      }
+    }
+    const reqRaw = typeof val.required_item_id === 'string' ? val.required_item_id.trim() : '';
+    const noteRaw = typeof val.condition_note === 'string' ? val.condition_note.trim().slice(0, 80) : '';
+    out[key] = {
+      enabled: typeof val.enabled === 'boolean' ? val.enabled : true,
+      cost_currency: int(val.cost_currency, 0, 0, MAX_RPG_REWARD),
+      materials: mats,
+      ...(noteRaw ? { condition_note: noteRaw } : {}),
+      required_item_id: OVERRIDE_KEY_RE.test(reqRaw) ? reqRaw : null,
+    };
+  }
+  return out;
+}
 
 /** DB・リクエストの値を RpgSettings にそろえる（足りない値は既定値） */
 export function normalizeRpgSettings(raw: any): RpgSettings {
@@ -154,6 +201,10 @@ export function normalizeRpgSettings(raw: any): RpgSettings {
     gather_cooldown_min: int(r.gather_cooldown_min, d.gather_cooldown_min, 5, 1440),
     pvp_daily_per_opponent: int(r.pvp_daily_per_opponent, d.pvp_daily_per_opponent, 1, 20),
     labyrinth_daily_limit: int(r.labyrinth_daily_limit, d.labyrinth_daily_limit, 0, 50),
+    endgame_labyrinth_enabled: typeof r.endgame_labyrinth_enabled === 'boolean' ? r.endgame_labyrinth_enabled : d.endgame_labyrinth_enabled,
+    endgame_guild_enabled: typeof r.endgame_guild_enabled === 'boolean' ? r.endgame_guild_enabled : d.endgame_guild_enabled,
+    endgame_forge_enabled: typeof r.endgame_forge_enabled === 'boolean' ? r.endgame_forge_enabled : d.endgame_forge_enabled,
+    legendary_overrides: sanitizeLegendaryOverrides(r.legendary_overrides),
     faction_roles: sanitizeFactionRoles(r.faction_roles),
     market_fee_pct: int(r.market_fee_pct, d.market_fee_pct, 0, 50),
     market_days: int(r.market_days, d.market_days, 1, 30),
@@ -328,6 +379,9 @@ export const RPG_NPC_CHARACTERS: { key: string; label: string; name?: string }[]
   { key: 'vendor', label: '屋台の先輩', name: '屋台の先輩' },
   { key: 'vendor2', label: '屋台の先輩2', name: '屋台の先輩' },
   { key: 'musician', label: '楽士' },
+  { key: 'guild_clerk', label: 'ギルドの受付', name: 'ギルド受付リナ' },
+  { key: 'forge_master', label: '精錬所の鍛冶師', name: '鍛冶師ガルド' },
+  { key: 'labyrinth_keeper', label: '迷宮の門番', name: '迷宮の門番' },
 ];
 
 const COLOR_RE = /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/;

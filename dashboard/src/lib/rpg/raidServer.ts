@@ -51,7 +51,7 @@ async function ensureWeeklyRaid(client: PoolClient | Pool, guildId: string, week
   const maxHp = calcRaidMaxHp(Number(cntR.rows[0]?.n ?? 1));
   const ins = await client.query(
     `INSERT INTO rpg_raids (guild_id, week_key, boss_id, max_hp, cur_hp)
-     VALUES ($1, $2, $3, $4, $4)
+     VALUES ($1, $2, $3, $4::bigint, $4::bigint)
      ON CONFLICT (guild_id, week_key) DO NOTHING
      RETURNING boss_id, max_hp, cur_hp, defeated_at`,
     [guildId, weekKey, boss.id, maxHp]
@@ -90,6 +90,9 @@ export async function getRaidView(
 ): Promise<{ ok: true; view: RaidView } | EndgameFail> {
   const ctx = await requireEndgameMember(pool, guildId, userId, rank, roles, downgraded);
   if (!ctx.ok) return ctx;
+  if (!ctx.settings.endgame_guild_enabled) {
+    return { ok: false, error: '町のギルド（討伐戦レイド・コロシアム）は現在無効になっています', status: 403 };
+  }
   const weekKey = jstWeekKey();
   const today = jstDateKey();
   const raid = await ensureWeeklyRaid(pool, guildId, weekKey);
@@ -160,6 +163,9 @@ export async function handleRaidAction(
 ): Promise<{ ok: true; view: RaidView; sim?: RaidSimResult; message?: string } | EndgameFail> {
   const ctx = await requireEndgameMember(pool, guildId, userId, rank, roles, downgraded);
   if (!ctx.ok) return ctx;
+  if (!ctx.settings.endgame_guild_enabled) {
+    return { ok: false, error: '町のギルド（討伐戦レイド・コロシアム）は現在無効になっています', status: 403 };
+  }
   const action = String(body.action || '');
   const weekKey = jstWeekKey();
   const today = jstDateKey();
@@ -216,13 +222,13 @@ export async function handleRaidAction(
 
       const nextHp = Math.max(0, Number(raid.cur_hp) - sim.total_damage);
       await client.query(
-        `UPDATE rpg_raids SET cur_hp = $3, defeated_at = CASE WHEN $3 = 0 AND defeated_at IS NULL THEN NOW() ELSE defeated_at END
+        `UPDATE rpg_raids SET cur_hp = $3::bigint, defeated_at = CASE WHEN $3::bigint = 0 AND defeated_at IS NULL THEN NOW() ELSE defeated_at END
           WHERE guild_id = $1 AND week_key = $2`,
         [guildId, weekKey, nextHp]
       );
       await client.query(
         `UPDATE rpg_raid_contributions
-            SET display_name = $4, faction = $5, total_damage = total_damage + $6, daily_date = $7, daily_count = $8, updated_at = NOW()
+            SET display_name = $4, faction = $5, total_damage = total_damage + $6::bigint, daily_date = $7, daily_count = $8, updated_at = NOW()
           WHERE guild_id = $1 AND week_key = $2 AND user_id = $3`,
         [guildId, weekKey, userId, ctx.displayName, ctx.fighter.faction, sim.total_damage, today, used + 1]
       );

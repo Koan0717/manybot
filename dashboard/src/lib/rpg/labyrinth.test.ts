@@ -167,4 +167,35 @@ describe('無限迷宮 (labyrinth.ts)', () => {
     expect(floorScale(5)).toBeCloseTo(1.64);
     expect(floorScale(10)).toBeGreaterThan(floorScale(5));
   });
+
+  it('通常階層は分岐選択後に雑魚戦→階層ボス戦→階層クリアの順で進み、開始階層も指定できる', () => {
+    const f = makeFighter('none', 35);
+    const run = createLabyrinthRun(f, 55, 3);
+    expect(run.floor).toBe(3);
+    expect(run.logs[0]).toContain('第3階層');
+    run.routes = [{ id: 'r0', kind: 'chest', label: '古びた宝箱の間', danger: false, detail: '宝箱' }];
+
+    const afterRoute = resolveLabyrinthRoute(run, f, 'r0', false);
+    expect(afterRoute.run.pending_currency).toBeGreaterThan(0);
+    expect(afterRoute.run.phase).toBe('battle');
+    expect(afterRoute.run.stage).toBe('mob');
+    expect(afterRoute.run.enemy?.boss).toBe(false);
+
+    // 雑魚撃破で階層ボス出現
+    afterRoute.run.enemy!.hp = 1;
+    const afterMob = resolveLabyrinthBattleTurn(afterRoute.run, f, { kind: 'attack' });
+    expect(afterMob.mobCleared).toBe(true);
+    expect(afterMob.bossCleared).toBe(false);
+    expect(afterMob.run.phase).toBe('battle');
+    expect(afterMob.run.stage).toBe('boss');
+    expect(afterMob.run.enemy?.boss).toBe(true);
+    expect(afterMob.run.enemy?.major_boss).toBe(false);
+
+    // 階層ボス撃破で階層クリア
+    afterMob.run.enemy!.hp = 1;
+    const afterBoss = resolveLabyrinthBattleTurn(afterMob.run, f, { kind: 'attack' });
+    expect(afterBoss.bossCleared).toBe(true);
+    expect(afterBoss.run.phase).toBe('floor_clear');
+    expect(afterBoss.run.enemy).toBeNull();
+  });
 });

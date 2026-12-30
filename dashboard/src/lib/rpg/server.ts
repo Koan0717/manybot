@@ -12,8 +12,8 @@ import {
   normalizeRpgSettings,
   sanitizeRpgSave,
 } from './shared';
-import { BASE_ITEM_DEFS, rankAtLeast, sanitizeItemDef, serverSpellId, type RpgItemDef, type RpgRank, type RpgSpellSpec } from './items';
-import { isEnchantId, totalGearBonus } from './enchant';
+import { BASE_ITEM_DEFS, isGearType, rankAtLeast, sanitizeItemDef, serverSpellId, type RpgItemDef, type RpgRank, type RpgSpellSpec } from './items';
+import { isEnchantId, resolveGearLevelState, totalGearBonus } from './enchant';
 import { EMPTY_ALLOC, allocBonus, allocTotal, availablePoints, planAllocChange, sanitizeAlloc, type RpgAlloc } from './stats';
 import {
   DARK_STYLES,
@@ -79,9 +79,11 @@ const RPG_TABLES = [
   'rpg_legendary_unlocks',
 ];
 const RPG_PROFILE_COLUMNS = ['equip_weapon', 'equip_armor', 'equip_accessory', 'equip_title', 'spells', 'job', 'faction', 'dark_style', 'pvp_opt_out'];
-const RPG_INVENTORY_COLUMNS = ['enhance_lv', 'enchant_id'];
+const RPG_INVENTORY_COLUMNS = ['enhance_lv', 'enchant_id', 'gear_lv', 'gear_exp', 'gear_asc'];
 const RPG_SHOP_COLUMNS = ['shop_id', 'faction_only', 'preset_key'];
 const RPG_PVP_MATCH_COLUMNS = ['mode', 'move_a', 'move_b', 'last_events'];
+const RPG_LABYRINTH_COLUMNS = ['resume_floor'];
+const RPG_COLOSSEUM_COLUMNS = ['active_battle'];
 
 const isRetryableDdlError = (e: any) => e?.code === '23505' || e?.code === '40P01';
 const waitMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -99,6 +101,10 @@ async function isRpgSchemaReady(pool: Pool): Promise<boolean> {
         (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'rpg_shop' AND column_name = ANY($7::text[])) = $8
         AND
         (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'rpg_pvp_matches' AND column_name = ANY($9::text[])) = $10
+        AND
+        (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'rpg_labyrinth_state' AND column_name = ANY($11::text[])) = $12
+        AND
+        (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'rpg_colosseum_progress' AND column_name = ANY($13::text[])) = $14
       AS ready`,
       [
         RPG_TABLES,
@@ -111,6 +117,10 @@ async function isRpgSchemaReady(pool: Pool): Promise<boolean> {
         RPG_SHOP_COLUMNS.length,
         RPG_PVP_MATCH_COLUMNS,
         RPG_PVP_MATCH_COLUMNS.length,
+        RPG_LABYRINTH_COLUMNS,
+        RPG_LABYRINTH_COLUMNS.length,
+        RPG_COLOSSEUM_COLUMNS,
+        RPG_COLOSSEUM_COLUMNS.length,
       ]
     );
     return r.rows[0]?.ready === true;
@@ -424,6 +434,11 @@ async function applyRpgSchemaDdl(pool: Pool): Promise<void> {
       PRIMARY KEY (guild_id, user_id)
     )
   `);
+  await pool.query('ALTER TABLE rpg_inventory ADD COLUMN IF NOT EXISTS gear_lv INTEGER NOT NULL DEFAULT 1');
+  await pool.query('ALTER TABLE rpg_inventory ADD COLUMN IF NOT EXISTS gear_exp INTEGER NOT NULL DEFAULT 0');
+  await pool.query('ALTER TABLE rpg_inventory ADD COLUMN IF NOT EXISTS gear_asc INTEGER NOT NULL DEFAULT 0');
+  await pool.query('ALTER TABLE rpg_labyrinth_state ADD COLUMN IF NOT EXISTS resume_floor INTEGER NULL');
+  await pool.query('ALTER TABLE rpg_colosseum_progress ADD COLUMN IF NOT EXISTS active_battle JSONB NULL');
 }
 
 export async function ensureRpgSchema(pool: Pool): Promise<void> {
@@ -677,7 +692,13 @@ export async function listPlayerCharacters(pool: Pool, guildId: string): Promise
 
 // ───────────────────────── VC ポイント・装備・派閥 ─────────────────────────
 
-export type RpgEquippedGear = RpgItemDef & { enhance_lv?: number; enchant_id?: string | null };
+export type RpgEquippedGear = RpgItemDef & {
+  enhance_lv?: number;
+  enchant_id?: string | null;
+  gear_lv?: number;
+  gear_exp?: number;
+  gear_asc?: number;
+};
 
 export interface RpgProfileView {
   vc_level: number;
@@ -873,7 +894,7 @@ async function readEquipment(q: Queryable, guildId: string, userId: string, ids:
   const want = [ids.weapon, ids.armor, ids.accessory, ids.title].filter((v): v is string => !!v);
   if (!want.length) return { equipment: { ...EMPTY_EQUIPMENT }, blocked: [] };
   const r = await q.query(
-    `SELECT i.id::text AS inv_id, i.enhance_lv, i.enchant_id, d.data FROM rpg_inventory i
+    `SELECT i.id::text AS inv_id, i.enhance_lv, i.enchant_id, i.gear_lv, i.gear_exp, i.gear_asc, d.data FROM rpg_inventory i
        JOIN rpg_item_defs d ON d.guild_id = i.guild_id AND d.id = i.item_id
       WHERE i.guild_id = $1 AND i.user_id = $2 AND i.id = ANY($3::bigint[])`,
     [guildId, userId, want]
@@ -884,6 +905,23 @@ async function readEquipment(q: Queryable, guildId: string, userId: string, ids:
       if (!def) return [String(row.inv_id), null];
       const enhance_lv = Math.max(0, Math.floor(Number(row.enhance_lv) || 0));
       const enchant_id = isEnchantId(row.enchant_id) ? row.enchant_id : null;
+      if (isGearType(def.type)) {
+        const gl = resolveGearLevelState({
+          gear_lv: row.gear_lv,
+          gear_exp: row.gear_exp,
+          gear_asc: row.gear_asc,
+          enhance_lv,
+        });
+        const gear: RpgEquippedGear = {
+          ...def,
+          enhance_lv,
+          enchant_id,
+          gear_lv: gl.gear_lv,
+          gear_exp: gl.gear_exp,
+          gear_asc: gl.gear_asc,
+        };
+        return [String(row.inv_id), gear];
+      }
       const gear: RpgEquippedGear = enhance_lv > 0 || enchant_id ? { ...def, enhance_lv, enchant_id } : def;
       return [String(row.inv_id), gear];
     })

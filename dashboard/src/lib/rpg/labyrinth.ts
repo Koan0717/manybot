@@ -26,6 +26,8 @@ export interface LabyrinthRoute {
 export interface LabyrinthEnemy {
   name: string;
   boss: boolean;
+  /** 5階層ごとの大ボスか（通常階層の中ボスと区別） */
+  major_boss?: boolean;
   maxhp: number;
   hp: number;
   atk: number;
@@ -55,6 +57,8 @@ export interface LabyrinthRun {
   thunder_extra_left: number;
   /** 現在のフェーズ */
   phase: 'choose' | 'battle' | 'floor_clear';
+  /** 戦闘中の段階（雑魚→階層ボス） */
+  stage?: 'mob' | 'boss';
   routes: LabyrinthRoute[];
   enemy: LabyrinthEnemy | null;
   turn: number;
@@ -74,6 +78,7 @@ export interface LabyrinthClientRun {
   light_heal_used: boolean;
   thunder_extra_left: number;
   phase: LabyrinthRun['phase'];
+  stage?: 'mob' | 'boss';
   routes: ReturnType<typeof maskRoutesForFaction>;
   enemy: LabyrinthRun['enemy'];
   turn: number;
@@ -84,6 +89,7 @@ export interface LabyrinthClientRun {
 
 export interface LabyrinthView {
   best_floor: number;
+  resume_floor: number | null;
   left_today: number;
   daily_limit: number;
   faction: string;
@@ -105,6 +111,12 @@ const ENEMY_TEMPLATES = [
   { name: '毒霧の魔花', hp: 54, atk: 16, def: 9, mag: 16, spd: 10, status_skill: 'poison' as const },
   { name: '封魔の石像', hp: 64, atk: 17, def: 13, mag: 15, spd: 9, status_skill: 'seal' as const },
   { name: '虚脱の亡霊', hp: 56, atk: 16, def: 10, mag: 18, spd: 13, status_skill: 'weaken' as const },
+];
+
+const FLOOR_BOSS_TEMPLATES = [
+  { name: '迷宮の角獣・ミノタウロス', hp: 82, atk: 20, def: 12, mag: 12, spd: 11, status_skill: 'weaken' as const },
+  { name: '深紅の双頭蛇・ヒドラ', hp: 78, atk: 19, def: 10, mag: 18, spd: 12, status_skill: 'poison' as const },
+  { name: '封鎖の騎士・センチネル', hp: 86, atk: 21, def: 14, mag: 14, spd: 10, status_skill: 'seal' as const },
 ];
 
 const BOSS_TEMPLATES = [
@@ -174,13 +186,14 @@ export function maskRoutesForFaction(
   });
 }
 
-export function createLabyrinthRun(fighter: EndgameFighter, seed: number): LabyrinthRun {
+export function createLabyrinthRun(fighter: EndgameFighter, seed: number, startFloor = 1): LabyrinthRun {
   const rng = new SeededRng(seed);
-  const routes = generateFloorRoutes(1, rng);
+  const floor = Math.max(1, Math.floor(startFloor || 1));
+  const routes = generateFloorRoutes(floor, rng);
   return {
     v: 1,
     seed: rng.state,
-    floor: 1,
+    floor,
     hp: fighter.maxhp,
     maxhp: fighter.maxhp,
     mp: fighter.maxmp,
@@ -198,7 +211,7 @@ export function createLabyrinthRun(fighter: EndgameFighter, seed: number): Labyr
     turn: 0,
     pending_currency: 0,
     pending_items: {},
-    logs: ['無限迷宮 第1階層に足を踏み入れた。'],
+    logs: [floor > 1 ? `無限迷宮 第${floor}階層から続きの探索を開始した！` : '無限迷宮 第1階層に足を踏み入れた。'],
   };
 }
 
@@ -211,15 +224,22 @@ function windBoost(n: number, faction: EndgameFighter['faction']): number {
   return faction === 'wind' ? Math.ceil(n * 1.25) : n;
 }
 
-function spawnEnemy(floor: number, boss: boolean, rng: SeededRng): LabyrinthEnemy {
+function spawnEnemy(floor: number, kind: 'mob' | 'floor_boss' | 'major_boss', rng: SeededRng): LabyrinthEnemy {
   const sc = floorScale(floor);
-  const tpl = boss
-    ? BOSS_TEMPLATES[Math.floor((floor / 5 - 1) % BOSS_TEMPLATES.length)]
-    : ENEMY_TEMPLATES[rngInt(rng, 0, ENEMY_TEMPLATES.length - 1)];
-  const maxhp = Math.round(tpl.hp * sc * (boss ? 1.6 : 1.12));
+  const tpl =
+    kind === 'major_boss'
+      ? BOSS_TEMPLATES[Math.floor((floor / 5 - 1) % BOSS_TEMPLATES.length)]
+      : kind === 'floor_boss'
+        ? FLOOR_BOSS_TEMPLATES[(floor - 1) % FLOOR_BOSS_TEMPLATES.length]
+        : ENEMY_TEMPLATES[rngInt(rng, 0, ENEMY_TEMPLATES.length - 1)];
+  const boss = kind !== 'mob';
+  const major_boss = kind === 'major_boss';
+  const hpMult = major_boss ? 1.6 : boss ? 1.3 : 1.12;
+  const maxhp = Math.round(tpl.hp * sc * hpMult);
   return {
     name: `${tpl.name} (B${floor}F)`,
     boss,
+    major_boss,
     maxhp,
     hp: maxhp,
     atk: Math.round(tpl.atk * sc * 1.08),
@@ -231,7 +251,7 @@ function spawnEnemy(floor: number, boss: boolean, rng: SeededRng): LabyrinthEnem
   };
 }
 
-/** 分岐ルートを選択する。鍵付き宝箱で鍵を使う場合は useKey=true */
+/** 分岐ルートを選択する。鍵付き宝箱で鍵を使う場合は useKey=true。通常階層の分岐後は雑魚戦→階層ボス戦へ進む */
 export function resolveLabyrinthRoute(
   run: LabyrinthRun,
   fighter: EndgameFighter,
@@ -245,65 +265,73 @@ export function resolveLabyrinthRoute(
   let consumedKey = false;
   let defeated = false;
 
-  if (route.kind === 'battle' || route.kind === 'boss') {
-    next.enemy = spawnEnemy(next.floor, route.kind === 'boss', rng);
+  if (route.kind === 'boss') {
+    next.enemy = spawnEnemy(next.floor, 'major_boss', rng);
+    next.stage = 'boss';
     next.phase = 'battle';
     next.turn = 1;
     next.logs.push(`${next.enemy.name} が現れた！`);
-  } else if (route.kind === 'chest') {
-    const cur = windBoost(60 + next.floor * 15, fighter.faction);
-    next.pending_currency += cur;
-    const mat = next.floor >= 10 ? 'enhance_crystal' : 'enhance_shard';
-    const qty = windBoost(1 + Math.floor(next.floor / 8), fighter.faction);
-    addPending(next, mat, qty);
-    next.phase = 'floor_clear';
-    next.logs.push(`宝箱を開けた！ ${cur} 通貨と素材を獲得。`);
-  } else if (route.kind === 'locked_chest') {
-    if (useKey) {
-      consumedKey = true;
-      const cur = windBoost(150 + next.floor * 25, fighter.faction);
+  } else {
+    if (route.kind === 'battle') {
+      next.logs.push('魔物の気配がする通路へ踏み込んだ！');
+    } else if (route.kind === 'chest') {
+      const cur = windBoost(60 + next.floor * 15, fighter.faction);
       next.pending_currency += cur;
-      addPending(next, 'labyrinth_crest', 1);
-      addPending(next, next.floor >= 10 ? 'relic_core' : 'enhance_crystal', 1);
-      next.logs.push(`解錠の鍵束で施錠された宝物庫を開けた！ 迷宮の証×1・${cur} 通貨を獲得！`);
-    } else {
-      next.logs.push('鍵を持っていなかったため、施錠された宝物庫を通り過ぎた。');
-    }
-    next.phase = 'floor_clear';
-  } else if (route.kind === 'trap') {
-    // 氷の派閥は罠回避率 +50%（基本25% → 75%）
-    const dodgeRate = fighter.faction === 'ice' ? 0.75 : 0.25;
-    if (rng.next() < dodgeRate) {
-      const cur = windBoost(50 + next.floor * 12, fighter.faction);
-      next.pending_currency += cur;
-      next.logs.push(
-        fighter.faction === 'ice'
-          ? `氷の静寂で罠を見抜いて回避した！ 隠し通貨 ${cur} を発見。`
-          : `間一髪で罠を回避した！ 通貨 ${cur} を発見。`
-      );
-      next.phase = 'floor_clear';
-    } else {
-      const dmg = Math.max(5, Math.round(next.maxhp * 0.16));
-      next.hp = Math.max(0, next.hp - dmg);
-      if (next.hp === 0 && fighter.endure_once && !next.endure_used) {
-        next.hp = 1;
-        next.endure_used = true;
-        next.logs.push(`罠で ${dmg} ダメージを受けたが、土の不動で HP1 で踏みとどまった！`);
+      const mat = next.floor >= 10 ? 'enhance_crystal' : 'enhance_shard';
+      const qty = windBoost(1 + Math.floor(next.floor / 8), fighter.faction);
+      addPending(next, mat, qty);
+      next.logs.push(`宝箱を開けた！ ${cur} 通貨と素材を獲得。`);
+    } else if (route.kind === 'locked_chest') {
+      if (useKey) {
+        consumedKey = true;
+        const cur = windBoost(150 + next.floor * 25, fighter.faction);
+        next.pending_currency += cur;
+        addPending(next, 'labyrinth_crest', 1);
+        addPending(next, next.floor >= 10 ? 'relic_core' : 'enhance_crystal', 1);
+        next.logs.push(`解錠の鍵束で施錠された宝物庫を開けた！ 迷宮の証×1・${cur} 通貨を獲得！`);
       } else {
-        next.status.poison = Math.max(next.status.poison ?? 0, 3);
-        next.logs.push(`罠にかかり ${dmg} ダメージと「毒」を受けた！`);
+        next.logs.push('鍵を持っていなかったため、施錠された宝物庫を通り過ぎた。');
       }
-      if (next.hp <= 0) defeated = true;
-      else next.phase = 'floor_clear';
+    } else if (route.kind === 'trap') {
+      // 氷の派閥は罠回避率 +50%（基本25% → 75%）
+      const dodgeRate = fighter.faction === 'ice' ? 0.75 : 0.25;
+      if (rng.next() < dodgeRate) {
+        const cur = windBoost(50 + next.floor * 12, fighter.faction);
+        next.pending_currency += cur;
+        next.logs.push(
+          fighter.faction === 'ice'
+            ? `氷の静寂で罠を見抜いて回避した！ 隠し通貨 ${cur} を発見。`
+            : `間一髪で罠を回避した！ 通貨 ${cur} を発見。`
+        );
+      } else {
+        const dmg = Math.max(5, Math.round(next.maxhp * 0.16));
+        next.hp = Math.max(0, next.hp - dmg);
+        if (next.hp === 0 && fighter.endure_once && !next.endure_used) {
+          next.hp = 1;
+          next.endure_used = true;
+          next.logs.push(`罠で ${dmg} ダメージを受けたが、土の不動で HP1 で踏みとどまった！`);
+        } else {
+          next.status.poison = Math.max(next.status.poison ?? 0, 3);
+          next.logs.push(`罠にかかり ${dmg} ダメージと「毒」を受けた！`);
+        }
+        if (next.hp <= 0) defeated = true;
+      }
+    } else if (route.kind === 'spring') {
+      const healHp = Math.round(next.maxhp * 0.35 * fighter.heal_rate);
+      const healMp = Math.round(next.maxmp * 0.35);
+      next.hp = Math.min(next.maxhp, next.hp + healHp);
+      next.mp = Math.min(next.maxmp, next.mp + healMp);
+      next.status = {};
+      next.logs.push(`癒しの泉で HP+${healHp}・MP+${healMp} 回復し、状態異常が癒えた。`);
     }
-  } else if (route.kind === 'spring') {
-    const healHp = Math.round(next.maxhp * 0.35 * fighter.heal_rate);
-    const healMp = Math.round(next.maxmp * 0.35);
-    next.hp = Math.min(next.maxhp, next.hp + healHp);
-    next.mp = Math.min(next.maxmp, next.mp + healMp);
-    next.status = {};
-    next.phase = 'floor_clear';
-    next.logs.push(`癒しの泉で HP+${healHp}・MP+${healMp} 回復し、状態異常が癒えた。`);
+
+    if (!defeated) {
+      next.enemy = spawnEnemy(next.floor, 'mob', rng);
+      next.stage = 'mob';
+      next.phase = 'battle';
+      next.turn = 1;
+      next.logs.push(`B${next.floor}Fの魔物 ${next.enemy.name} が立ちふさがった！`);
+    }
   }
 
   next.seed = rng.state;
@@ -321,7 +349,7 @@ export function resolveLabyrinthBattleTurn(
   run: LabyrinthRun,
   fighter: EndgameFighter,
   move: LabyrinthBattleMove
-): { run: LabyrinthRun; defeated: boolean; bossCleared: boolean; error?: string } {
+): { run: LabyrinthRun; defeated: boolean; bossCleared: boolean; mobCleared?: boolean; error?: string } {
   const next: LabyrinthRun = structuredClone(run);
   const enemy = next.enemy;
   if (next.phase !== 'battle' || !enemy) return { run: next, defeated: false, bossCleared: false, error: '戦闘中ではありません' };
@@ -428,11 +456,26 @@ export function resolveLabyrinthBattleTurn(
 
   // Victory check
   if (enemy.hp <= 0) {
-    const bossCleared = enemy.boss;
-    const baseCur = bossCleared ? 180 + next.floor * 30 : 45 + next.floor * 10;
+    if (!enemy.boss) {
+      const cur = windBoost(45 + next.floor * 10, fighter.faction);
+      next.pending_currency += cur;
+      addPending(next, next.floor >= 10 ? 'enhance_crystal' : 'enhance_shard', 1);
+      next.logs.push(`${enemy.name}を倒した！（+${cur} 通貨）`);
+      next.enemy = spawnEnemy(next.floor, next.floor % 5 === 0 ? 'major_boss' : 'floor_boss', rng);
+      next.stage = 'boss';
+      next.phase = 'battle';
+      next.turn = 1;
+      next.logs.push(`階層ボス ${next.enemy.name} が現れた！`);
+      next.seed = rng.state;
+      next.logs = next.logs.slice(-12);
+      return { run: next, defeated: false, bossCleared: false, mobCleared: true };
+    }
+
+    const isMajor = enemy.major_boss ?? next.floor % 5 === 0;
+    const baseCur = isMajor ? 180 + next.floor * 30 : 100 + next.floor * 18;
     const cur = windBoost(baseCur, fighter.faction);
     next.pending_currency += cur;
-    if (bossCleared) {
+    if (isMajor) {
       const crests = 1 + Math.floor(next.floor / 10);
       addPending(next, 'labyrinth_crest', crests);
       next.logs.push(`${enemy.name}を撃破！ 迷宮の証×${crests}・${cur} 通貨を獲得！`);
@@ -442,14 +485,15 @@ export function resolveLabyrinthBattleTurn(
         next.logs.push('闇の特権発動！ 特殊な深淵報酬「深淵の結晶×1」を獲得！');
       }
     } else {
-      addPending(next, next.floor >= 10 ? 'enhance_crystal' : 'enhance_shard', 1);
-      next.logs.push(`${enemy.name}を倒した！（+${cur} 通貨）`);
+      addPending(next, next.floor >= 5 ? 'enhance_crystal' : 'enhance_shard', next.floor >= 5 ? 1 : 2);
+      next.logs.push(`${enemy.name}を撃破！ 第${next.floor}階層クリア！（+${cur} 通貨）`);
     }
     next.enemy = null;
+    next.stage = undefined;
     next.phase = 'floor_clear';
     next.seed = rng.state;
     next.logs = next.logs.slice(-12);
-    return { run: next, defeated: false, bossCleared };
+    return { run: next, defeated: false, bossCleared: true };
   }
 
   // Enemy turn

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { buildEndgameFighter } from './endgame';
 import { unlockedFactionSpells } from './factions';
+import { fakePool } from './fakePool';
+import { BASE_ITEM_DEFS } from './items';
 import { calcRaidMaxHp, raidBossForWeek, simulateRaidAttack } from './raid';
+import { handleRaidAction } from './raidServer';
+import { DEFAULT_RPG_SETTINGS } from './shared';
 import { EMPTY_ALLOC } from './stats';
 
 describe('討伐戦レイド (raid.ts)', () => {
@@ -58,5 +62,28 @@ describe('討伐戦レイド (raid.ts)', () => {
     const boss = raidBossForWeek('2026-W52');
     const sim = simulateRaidAttack({ fighter, boss, allies: [], strategy: 'offense', seed: 55 });
     expect(sim.logs.some((l) => l.includes(topSpell.name))).toBe(true);
+  });
+
+  it('handleRaidAction が BIGINT キャスト付き SQL を発行し、ギルド無効設定では 403 を返す', async () => {
+    const { pool, calls } = fakePool((sql) => {
+      if (/FROM rpg_settings/.test(sql)) return { rows: [{ data: { ...DEFAULT_RPG_SETTINGS, endgame_guild_enabled: true } }] };
+      if (/FROM rpg_saves/.test(sql)) return { rows: [{ data: { attr: 'fire', lv: 30, chapter: 3, name: 'テスト勇者' } }] };
+      if (/FROM rpg_item_defs/.test(sql)) return { rows: BASE_ITEM_DEFS.map((d) => ({ data: d })) };
+      if (/FROM rpg_raids/.test(sql)) return { rows: [{ boss_id: 'b1', max_hp: 50000, cur_hp: 50000, defeated_at: null }] };
+      if (/SELECT daily_date, daily_count/.test(sql)) return { rows: [{ daily_date: '', daily_count: 0 }] };
+      if (/SELECT total_damage, daily_date/.test(sql)) return { rows: [{ total_damage: 1000, daily_date: '', daily_count: 1, reward_claimed: false }] };
+      if (/UPDATE users SET balance/.test(sql)) return { rows: [{ balance: 100 }], rowCount: 1 };
+    });
+    const res = await handleRaidAction(pool, '1', '2', 'none', [], false, { action: 'attack', strategy: 'balanced' });
+    expect(res.ok).toBe(true);
+    expect(calls.some((c) => /cur_hp = \$3::bigint/.test(c.sql) && /\$3::bigint = 0/.test(c.sql))).toBe(true);
+    expect(calls.some((c) => /total_damage \+ \$6::bigint/.test(c.sql))).toBe(true);
+
+    const { pool: pOff } = fakePool((sql) => {
+      if (/FROM rpg_settings/.test(sql)) return { rows: [{ data: { ...DEFAULT_RPG_SETTINGS, endgame_guild_enabled: false } }] };
+      if (/FROM rpg_saves/.test(sql)) return { rows: [{ data: { attr: 'fire', lv: 30, chapter: 3, name: 'テスト勇者' } }] };
+    });
+    const offRes = await handleRaidAction(pOff, '1', '2', 'none', [], false, { action: 'attack' });
+    expect(offRes).toMatchObject({ ok: false, status: 403 });
   });
 });

@@ -28,7 +28,7 @@ export async function POST(request: Request, { params }: { params: { guild_id: s
     const [rank, downgraded] = await Promise.all([c.rank(), c.downgraded()]);
     const r = await handleLegendaryAction(c.pool, c.guildId, c.userId, rank, c.roles, downgraded, body);
     if (!r.ok) return jsonError(r.error, r.status);
-    return NextResponse.json({ success: true, view: r.view, message: r.message });
+    return NextResponse.json({ success: true, view: r.view, message: r.message, forged: r.forged });
   } catch (e) {
     console.error('member rpg legendary POST failed:', e);
     return jsonError('伝説武具の処理に失敗しました', 500);

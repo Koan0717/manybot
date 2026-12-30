@@ -473,8 +473,9 @@ const NPCS: Record<string, (g: Game) => Promise<void>> = {
     await g.say(
       [
         'ようこそ、門前町エリシアへ！',
-        '西の建物が「旅人の宿」、東の建物が「町の道具屋」だよ。',
-        '町の東には「蒼霧の森」、南には「古の迷宮」が広がっている。入学前の腕試しに森を歩いてみるのもおすすめだよ。',
+        '北西が「旅人の宿」、北東が「町の道具屋」。',
+        '南西が「冒険者ギルド（レイド・コロシアム）」、南東が「精錬所（伝説武具）」だよ！',
+        '町の東には「蒼霧の森」、南には「古の迷宮（無限迷宮）」が広がっているよ。',
       ],
       '町の案内人'
     );
@@ -534,7 +535,45 @@ const NPCS: Record<string, (g: Game) => Promise<void>> = {
       '森の猟師'
     );
   },
+  guild_clerk: async (g) => {
+    if (!g.settings.endgame_guild_enabled) {
+      await g.say('現在はギルドの依頼受付を一時停止しているの。設定が変わるまで待ってね。', 'ギルド受付嬢');
+      return;
+    }
+    if (g.save.chapter < 3) {
+      await g.say(
+        [
+          '冒険者ギルドへようこそ！',
+          '討伐戦レイドとコロシアムは、学院の物語（第3章・虚無の魔導士ノクス）をクリアすると受付できるよ。',
+        ],
+        'ギルド受付嬢'
+      );
+      return;
+    }
+    await g.openGuildCounter();
+  },
+  forge_master: async (g) => {
+    if (!g.settings.endgame_forge_enabled) {
+      await g.say('すまんが今は炉の火を落としている。またの機会に来てくれ。', '精錬職人');
+      return;
+    }
+    if (g.save.chapter < 3) {
+      await g.say(
+        [
+          'おう、ここは伝説武具を打つ精錬所だ。',
+          '今はまだ早い。時計塔の異変（第3章）を乗り越えてからまた来な！',
+        ],
+        '精錬職人'
+      );
+      return;
+    }
+    await g.openForge();
+  },
   labyrinth_keeper: async (g) => {
+    if (!g.settings.endgame_labyrinth_enabled) {
+      await g.say('……今は無限迷宮と秘境への門が閉じられているようだ。', '迷宮の門番');
+      return;
+    }
     if (g.save.chapter < 3) {
       await g.say(
         [
@@ -546,8 +585,9 @@ const NPCS: Record<string, (g: Game) => Promise<void>> = {
       );
       return;
     }
-    await g.say('……時計塔を救った者よ。深淵に挑む準備はできたか。', '迷宮の門番');
-    await g.labyrinth();
+    const c = await g.choose('……時計塔を救った者よ。どの試練へ赴く？', ['無限迷宮に挑む', '秘境探索（放置派遣）', 'やめる'], true);
+    if (c === 0) await g.labyrinth();
+    else if (c === 1) await g.openExpedition();
   },
 };
 
@@ -589,7 +629,7 @@ export async function runSign(g: Game, id: string) {
     const s = g.save;
     const goal =
       s.chapter >= 3
-        ? '【掲示板】学院祭は大成功！ 時計塔を救った英雄に感謝を。\n（仲間との絆＆学院南の「古の迷宮」最奥『無限迷宮』・メンバー画面「エンドコンテンツ5種」が解放されました！）'
+        ? '【掲示板】学院祭は大成功！ 時計塔を救った英雄に感謝を。\n（門前町のギルド・精錬所・古の迷宮最奥『無限迷宮』が解放されました！）'
         : s.chapter === 2
           ? s.flags.includes('tower_open')
             ? '【掲示板】時計塔に異変あり！ 生徒は近づかないこと。\n（北東の時計塔へ向かおう）'
@@ -605,7 +645,7 @@ export async function runSign(g: Game, id: string) {
     return;
   }
   if (id === 'town_sign') {
-    await g.say('【門前町エリシア 案内板】\n北：エリシア魔法学院\n西の建物：旅人の宿　東の建物：町の道具屋\n東：蒼霧の森　南：古の迷宮（無限迷宮）');
+    await g.say('【門前町エリシア 案内板】\n北：エリシア魔法学院\n北西：旅人の宿　北東：町の道具屋\n南西：冒険者ギルド　南東：精錬所\n東：蒼霧の森　南：古の迷宮（無限迷宮）');
     return;
   }
   if (id === 'book_history') {

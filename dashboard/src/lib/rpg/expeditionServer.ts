@@ -46,6 +46,9 @@ export async function getExpeditionView(
 ): Promise<{ ok: true; view: ExpeditionView } | EndgameFail> {
   const ctx = await requireEndgameMember(pool, guildId, userId, rank, roles, downgraded);
   if (!ctx.ok) return ctx;
+  if (!ctx.settings.endgame_labyrinth_enabled) {
+    return { ok: false, error: '無限迷宮・秘境探索は現在無効になっています', status: 403 };
+  }
   const r = await pool.query(
     'SELECT area_id, duration_hours, strategy, started_at, ends_at, completed_count, active FROM rpg_expeditions WHERE guild_id = $1 AND user_id = $2',
     [guildId, userId]
@@ -89,6 +92,9 @@ export async function handleExpeditionAction(
 ): Promise<{ ok: true; view: ExpeditionView; reward?: ExpeditionRewardResult; message: string } | EndgameFail> {
   const ctx = await requireEndgameMember(pool, guildId, userId, rank, roles, downgraded);
   if (!ctx.ok) return ctx;
+  if (!ctx.settings.endgame_labyrinth_enabled) {
+    return { ok: false, error: '無限迷宮・秘境探索は現在無効になっています', status: 403 };
+  }
   const action = String(body.action || '');
   const defs = await itemDefMap(pool, guildId);
 

@@ -4,7 +4,19 @@
 import type { Pool } from 'pg';
 import { withTransaction } from '@/lib/casino/db';
 import type { RpgFactionState } from './factions';
-import { ENCHANT_DEFS, ENHANCE_TABLE, MAX_ENHANCE_LV, isEnchantId, type RpgEnchantId } from './enchant';
+import {
+  ENCHANT_DEFS,
+  ENHANCE_TABLE,
+  GEAR_ASCENSION_SPECS,
+  GEAR_EXP_MATERIALS,
+  MAX_ENHANCE_LV,
+  MAX_GEAR_ASC,
+  gearLevelCap,
+  isEnchantId,
+  resolveGearLevelState,
+  simulateGearLevelUp,
+  type RpgEnchantId,
+} from './enchant';
 import { addItems, itemDefMap } from './inventory';
 import { isGearType, sanitizeItemDef, type RpgItemDef } from './items';
 import { ensureRpgSchema, type Queryable } from './server';
@@ -205,5 +217,224 @@ export async function exchangeColorless(
 
     await addItems(client, guildId, userId, [{ item_id: resultItem.id, qty: recipe.result_qty }], defs, `exchange:${recipe.id}`);
     return { ok: true, item: resultItem, qty: recipe.result_qty, balance };
+  });
+}
+
+export type LevelUpGearResult =
+  | {
+      ok: true;
+      gear_lv: number;
+      gear_exp: number;
+      gear_asc: number;
+      cap: number;
+      prev_lv: number;
+      gained_levels: number;
+      added_exp: number;
+      balance: number;
+      item: RpgItemDef;
+    }
+  | Fail;
+
+function parseGearExpMaterials(raw: unknown): { item_id: string; qty: number }[] | null {
+  const counts = new Map<string, number>();
+  if (Array.isArray(raw)) {
+    for (const entry of raw) {
+      if (!entry || typeof entry !== 'object') return null;
+      const id = typeof (entry as any).item_id === 'string' ? (entry as any).item_id : '';
+      const qty = Math.floor(Number((entry as any).qty) || 0);
+      if (qty <= 0) continue;
+      if (!(id in GEAR_EXP_MATERIALS) || qty > 999) return null;
+      counts.set(id, (counts.get(id) ?? 0) + qty);
+    }
+  } else if (raw && typeof raw === 'object') {
+    for (const [id, v] of Object.entries(raw as Record<string, unknown>)) {
+      const qty = Math.floor(Number(v) || 0);
+      if (qty <= 0) continue;
+      if (!(id in GEAR_EXP_MATERIALS) || qty > 999) return null;
+      counts.set(id, (counts.get(id) ?? 0) + qty);
+    }
+  } else {
+    return null;
+  }
+  const out = Array.from(counts.entries())
+    .map(([item_id, qty]) => ({ item_id, qty }))
+    .filter((x) => x.qty <= 999);
+  if (out.length !== counts.size) return null;
+  return out;
+}
+
+/** 装備に経験値素材を与えてレベルアップする（20レベルごとの上限まで） */
+export async function levelUpGear(
+  pool: Pool,
+  guildId: string,
+  userId: string,
+  invId: unknown,
+  materialsRaw: unknown
+): Promise<LevelUpGearResult> {
+  if (typeof invId !== 'string' || !ID_RE.test(invId)) return { ok: false, error: '対象の装備が見つかりません', status: 404 };
+  const needs = parseGearExpMaterials(materialsRaw);
+  if (!needs || !needs.length) return { ok: false, error: '使用する強化素材を1個以上選んでください', status: 400 };
+  let totalExp = 0;
+  let totalCost = 0;
+  for (const n of needs) {
+    const spec = GEAR_EXP_MATERIALS[n.item_id];
+    totalExp += spec.exp * n.qty;
+    totalCost += spec.cost * n.qty;
+  }
+  await ensureRpgSchema(pool);
+  const defs = await itemDefMap(pool, guildId);
+
+  return withTransaction(pool, async (client): Promise<LevelUpGearResult> => {
+    const r = await client.query(
+      `SELECT i.id::text AS id, i.item_id, i.enhance_lv, i.gear_lv, i.gear_exp, i.gear_asc, d.data FROM rpg_inventory i
+         LEFT JOIN rpg_item_defs d ON d.guild_id = i.guild_id AND d.id = i.item_id
+        WHERE i.id = $1 AND i.guild_id = $2 AND i.user_id = $3 FOR UPDATE OF i`,
+      [invId, guildId, userId]
+    );
+    const row = r.rows[0];
+    if (!row) return { ok: false, error: '対象の装備が見つかりません', status: 404 };
+    const item = sanitizeItemDef(row.data);
+    if (!item || !isGearType(item.type)) return { ok: false, error: 'この品物はレベルアップできません', status: 400 };
+
+    const cur = resolveGearLevelState({
+      gear_lv: row.gear_lv,
+      gear_exp: row.gear_exp,
+      gear_asc: row.gear_asc,
+      enhance_lv: row.enhance_lv,
+    });
+    const cap = gearLevelCap(cur.gear_asc);
+    if (cur.gear_lv >= cap) {
+      return {
+        ok: false,
+        error: cur.gear_asc < MAX_GEAR_ASC ? `Lv.${cap} で上限です。限界突破するとさらに上げられます` : `すでに最大レベル（Lv.${cap}）です`,
+        status: 400,
+      };
+    }
+
+    await client.query('INSERT INTO users (guild_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [guildId, userId]);
+    const bal = await client.query('SELECT balance FROM users WHERE guild_id = $1 AND user_id = $2 FOR UPDATE', [guildId, userId]);
+    let balance = Number(bal.rows[0]?.balance ?? 0);
+    if (totalCost > 0 && balance < totalCost) {
+      return { ok: false, error: `通貨が足りません（必要: ${totalCost.toLocaleString('ja-JP')}）`, status: 400 };
+    }
+
+    const mat = await consumeMaterials(client, guildId, userId, needs, defs);
+    if (!mat.ok) return mat;
+
+    if (totalCost > 0) {
+      const up = await client.query('UPDATE users SET balance = balance - $1 WHERE guild_id = $2 AND user_id = $3 AND balance >= $1 RETURNING balance', [
+        totalCost,
+        guildId,
+        userId,
+      ]);
+      if (!up.rowCount) return { ok: false, error: '通貨が足りません', status: 400 };
+      balance = Number(up.rows[0].balance);
+    }
+
+    const sim = simulateGearLevelUp(cur.gear_lv, cur.gear_exp, cur.gear_asc, totalExp);
+    await client.query('UPDATE rpg_inventory SET gear_lv = $1, gear_exp = $2, gear_asc = $3 WHERE id = $4', [
+      sim.lv,
+      sim.exp,
+      cur.gear_asc,
+      invId,
+    ]);
+    return {
+      ok: true,
+      gear_lv: sim.lv,
+      gear_exp: sim.exp,
+      gear_asc: cur.gear_asc,
+      cap: sim.cap,
+      prev_lv: cur.gear_lv,
+      gained_levels: sim.gained_levels,
+      added_exp: totalExp,
+      balance,
+      item,
+    };
+  });
+}
+
+export type AscendGearResult =
+  | {
+      ok: true;
+      gear_lv: number;
+      gear_exp: number;
+      gear_asc: number;
+      cap: number;
+      prev_cap: number;
+      balance: number;
+      item: RpgItemDef;
+    }
+  | Fail;
+
+/** 装備の20レベルごとの限界突破（Lv.20→40→60→80→100） */
+export async function ascendGear(pool: Pool, guildId: string, userId: string, invId: unknown): Promise<AscendGearResult> {
+  if (typeof invId !== 'string' || !ID_RE.test(invId)) return { ok: false, error: '対象の装備が見つかりません', status: 404 };
+  await ensureRpgSchema(pool);
+  const defs = await itemDefMap(pool, guildId);
+
+  return withTransaction(pool, async (client): Promise<AscendGearResult> => {
+    const r = await client.query(
+      `SELECT i.id::text AS id, i.item_id, i.enhance_lv, i.gear_lv, i.gear_exp, i.gear_asc, d.data FROM rpg_inventory i
+         LEFT JOIN rpg_item_defs d ON d.guild_id = i.guild_id AND d.id = i.item_id
+        WHERE i.id = $1 AND i.guild_id = $2 AND i.user_id = $3 FOR UPDATE OF i`,
+      [invId, guildId, userId]
+    );
+    const row = r.rows[0];
+    if (!row) return { ok: false, error: '対象の装備が見つかりません', status: 404 };
+    const item = sanitizeItemDef(row.data);
+    if (!item || !isGearType(item.type)) return { ok: false, error: 'この品物は限界突破できません', status: 400 };
+
+    const cur = resolveGearLevelState({
+      gear_lv: row.gear_lv,
+      gear_exp: row.gear_exp,
+      gear_asc: row.gear_asc,
+      enhance_lv: row.enhance_lv,
+    });
+    if (cur.gear_asc >= MAX_GEAR_ASC) {
+      return { ok: false, error: 'すでに最大段階まで限界突破しています', status: 400 };
+    }
+    const spec = GEAR_ASCENSION_SPECS[cur.gear_asc];
+    if (!spec || cur.gear_lv < spec.from_cap) {
+      return { ok: false, error: `Lv.${spec?.from_cap ?? gearLevelCap(cur.gear_asc)} に達すると限界突破できます`, status: 400 };
+    }
+
+    await client.query('INSERT INTO users (guild_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [guildId, userId]);
+    const bal = await client.query('SELECT balance FROM users WHERE guild_id = $1 AND user_id = $2 FOR UPDATE', [guildId, userId]);
+    let balance = Number(bal.rows[0]?.balance ?? 0);
+    if (spec.cost > 0 && balance < spec.cost) {
+      return { ok: false, error: `通貨が足りません（必要: ${spec.cost.toLocaleString('ja-JP')}）`, status: 400 };
+    }
+
+    const mat = await consumeMaterials(client, guildId, userId, spec.materials, defs);
+    if (!mat.ok) return mat;
+
+    if (spec.cost > 0) {
+      const up = await client.query('UPDATE users SET balance = balance - $1 WHERE guild_id = $2 AND user_id = $3 AND balance >= $1 RETURNING balance', [
+        spec.cost,
+        guildId,
+        userId,
+      ]);
+      if (!up.rowCount) return { ok: false, error: '通貨が足りません', status: 400 };
+      balance = Number(up.rows[0].balance);
+    }
+
+    const nextAsc = cur.gear_asc + 1;
+    const nextCap = gearLevelCap(nextAsc);
+    await client.query('UPDATE rpg_inventory SET gear_lv = $1, gear_exp = $2, gear_asc = $3 WHERE id = $4', [
+      cur.gear_lv,
+      cur.gear_exp,
+      nextAsc,
+      invId,
+    ]);
+    return {
+      ok: true,
+      gear_lv: cur.gear_lv,
+      gear_exp: cur.gear_exp,
+      gear_asc: nextAsc,
+      cap: nextCap,
+      prev_cap: spec.from_cap,
+      balance,
+      item,
+    };
   });
 }

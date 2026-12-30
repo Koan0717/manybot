@@ -2,19 +2,36 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Backpack, LayoutGrid, List, Loader2, X } from 'lucide-react';
+import { Backpack, LayoutGrid, List, Loader2, Sparkles, X } from 'lucide-react';
+import GearUpgradeModal from '@/components/rpg/GearUpgradeModal';
 import RpgItemIcon from '@/components/RpgItemIcon';
 import { memberFetch } from '@/lib/memberClient';
-import { ENCHANT_DEFS, isEnchantId, totalGearBonus } from '@/lib/rpg/enchant';
+import { ENCHANT_DEFS, gearLevelCap, isEnchantId, resolveGearLevelState, totalGearBonus } from '@/lib/rpg/enchant';
 import type { RpgOwnedItem, EquipSlot } from '@/lib/rpg/inventory';
 import { RPG_ITEM_TYPES, RPG_ITEM_TYPE_LABELS, RPG_RANK_LABELS, consumableSummary, isGearType, isStackableType } from '@/lib/rpg/items';
 import type { RpgProfileView } from '@/lib/rpg/server';
+
+const gearBadgeText = (o: RpgOwnedItem) => {
+  if (!isGearType(o.item.type)) return null;
+  const gl = resolveGearLevelState(o);
+  const stars = gl.gear_asc > 0 ? '★'.repeat(gl.gear_asc) : '';
+  return `Lv.${gl.gear_lv}/${gearLevelCap(gl.gear_asc)}${stars}`;
+};
 
 const itemStatText = (o: RpgOwnedItem) => {
   const it = o.item;
   if (it.type === 'consumable' && it.effect) return consumableSummary(it.effect);
   const b = isGearType(it.type)
-    ? totalGearBonus([{ ...it, enhance_lv: o.enhance_lv ?? 0, enchant_id: o.enchant_id ?? null }])
+    ? totalGearBonus([
+        {
+          ...it,
+          enhance_lv: o.enhance_lv ?? 0,
+          enchant_id: o.enchant_id ?? null,
+          gear_lv: o.gear_lv,
+          gear_exp: o.gear_exp,
+          gear_asc: o.gear_asc,
+        },
+      ])
     : { stats: it.stats, spd: it.spd ?? 0, heal_rate: 0 };
   return (
     [
@@ -32,16 +49,27 @@ const itemStatText = (o: RpgOwnedItem) => {
 
 /**
  * RPG の「持ち物」。サーバー側の品物（武器・防具・魔装具・消耗品・素材・魔導書・称号）の
- * 一覧表示／マス目表示の切り替えと、装備する／はずす・詳細モーダル。
+ * 一覧表示／マス目表示の切り替えと、装備する／はずす・詳細モーダル・装備レベルアップ／限界突破。
  * reloadKey が変わったら読み直す（ショップで買った・強化した・報酬を受け取ったとき）。
  */
-export default function RpgItems({ guildId, reloadKey, onProfile }: { guildId: string; reloadKey?: number; onProfile?: (p: RpgProfileView) => void }) {
+export default function RpgItems({
+  guildId,
+  currencyName = '通貨',
+  reloadKey,
+  onProfile,
+}: {
+  guildId: string;
+  currencyName?: string;
+  reloadKey?: number;
+  onProfile?: (p: RpgProfileView) => void;
+}) {
   const [items, setItems] = useState<RpgOwnedItem[] | null>(null);
   const [error, setError] = useState('');
   const [profile, setProfile] = useState<RpgProfileView | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [upgradeId, setUpgradeId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError('');
@@ -180,6 +208,11 @@ export default function RpgItems({ guildId, reloadKey, onProfile }: { guildId: s
                     <span className="flex items-center gap-1.5 min-w-0 flex-wrap">
                       <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: o.item.color }} />
                       <span className={`truncate ${o.item.is_active ? '' : 'text-zinc-500'}`}>{o.item.name}</span>
+                      {gearBadgeText(o) && (
+                        <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-200 text-[10px] font-bold">
+                          {gearBadgeText(o)}
+                        </span>
+                      )}
                       {o.enhance_lv ? (
                         <span className="px-1 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[10px] font-bold">+{o.enhance_lv}</span>
                       ) : null}
@@ -193,26 +226,38 @@ export default function RpgItems({ guildId, reloadKey, onProfile }: { guildId: s
                       {o.item.min_rank !== 'none' && <span className="text-[10px] text-zinc-500">{RPG_RANK_LABELS[o.item.min_rank]}以上</span>}
                       {o.equipped && slot && profile?.gear_blocked?.includes(slot) && <span className="text-[10px] text-red-300">ランク不足で無効</span>}
                     </span>
-                    {type === 'tome' && (
-                      <button
-                        onClick={() => learn(o)}
-                        disabled={busy !== null}
-                        className="shrink-0 px-2.5 py-1 rounded-lg text-xs font-bold bg-violet-600 hover:bg-violet-500 text-white disabled:opacity-40"
-                      >
-                        使って覚える
-                      </button>
-                    )}
-                    {slot && (
-                      <button
-                        onClick={() => equip(slot, o.equipped ? null : o.inv_id)}
-                        disabled={busy !== null}
-                        className={`shrink-0 px-2.5 py-1 rounded-lg text-xs font-bold disabled:opacity-40 ${
-                          o.equipped ? 'bg-amber-500/20 text-amber-200 hover:bg-amber-500/30' : 'bg-zinc-800 hover:bg-zinc-700'
-                        }`}
-                      >
-                        {o.equipped ? 'はずす' : '装備する'}
-                      </button>
-                    )}
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      {type === 'tome' && (
+                        <button
+                          onClick={() => learn(o)}
+                          disabled={busy !== null}
+                          className="shrink-0 px-2.5 py-1 rounded-lg text-xs font-bold bg-violet-600 hover:bg-violet-500 text-white disabled:opacity-40"
+                        >
+                          使って覚える
+                        </button>
+                      )}
+                      {isGearType(type) && (
+                        <button
+                          type="button"
+                          onClick={() => setUpgradeId(o.inv_id)}
+                          disabled={busy !== null}
+                          className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-sky-600/25 text-sky-200 hover:bg-sky-600/40 border border-sky-500/30 disabled:opacity-40"
+                        >
+                          <Sparkles className="w-3 h-3" /> レベルアップ / 突破
+                        </button>
+                      )}
+                      {slot && (
+                        <button
+                          onClick={() => equip(slot, o.equipped ? null : o.inv_id)}
+                          disabled={busy !== null}
+                          className={`shrink-0 px-2.5 py-1 rounded-lg text-xs font-bold disabled:opacity-40 ${
+                            o.equipped ? 'bg-amber-500/20 text-amber-200 hover:bg-amber-500/30' : 'bg-zinc-800 hover:bg-zinc-700'
+                          }`}
+                        >
+                          {o.equipped ? 'はずす' : '装備する'}
+                        </button>
+                      )}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -257,6 +302,9 @@ export default function RpgItems({ guildId, reloadKey, onProfile }: { guildId: s
                           {o.item.name}
                         </div>
                         <div className="flex flex-wrap items-center justify-center gap-1">
+                          {gearBadgeText(o) && (
+                            <span className="px-1 py-0.5 rounded bg-sky-500/20 text-sky-200 text-[9px] font-bold">{gearBadgeText(o)}</span>
+                          )}
                           {o.enhance_lv ? (
                             <span className="px-1 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[9px] font-bold">+{o.enhance_lv}</span>
                           ) : null}
@@ -304,6 +352,9 @@ export default function RpgItems({ guildId, reloadKey, onProfile }: { guildId: s
                     {detail.equipped && (
                       <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[10px] font-bold">装備中</span>
                     )}
+                    {gearBadgeText(detail) && (
+                      <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-200 text-[10px] font-bold">{gearBadgeText(detail)}</span>
+                    )}
                     {detail.enhance_lv ? (
                       <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[10px] font-bold">+{detail.enhance_lv}</span>
                     ) : null}
@@ -342,7 +393,7 @@ export default function RpgItems({ guildId, reloadKey, onProfile }: { guildId: s
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-1">
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setDetailId(null)}
@@ -358,6 +409,19 @@ export default function RpgItems({ guildId, reloadKey, onProfile }: { guildId: s
                   className="px-4 py-2 rounded-xl text-xs font-black bg-violet-600 hover:bg-violet-500 text-white disabled:opacity-40"
                 >
                   使って覚える
+                </button>
+              )}
+              {isGearType(detail.item.type) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUpgradeId(detail.inv_id);
+                    setDetailId(null);
+                  }}
+                  disabled={busy !== null}
+                  className="inline-flex items-center gap-1 px-4 py-2 rounded-xl text-xs font-black bg-sky-600 hover:bg-sky-500 text-white disabled:opacity-40"
+                >
+                  <Sparkles className="w-3.5 h-3.5" /> レベルアップ / 突破
                 </button>
               )}
               {detailSlot && (
@@ -376,6 +440,25 @@ export default function RpgItems({ guildId, reloadKey, onProfile }: { guildId: s
           </div>
         </div>
       )}
+
+      {upgradeId && items && (() => {
+        const gear = items.find((x) => x.inv_id === upgradeId);
+        if (!gear) return null;
+        return (
+          <GearUpgradeModal
+            guildId={guildId}
+            currencyName={currencyName}
+            gear={gear}
+            allItems={items}
+            onUpdated={(res) => {
+              setItems(res.items);
+              setProfile(res.profile);
+              onProfile?.(res.profile);
+            }}
+            onClose={() => setUpgradeId(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

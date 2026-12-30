@@ -130,6 +130,10 @@ describe('RPG のマップ', () => {
       ['inn', 'town'],
       ['town', 'town_shop'],
       ['town_shop', 'town'],
+      ['town', 'guild'],
+      ['guild', 'town'],
+      ['town', 'forge'],
+      ['forge', 'town'],
       ['town', 'outer_forest'],
       ['outer_forest', 'town'],
       ['town', 'abyss_dungeon'],
@@ -138,6 +142,8 @@ describe('RPG のマップ', () => {
     for (const [from, to] of links) {
       expect(MAPS[from].warps.some((w) => w.to === to), `${from} → ${to}`).toBe(true);
     }
+    expect(MAPS.guild.npcs.some((n) => n.id === 'guild_clerk')).toBe(true);
+    expect(MAPS.forge.npcs.some((n) => n.id === 'forge_master')).toBe(true);
     expect(MAPS.abyss_dungeon.npcs.some((n) => n.id === 'labyrinth_keeper')).toBe(true);
     expect(MAPS.gate.signs.some((s) => s.id === 'gate_south')).toBe(true);
     expect(MAPS.town.signs.some((s) => s.id === 'town_sign')).toBe(true);
@@ -173,6 +179,36 @@ describe('RPG の設定・セーブデータ', () => {
     expect(normalizeRpgSettings({ enemy_rate: 999 }).enemy_rate).toBe(300);
     expect(normalizeRpgSettings({ enemy_rate: 85 }).enemy_rate).toBe(85);
     expect(s.title).toBe('ELYSIA');
+    expect(s.endgame_labyrinth_enabled).toBe(true);
+    expect(s.endgame_guild_enabled).toBe(true);
+    expect(s.endgame_forge_enabled).toBe(true);
+
+    const custom = normalizeRpgSettings({
+      endgame_labyrinth_enabled: false,
+      endgame_guild_enabled: false,
+      endgame_forge_enabled: true,
+      legendary_overrides: {
+        leg_star_blade: {
+          enabled: false,
+          cost_currency: -10,
+          materials: [{ item_id: 'enhance_crystal', qty: 2 }, { item_id: 'bad id!', qty: 1 }],
+          condition_note: 'テスト条件',
+          required_item_id: 'relic_core',
+        },
+        'invalid!': { enabled: false },
+      },
+    });
+    expect(custom.endgame_labyrinth_enabled).toBe(false);
+    expect(custom.endgame_guild_enabled).toBe(false);
+    expect(custom.endgame_forge_enabled).toBe(true);
+    expect(custom.legendary_overrides['invalid!']).toBeUndefined();
+    expect(custom.legendary_overrides.leg_star_blade).toMatchObject({
+      enabled: false,
+      cost_currency: 0,
+      materials: [{ item_id: 'enhance_crystal', qty: 2 }],
+      condition_note: 'テスト条件',
+      required_item_id: 'relic_core',
+    });
   });
 
   it('おかしなセーブデータは弾くか丸める', () => {

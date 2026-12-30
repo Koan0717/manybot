@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyEnchant, enhanceGear, exchangeColorless } from './enchantServer';
+import { applyEnchant, ascendGear, enhanceGear, exchangeColorless, levelUpGear } from './enchantServer';
 import { fakePool } from './fakePool';
 import { useConsumable } from './inventory';
 import { BASE_ITEM_DEFS } from './items';
@@ -64,6 +64,39 @@ describe('強化工房（enhanceGear / applyEnchant）', () => {
   });
 });
 
+describe('装備レベルアップ・限界突破（levelUpGear / ascendGear）', () => {
+  it('経験値素材で装備レベルが上がり、上限到達時はレベルアップを拒否して限界突破できる', async () => {
+    const { pool, calls } = fakePool((sql) => {
+      if (/FROM rpg_item_defs/.test(sql)) return { rows: BASE_ITEM_DEFS.map((d) => ({ data: d })) };
+      if (/FROM rpg_inventory i/.test(sql)) return { rows: [{ id: '10', item_id: 'iron_sword', enhance_lv: 0, gear_lv: 1, gear_exp: 0, gear_asc: 0, data: sword }] };
+      if (/SELECT balance FROM users/.test(sql)) return { rows: [{ balance: 500 }] };
+      if (/FROM rpg_inventory WHERE guild_id/.test(sql)) return { rows: [{ id: '20', qty: 5 }] };
+      if (/UPDATE users SET balance/.test(sql)) return { rows: [{ balance: 440 }], rowCount: 1 };
+    });
+    const up = await levelUpGear(pool, '1', '2', '10', { enhance_crystal: 1 });
+    expect(up).toMatchObject({ ok: true, prev_lv: 1, added_exp: 600, balance: 440 });
+    if (up.ok) expect(up.gear_lv).toBeGreaterThan(1);
+    expect(calls.some((c) => /UPDATE rpg_inventory SET gear_lv = \$1, gear_exp = \$2, gear_asc = \$3/.test(c.sql))).toBe(true);
+
+    const { pool: pCap } = fakePool((sql) => {
+      if (/FROM rpg_item_defs/.test(sql)) return { rows: BASE_ITEM_DEFS.map((d) => ({ data: d })) };
+      if (/FROM rpg_inventory i/.test(sql)) return { rows: [{ id: '10', item_id: 'iron_sword', enhance_lv: 0, gear_lv: 20, gear_exp: 0, gear_asc: 0, data: sword }] };
+    });
+    expect(await levelUpGear(pCap, '1', '2', '10', { enhance_shard: 1 })).toMatchObject({ ok: false, status: 400 });
+
+    const { pool: pAsc, calls: ascCalls } = fakePool((sql) => {
+      if (/FROM rpg_item_defs/.test(sql)) return { rows: BASE_ITEM_DEFS.map((d) => ({ data: d })) };
+      if (/FROM rpg_inventory i/.test(sql)) return { rows: [{ id: '10', item_id: 'iron_sword', enhance_lv: 0, gear_lv: 20, gear_exp: 0, gear_asc: 0, data: sword }] };
+      if (/SELECT balance FROM users/.test(sql)) return { rows: [{ balance: 2000 }] };
+      if (/FROM rpg_inventory WHERE guild_id/.test(sql)) return { rows: [{ id: '21', qty: 10 }] };
+      if (/UPDATE users SET balance/.test(sql)) return { rows: [{ balance: 1200 }], rowCount: 1 };
+    });
+    const asc = await ascendGear(pAsc, '1', '2', '10');
+    expect(asc).toMatchObject({ ok: true, gear_asc: 1, prev_cap: 20, cap: 40, balance: 1200 });
+    expect(ascCalls.some((c) => /UPDATE rpg_inventory SET gear_lv = \$1, gear_exp = \$2, gear_asc = \$3/.test(c.sql) && c.params[2] === 1)).toBe(true);
+  });
+});
+
 describe('無色の庭 専用交換所（exchangeColorless）', () => {
   it('無色の庭以外の派閥は 403 で拒否される', async () => {
     const { pool } = fakePool(() => undefined);
@@ -98,13 +131,20 @@ describe('第2弾: 派閥限定購入・派閥割引・市場出品制限・消�
     expect(calls.some((c) => /UPDATE users SET balance = balance - \$1/.test(c.sql) && c.params[0] === 170)).toBe(true);
   });
 
-  it('強化・エンチャント済み装備は市場出品を 400 で拒否する', async () => {
+  it('強化・エンチャント・レベル育成済み装備は市場出品を 400 で拒否する', async () => {
     const { pool } = fakePool((sql) => {
       if (/COUNT\(\*\)::int AS n FROM rpg_market_listings/.test(sql)) return { rows: [{ n: 0 }] };
-      if (/FROM rpg_inventory i/.test(sql)) return { rows: [{ id: '10', item_id: 'iron_sword', qty: 1, enhance_lv: 1, enchant_id: null, data: sword }] };
+      if (/FROM rpg_inventory i/.test(sql)) return { rows: [{ id: '10', item_id: 'iron_sword', qty: 1, enhance_lv: 1, enchant_id: null, gear_lv: 1, gear_asc: 0, data: sword }] };
     });
     const r = await createListing(pool, '1', '2', { inv_id: '10', qty: 1, price: 500 }, DEFAULT_RPG_SETTINGS);
     expect(r).toMatchObject({ ok: false, status: 400, error: '強化・エンチャント済みの装備は市場に出品できません' });
+
+    const { pool: pLv } = fakePool((sql) => {
+      if (/COUNT\(\*\)::int AS n FROM rpg_market_listings/.test(sql)) return { rows: [{ n: 0 }] };
+      if (/FROM rpg_inventory i/.test(sql)) return { rows: [{ id: '11', item_id: 'iron_sword', qty: 1, enhance_lv: 0, enchant_id: null, gear_lv: 5, gear_asc: 0, data: sword }] };
+    });
+    const rLv = await createListing(pLv, '1', '2', { inv_id: '11', qty: 1, price: 500 }, DEFAULT_RPG_SETTINGS);
+    expect(rLv).toMatchObject({ ok: false, status: 400 });
   });
 
   it('消耗品使用: 戦闘専用・ボス専用をサーバー側で検証し、使用時に1個減らす', async () => {

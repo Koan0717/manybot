@@ -26,6 +26,7 @@ import {
 import PageHeader from '@/components/PageHeader';
 import FactionRoles, { type GuildRole } from './FactionRoles';
 import FactionSpellsPanel from './FactionSpellsPanel';
+import LegendarySettingsEditor from './LegendarySettingsEditor';
 import { DEFAULT_RPG_INTRO, DEFAULT_RPG_SETTINGS, RPG_MILESTONES, RpgSettings } from '@/lib/rpg/shared';
 import { RPG_STAT_KEYS, RPG_STAT_LABELS } from '@/lib/rpg/stats';
 
@@ -416,6 +417,10 @@ export default function RpgSettingsPage() {
             onChange={(e) => set('labyrinth_daily_limit', Number(e.target.value))}
           />
         </label>
+      </Section>
+
+      <Section icon={Sparkles} title="エンドコンテンツ公開・伝説武具の精錬設定">
+        <LegendarySettingsEditor settings={s} currencyName={currency} onChange={set} />
       </Section>
 
       <Section icon={Zap} title="VC・RPGレベル連動">

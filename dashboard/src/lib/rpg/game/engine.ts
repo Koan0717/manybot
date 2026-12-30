@@ -27,7 +27,16 @@ import { GATHER_POINTS, type RpgRecipe } from '../crafting';
 import { RPG_STAT_KEYS, RPG_STAT_LABELS, allocTotal, type RpgAlloc } from '../stats';
 import type { RpgPendingReward } from '../events';
 import type { EquipSlot, RpgOwnedItem } from '../inventory';
-import { BASE_ITEM_DEFS, RPG_RANK_LABELS, consumableSummary, isBattleOnlyEffect, rankAtLeast, type RpgConsumableEffect, type RpgItemDef, type RpgRank } from '../items';
+import { BASE_ITEM_DEFS, RPG_RANK_LABELS, consumableSummary, isBattleOnlyEffect, isGearType, rankAtLeast, type RpgConsumableEffect, type RpgItemDef, type RpgRank } from '../items';
+import {
+  GEAR_ASCENSION_SPECS,
+  GEAR_EXP_MATERIALS,
+  MAX_GEAR_ASC,
+  gearExpToNext,
+  gearLevelCap,
+  resolveGearLevelState,
+  simulateGearLevelUp,
+} from '../enchant';
 import type { RpgShopListing } from '../shop';
 import { PURCHASE_SHOP_IDS, SHOP_DEFS } from '../shops';
 import { FACTION_DEFS, type FactionSkillSpec, type RpgFactionState } from '../factions';
@@ -35,6 +44,13 @@ import { PVP_BASE_LEVEL, type PvpEvent, type PvpFighterState, type PvpMode, type
 import type { PvpOverview, PvpView } from '../pvpServer';
 import { STATUS_LABELS, type EndgameStatusType } from '../endgame';
 import type { LabyrinthActionResult, LabyrinthView } from '../labyrinth';
+import type { ExpeditionDuration, ExpeditionStrategy } from '../expedition';
+import type { ExpeditionView } from '../expeditionServer';
+import type { RaidStrategy } from '../raid';
+import type { RaidView } from '../raidServer';
+import { COLOSSEUM_RANKS, type ColosseumMatchResult } from '../colosseum';
+import type { ColosseumView } from '../colosseumServer';
+import type { ForgedLegendaryResult, LegendaryView } from '../legendaryServer';
 import { MAX_CHALLENGE, challengeEnemyRate, challengeRewardRate, nextChallenge, enemyScales, levelEnemyScales } from '../difficulty';
 
 // ───────────────────────── 定数 ─────────────────────────
@@ -114,6 +130,53 @@ export interface RpgServerApi {
   labyrinth?(): Promise<LabyrinthView | string>;
   /** 無限迷宮: アクション送信 */
   labyrinthAct?(body: Record<string, unknown>): Promise<LabyrinthActionResult | string>;
+  /** 秘境探索 */
+  expedition?(): Promise<ExpeditionView | string>;
+  expeditionAct?(body: Record<string, unknown>): Promise<{ view: ExpeditionView; message: string } | string>;
+  /** 討伐戦レイド */
+  raid?(): Promise<RaidView | string>;
+  raidAct?(body: Record<string, unknown>): Promise<{ view: RaidView; message?: string } | string>;
+  /** コロシアム（手動対決） */
+  colosseum?(): Promise<ColosseumView | string>;
+  colosseumAct?(body: Record<string, unknown>): Promise<{ view: ColosseumView; match?: ColosseumMatchResult; promoted?: boolean; finished?: boolean; message: string } | string>;
+  /** 精錬所（伝説武具） */
+  legendary?(): Promise<LegendaryView | string>;
+  legendaryAct?(body: Record<string, unknown>): Promise<{ view: LegendaryView; message: string; forged?: ForgedLegendaryResult } | string>;
+  /** 装備レベルアップ */
+  gearLevelUp?(
+    invId: string,
+    materials: Record<string, number>
+  ): Promise<
+    | {
+        gear_lv: number;
+        gear_exp: number;
+        gear_asc: number;
+        cap: number;
+        prev_lv: number;
+        gained_levels: number;
+        added_exp: number;
+        balance: number;
+        profile: RpgProfileView;
+        items: RpgOwnedItem[];
+      }
+    | string
+  >;
+  /** 装備限界突破 */
+  gearAscend?(
+    invId: string
+  ): Promise<
+    | {
+        gear_lv: number;
+        gear_exp: number;
+        gear_asc: number;
+        cap: number;
+        prev_cap: number;
+        balance: number;
+        profile: RpgProfileView;
+        items: RpgOwnedItem[];
+      }
+    | string
+  >;
 }
 
 /** 手に入れた品物の使い道 */
@@ -141,6 +204,13 @@ function statText(it: RpgItemDef): string {
     .filter(([, v]) => v)
     .map(([k, v]) => `${k}${v > 0 ? '+' : ''}${v}`)
     .join(' ');
+}
+
+function formatGearTag(g: { gear_lv?: number; gear_asc?: number; enhance_lv?: number; type?: RpgItemDef['type'] }): string {
+  if (g.type && !isGearType(g.type)) return '';
+  const gl = resolveGearLevelState(g);
+  const stars = gl.gear_asc > 0 ? `★${gl.gear_asc}` : '';
+  return ` Lv.${gl.gear_lv}/${gearLevelCap(gl.gear_asc)}${stars}`;
 }
 
 // ───────────────────────── 描画の小物 ─────────────────────────
@@ -494,6 +564,280 @@ class BattleMsgModal implements Modal {
       this.lines = wrapText(ctx, this.msg, W - 88).slice(0, 3);
     }
     this.lines.forEach((ln, i) => text(ctx, ln, 40, H - 104 + i * 28, '#f4f0ff', 21));
+  }
+}
+
+/** 精錬所のタイミングゲーム（3打制・0〜300点で初期レベルが決まる） */
+class ForgeTimingModal implements Modal {
+  done = false;
+  private round = 0;
+  private pos = 0;
+  private dir = 1;
+  private scores: number[] = [];
+  private judge = '';
+  private judgeColor = '#ffe58f';
+  private flash = 0;
+  private hold = 0;
+  private finishedAt = 0;
+  private sparks: { x: number; y: number; vx: number; vy: number; life: number; color: string }[] = [];
+  constructor(
+    private targetName: string,
+    private resolve: (totalScore: number) => void
+  ) {}
+  private speed() {
+    return 0.00105 + this.round * 0.00028;
+  }
+  update(g: Game, dt: number) {
+    this.flash = Math.max(0, this.flash - dt / 250);
+    for (const sp of this.sparks) {
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vy += 0.0008 * dt;
+      sp.life -= dt;
+    }
+    this.sparks = this.sparks.filter((s) => s.life > 0);
+    if (this.finishedAt > 0) {
+      this.finishedAt += dt;
+      if (this.finishedAt >= 900 || (this.finishedAt > 250 && (g.input.hit('a') || g.input.hit('b')))) {
+        this.done = true;
+        this.resolve(this.scores.reduce((a, b) => a + b, 0));
+      }
+      return;
+    }
+    if (this.hold > 0) {
+      this.hold -= dt;
+      return;
+    }
+    this.pos += this.dir * this.speed() * dt;
+    if (this.pos >= 1) {
+      this.pos = 1;
+      this.dir = -1;
+    } else if (this.pos <= 0) {
+      this.pos = 0;
+      this.dir = 1;
+    }
+    if (g.input.hit('a')) {
+      const dist = Math.abs(this.pos - 0.5);
+      let pts = 10;
+      if (dist <= 0.07) {
+        pts = 100;
+        this.judge = '神業！ PERFECT +100';
+        this.judgeColor = '#fde047';
+        g.sfx('level');
+      } else if (dist <= 0.16) {
+        pts = 70;
+        this.judge = '会心！ GREAT +70';
+        this.judgeColor = '#7dd3fc';
+        g.sfx('win');
+      } else if (dist <= 0.28) {
+        pts = 40;
+        this.judge = '良し！ GOOD +40';
+        this.judgeColor = '#86efac';
+        g.sfx('ok');
+      } else {
+        this.judge = 'ズレた… MISS +10';
+        this.judgeColor = '#fca5a5';
+        g.sfx('buzz');
+      }
+      this.scores.push(pts);
+      this.flash = pts >= 70 ? 1 : 0.45;
+      const sx = 80 + this.pos * (W - 160);
+      for (let i = 0; i < (pts >= 70 ? 22 : 10); i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 0.08 + Math.random() * 0.26;
+        this.sparks.push({
+          x: sx,
+          y: 238,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 0.12,
+          life: 450 + Math.random() * 350,
+          color: i % 2 === 0 ? this.judgeColor : '#ffffff',
+        });
+      }
+      this.round += 1;
+      if (this.round >= 3) {
+        this.finishedAt = 1;
+      } else {
+        this.hold = 380;
+      }
+    }
+  }
+  render(_g: Game, ctx: CanvasRenderingContext2D) {
+    ctx.fillStyle = 'rgba(8, 4, 18, 0.72)';
+    ctx.fillRect(0, 0, W, H);
+    drawWindow(ctx, 44, 66, W - 88, H - 132);
+    text(ctx, `精錬の槌 — ${this.targetName}`, W / 2, 92, '#fde047', 22, 'center');
+    text(ctx, 'A / Enter / Space で中央の光に合わせて打て！（全3打）', W / 2, 130, '#e2e8f0', 16, 'center');
+    const bx = 80;
+    const bw = W - 160;
+    const by = 216;
+    const bh = 44;
+    ctx.fillStyle = '#1e1b2e';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, by, bw, bh);
+    // 判定ゾーン
+    ctx.fillStyle = 'rgba(134,239,172,0.35)';
+    ctx.fillRect(bx + bw * 0.22, by + 2, bw * 0.56, bh - 4);
+    ctx.fillStyle = 'rgba(56,189,248,0.45)';
+    ctx.fillRect(bx + bw * 0.34, by + 2, bw * 0.32, bh - 4);
+    ctx.fillStyle = 'rgba(250,204,21,0.75)';
+    ctx.fillRect(bx + bw * 0.43, by + 2, bw * 0.14, bh - 4);
+    // 移動バー
+    const px = bx + this.pos * bw;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.round(px - 4), by - 8, 8, bh + 16);
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(Math.round(px - 2), by - 4, 4, bh + 8);
+    // 火花
+    for (const sp of this.sparks) {
+      ctx.globalAlpha = Math.max(0, sp.life / 800);
+      ctx.fillStyle = sp.color;
+      ctx.fillRect(Math.round(sp.x), Math.round(sp.y), 5, 5);
+    }
+    ctx.globalAlpha = 1;
+    // 打数・合計
+    const total = this.scores.reduce((a, b) => a + b, 0);
+    text(ctx, `打数: ${Math.min(3, this.round)} / 3　　スコア: ${total} / 300`, W / 2, 290, '#c4b5fd', 20, 'center');
+    if (this.judge) text(ctx, this.judge, W / 2, 330, this.judgeColor, 24, 'center');
+    const grade = total >= 250 ? '神業精錬（初期Lv.20）' : total >= 180 ? '大成功（初期Lv.12）' : total >= 100 ? '成功（初期Lv.6）' : '完成（初期Lv.1）';
+    text(ctx, `予想出来栄え: ${grade}`, W / 2, 370, '#fde68a', 17, 'center');
+    if (this.flash > 0) {
+      ctx.fillStyle = `rgba(255,245,200,${this.flash * 0.35})`;
+      ctx.fillRect(44, 66, W - 88, H - 132);
+    }
+  }
+}
+
+/** 装備レベルアップ／限界突破の演出アニメーション */
+class GearUpgradeAnimModal implements Modal {
+  done = false;
+  private t = 0;
+  private burstDone = false;
+  private sparks: { x: number; y: number; vx: number; vy: number; life: number; color: string }[] = [];
+  constructor(
+    private opts: {
+      mode: 'levelup' | 'ascend';
+      name: string;
+      beforeLabel: string;
+      afterLabel: string;
+      subLabel?: string;
+    },
+    private resolve: () => void
+  ) {}
+  update(g: Game, dt: number) {
+    this.t += dt;
+    if (this.t >= 950 && !this.burstDone) {
+      this.burstDone = true;
+      g.sfx(this.opts.mode === 'ascend' ? 'win' : 'level');
+      for (let i = 0; i < 36; i++) {
+        const ang = (Math.PI * 2 * i) / 36 + Math.random() * 0.2;
+        const spd = 0.08 + Math.random() * 0.25;
+        this.sparks.push({
+          x: W / 2,
+          y: H / 2 - 22,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          life: 650 + Math.random() * 450,
+          color: this.opts.mode === 'ascend' ? (i % 2 ? '#fde047' : '#f472b6') : i % 2 ? '#7dd3fc' : '#fde047',
+        });
+      }
+    }
+    for (const sp of this.sparks) {
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vx *= 0.985;
+      sp.vy *= 0.985;
+      sp.life -= dt;
+    }
+    this.sparks = this.sparks.filter((s) => s.life > 0);
+    if (this.t >= 2300 || (this.t >= 1100 && (g.input.hit('a') || g.input.hit('b')))) {
+      this.done = true;
+      this.resolve();
+    }
+  }
+  render(_g: Game, ctx: CanvasRenderingContext2D) {
+    const cx = W / 2;
+    const cy = H / 2 - 22;
+    ctx.fillStyle = 'rgba(6, 4, 18, 0.78)';
+    ctx.fillRect(0, 0, W, H);
+    drawWindow(ctx, 84, 72, W - 168, H - 144);
+    const isAsc = this.opts.mode === 'ascend';
+    const ringCol = isAsc ? '#facc15' : '#38bdf8';
+
+    // 回転魔法陣
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(this.t * 0.0022);
+    ctx.strokeStyle = ringCol;
+    ctx.globalAlpha = Math.min(0.85, this.t / 500);
+    ctx.lineWidth = 2;
+    const rad = this.t < 950 ? 64 + Math.sin(this.t / 90) * 6 : 86;
+    ctx.beginPath();
+    ctx.arc(0, 0, rad, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI * 2 * i) / 6;
+      const x = Math.cos(a) * rad;
+      const y = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
+    // 吸収される素材オーブ
+    if (this.t < 950) {
+      const p = this.t / 950;
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.PI * 2 * i) / 8 + p * 3.2;
+        const dist = (1 - p) * 118;
+        const ox = cx + Math.cos(a) * dist;
+        const oy = cy + Math.sin(a) * dist;
+        ctx.fillStyle = i % 2 ? '#fde047' : '#7dd3fc';
+        ctx.beginPath();
+        ctx.arc(ox, oy, 6 + (1 - p) * 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 中央コア
+    const glow = Math.min(1, this.t / 950);
+    ctx.fillStyle = isAsc ? `rgba(250,204,21,${0.3 + glow * 0.5})` : `rgba(56,189,248,${0.3 + glow * 0.5})`;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 28 + (this.t >= 950 ? 12 : glow * 10), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+    ctx.fill();
+
+    // バースト火花
+    for (const sp of this.sparks) {
+      ctx.globalAlpha = Math.max(0, sp.life / 1000);
+      ctx.fillStyle = sp.color;
+      ctx.fillRect(Math.round(sp.x - 3), Math.round(sp.y - 3), 6, 6);
+    }
+    ctx.globalAlpha = 1;
+
+    // フラッシュ
+    if (this.t >= 950 && this.t < 1250) {
+      const fa = 1 - (this.t - 950) / 300;
+      ctx.fillStyle = `rgba(255,255,240,${fa * 0.55})`;
+      ctx.fillRect(84, 72, W - 168, H - 144);
+    }
+
+    text(ctx, this.opts.name, cx, 102, '#ffffff', 20, 'center');
+    if (this.t >= 950) {
+      text(ctx, isAsc ? 'LIMIT BREAK!' : 'LEVEL UP!', cx, 294, isAsc ? '#fde047' : '#7dd3fc', 30, 'center');
+      text(ctx, `${this.opts.beforeLabel}  →  ${this.opts.afterLabel}`, cx, 338, '#ffffff', 22, 'center');
+      if (this.opts.subLabel) text(ctx, this.opts.subLabel, cx, 372, '#fde68a', 16, 'center');
+    } else {
+      text(ctx, '魔力を収束中……', cx, 326, '#c4b5fd', 19, 'center');
+    }
   }
 }
 
@@ -1594,7 +1938,180 @@ export class Game {
     await this.say(r.text);
   }
 
-  /** サーバーの品物を装備する（武器・防具・魔装具・称号） */
+  /** 装備のレベル表記ヘルパー */
+  private formatGearTag(g: { gear_lv?: number; gear_asc?: number; enhance_lv?: number; type?: RpgItemDef['type'] }): string {
+    if (g.type && !isGearType(g.type)) return '';
+    const gl = resolveGearLevelState(g);
+    const stars = gl.gear_asc > 0 ? `★${gl.gear_asc}` : '';
+    return ` Lv.${gl.gear_lv}/${gearLevelCap(gl.gear_asc)}${stars}`;
+  }
+
+  /** 装備のレベルアップ・限界突破メニュー（持ち物から実行可能） */
+  private async upgradeGearMenu(target: RpgOwnedItem, allInv: RpgOwnedItem[]): Promise<void> {
+    const srv = this.o.server;
+    if (!srv?.gearLevelUp || !srv.gearAscend) {
+      await this.say('装備の強化・限界突破機能に接続できません。');
+      return;
+    }
+    let current = target;
+    let inv = allInv;
+    const matDefs = Object.keys(GEAR_EXP_MATERIALS).map((id) => ({
+      id,
+      spec: GEAR_EXP_MATERIALS[id],
+      name: BASE_ITEM_DEFS.find((d) => d.id === id)?.name ?? id,
+    }));
+    const matCount = (id: string) => inv.filter((i) => i.item.id === id).reduce((s, i) => s + i.qty, 0);
+
+    for (;;) {
+      const gl = resolveGearLevelState(current);
+      const cap = gearLevelCap(gl.gear_asc);
+      const needExp = gl.gear_lv >= cap ? 0 : gearExpToNext(gl.gear_lv) - gl.gear_exp;
+      const atCap = gl.gear_lv >= cap;
+      const canAsc = atCap && gl.gear_asc < MAX_GEAR_ASC;
+      const stars = gl.gear_asc > 0 ? '★'.repeat(gl.gear_asc) : 'なし';
+
+      const menuItems: ListItem[] = [];
+      const actions: ('levelup' | 'ascend' | 'back')[] = [];
+      if (!atCap) {
+        menuItems.push({ label: '素材を使ってレベルアップ', right: `次まで ${needExp} EXP` });
+        actions.push('levelup');
+      }
+      if (canAsc) {
+        const sp = GEAR_ASCENSION_SPECS[gl.gear_asc];
+        menuItems.push({ label: `限界突破（Lv.${sp.from_cap}→${sp.to_cap}）`, right: `${sp.cost} ${this.o.currencyName}` });
+        actions.push('ascend');
+      }
+      menuItems.push({ label: 'もどる' });
+      actions.push('back');
+
+      const pick = await this.list({
+        title: `${current.item.name}　Lv.${gl.gear_lv}/${cap}`,
+        items: menuItems,
+        x: 72,
+        y: 66,
+        w: 496,
+        cancel: true,
+        prompt: `突破段階: ${stars}（${gl.gear_asc}/${MAX_GEAR_ASC}）　EXP: ${gl.gear_lv >= cap ? 'MAX' : `${gl.gear_exp}/${gearExpToNext(gl.gear_lv)}`}\n${atCap ? (canAsc ? '上限に達しています。素材で限界突破しましょう！' : '最大レベルに到達しています。') : '強化素材を消費してレベルを上げられます。'}`,
+        promptRect: { x: 40, y: H - 124, w: W - 80, h: 108 },
+      });
+      if (pick < 0 || actions[pick] === 'back') return;
+
+      if (actions[pick] === 'levelup') {
+        const draft: Record<string, number> = { enhance_shard: 0, enhance_crystal: 0, magic_crystal: 0 };
+        let sel = 0;
+        for (;;) {
+          const totalExp = matDefs.reduce((s, m) => s + (draft[m.id] ?? 0) * m.spec.exp, 0);
+          const totalCost = matDefs.reduce((s, m) => s + (draft[m.id] ?? 0) * m.spec.cost, 0);
+          const sim = simulateGearLevelUp(gl.gear_lv, gl.gear_exp, gl.gear_asc, totalExp);
+          const listItems: ListItem[] = [
+            ...matDefs.map((m) => ({
+              label: `${m.name}（+${m.spec.exp} EXP）`,
+              right: `${draft[m.id] ?? 0} / 所持${matCount(m.id)}`,
+              disabled: matCount(m.id) <= 0,
+            })),
+            { label: '選択をリセット' },
+            { label: '強化を実行する！', right: `${totalCost} ${this.o.currencyName}`, disabled: totalExp <= 0 },
+            { label: 'やめる' },
+          ];
+          const k = await this.list({
+            title: `強化素材を選ぶ　予想: Lv.${gl.gear_lv}→${sim.lv}`,
+            items: listItems,
+            x: 56,
+            y: 44,
+            w: 528,
+            start: sel,
+            cancel: true,
+            prompt: `投入EXP: +${totalExp}　費用: ${totalCost} ${this.o.currencyName}\n（決定で+1個追加・上限を超えない分だけ調整してください）`,
+            promptRect: { x: 40, y: H - 118, w: W - 80, h: 102 },
+          });
+          if (k < 0 || k === matDefs.length + 2) break;
+          sel = k;
+          if (k < matDefs.length) {
+            const m = matDefs[k];
+            const have = matCount(m.id);
+            if ((draft[m.id] ?? 0) < have) {
+              draft[m.id] = (draft[m.id] ?? 0) + 1;
+              this.sfx('cursor');
+            } else {
+              this.sfx('buzz');
+            }
+            continue;
+          }
+          if (k === matDefs.length) {
+            matDefs.forEach((m) => {
+              draft[m.id] = 0;
+            });
+            continue;
+          }
+          const sendMats: Record<string, number> = {};
+          for (const [id, q] of Object.entries(draft)) if (q > 0) sendMats[id] = q;
+          const res = await this.net(() => srv.gearLevelUp!(current.inv_id, sendMats));
+          if (typeof res === 'string') {
+            this.sfx('buzz');
+            await this.say(res);
+            continue;
+          }
+          this.o.profile = res.profile;
+          inv = res.items;
+          const updated = inv.find((x) => x.inv_id === current.inv_id);
+          if (updated) current = updated;
+          await this.push<void>(
+            (r) =>
+              new GearUpgradeAnimModal(
+                {
+                  mode: 'levelup',
+                  name: current.item.name,
+                  beforeLabel: `Lv.${res.prev_lv}`,
+                  afterLabel: `Lv.${res.gear_lv}`,
+                  subLabel: `+${res.added_exp} EXP（残高 ${res.balance.toLocaleString('ja-JP')} ${this.o.currencyName}）`,
+                },
+                r
+              )
+          );
+          break;
+        }
+      } else if (actions[pick] === 'ascend') {
+        const sp = GEAR_ASCENSION_SPECS[gl.gear_asc];
+        const matLines = sp.materials
+          .map((m) => {
+            const nm = BASE_ITEM_DEFS.find((d) => d.id === m.item_id)?.name ?? m.item_id;
+            return `${nm} ${matCount(m.item_id)}/${m.qty}`;
+          })
+          .join('・');
+        const ok = await this.choose(
+          `${current.item.name}を限界突破しますか？（上限 Lv.${sp.from_cap}→${sp.to_cap}）\n必要素材: ${matLines}\n費用: ${sp.cost} ${this.o.currencyName}`,
+          ['限界突破する！', 'やめる'],
+          true
+        );
+        if (ok !== 0) continue;
+        const res = await this.net(() => srv.gearAscend!(current.inv_id));
+        if (typeof res === 'string') {
+          this.sfx('buzz');
+          await this.say(res);
+          continue;
+        }
+        this.o.profile = res.profile;
+        inv = res.items;
+        const updated = inv.find((x) => x.inv_id === current.inv_id);
+        if (updated) current = updated;
+        await this.push<void>(
+          (r) =>
+            new GearUpgradeAnimModal(
+              {
+                mode: 'ascend',
+                name: current.item.name,
+                beforeLabel: `上限 Lv.${res.prev_cap}`,
+                afterLabel: `上限 Lv.${res.cap}`,
+                subLabel: `突破段階 ★${res.gear_asc}（残高 ${res.balance.toLocaleString('ja-JP')} ${this.o.currencyName}）`,
+              },
+              r
+            )
+        );
+      }
+    }
+  }
+
+  /** サーバーの品物を装備する（武器・防具・魔装具・称号）・持ち物からレベルアップ＆限界突破 */
   private async gearMenu() {
     const srv = this.o.server;
     if (!srv) {
@@ -1611,17 +2128,17 @@ export class Game {
     for (;;) {
       const eq = this.o.profile?.equipment;
       const i = await this.list({
-        title: 'そうび（サーバーの品物）',
+        title: 'そうび（装備変更・レベルアップ）',
         items: slots.map(([k, l]) => {
           const g = eq?.[k];
-          return { label: l, right: g ? `${g.name}${'enhance_lv' in g && g.enhance_lv ? ` +${g.enhance_lv}` : ''}` : 'なし' };
+          return { label: l, right: g ? `${g.name}${this.formatGearTag(g)}` : 'なし' };
         }),
-        x: 120,
+        x: 96,
         y: 70,
-        w: 400,
+        w: 448,
         start: sel,
         cancel: true,
-        desc: () => 'ストーリーの装備に上乗せされます',
+        desc: () => '選んだ装備の装着や、素材を使ったレベルアップ／限界突破ができます',
       });
       if (i < 0) return;
       sel = i;
@@ -1641,13 +2158,13 @@ export class Game {
         items: [
           { label: 'はずす' },
           ...owned.map((o) => ({
-            label: `${o.item.name}${o.enhance_lv ? ` +${o.enhance_lv}` : ''}`,
+            label: `${o.item.name}${this.formatGearTag({ ...o, type: o.item.type })}`,
             right: o.equipped ? '装備中' : statText(o.item),
           })),
         ],
-        x: 100,
-        y: 60,
-        w: 440,
+        x: 64,
+        y: 56,
+        w: 512,
         rows: 7,
         cancel: true,
         desc: (k) => {
@@ -1657,14 +2174,46 @@ export class Game {
         },
       });
       if (j < 0) continue;
-      const r = await this.net(() => srv.equip(slot, j === 0 ? null : owned[j - 1].inv_id));
-      if (typeof r === 'string') {
-        this.sfx('buzz');
-        await this.say(r);
+      if (j === 0) {
+        const r = await this.net(() => srv.equip(slot, null));
+        if (typeof r === 'string') {
+          this.sfx('buzz');
+          await this.say(r);
+          continue;
+        }
+        this.o.profile = r;
+        this.sfx('ok');
         continue;
       }
-      this.o.profile = r;
-      this.sfx('ok');
+      const target = owned[j - 1];
+      if (isGearType(target.item.type) && srv.gearLevelUp && srv.gearAscend) {
+        const act = await this.choose(
+          `${target.item.name}${this.formatGearTag({ ...target, type: target.item.type })}\n何をしますか？`,
+          [target.equipped ? '装備をはずす' : '装備する', 'レベルアップ / 限界突破', 'やめる'],
+          true
+        );
+        if (act === 0) {
+          const r = await this.net(() => srv.equip(slot, target.equipped ? null : target.inv_id));
+          if (typeof r === 'string') {
+            this.sfx('buzz');
+            await this.say(r);
+            continue;
+          }
+          this.o.profile = r;
+          this.sfx('ok');
+        } else if (act === 1) {
+          await this.upgradeGearMenu(target, inv);
+        }
+      } else {
+        const r = await this.net(() => srv.equip(slot, target.inv_id));
+        if (typeof r === 'string') {
+          this.sfx('buzz');
+          await this.say(r);
+          continue;
+        }
+        this.o.profile = r;
+        this.sfx('ok');
+      }
     }
   }
 
@@ -2366,6 +2915,9 @@ export class Game {
       毒霧の魔花: ENEMIES.mushroom,
       封魔の石像: ENEMIES.gargoyle,
       虚脱の亡霊: ENEMIES.wisp,
+      '迷宮の角獣・ミノタウロス': ENEMIES.guardian,
+      '深紅の双頭蛇・ヒドラ': ENEMIES.gargoyle,
+      '封鎖の騎士・センチネル': ENEMIES.golem,
       '迷宮の番人・アークゴーレム': ENEMIES.golem,
       '深層の呪術王・ヴェノム': ENEMIES.guardian,
       星封の魔導騎士: ENEMIES.nox,
@@ -2397,6 +2949,25 @@ export class Game {
     return `${head}\n通貨: +${currency} ${this.o.currencyName}\nアイテム: ${itemText}`;
   }
 
+  /** 第3章セーブ同期前のエラーを自動で1回救済する */
+  private async syncEndgameCall<T>(fn: () => Promise<T | string>): Promise<T | string> {
+    let r = await this.net(fn);
+    if (typeof r === 'string' && this.save.chapter >= 3 && r.includes('第3章')) {
+      await this.saveGame();
+      r = await this.net(fn);
+    }
+    return r;
+  }
+
+  /** ログ配列の12行上限を考慮して新規追加分を抽出する */
+  private diffLogs(prev: string[], next: string[]): string[] {
+    if (!next.length) return [];
+    const lastPrev = prev[prev.length - 1];
+    const idx = lastPrev ? next.lastIndexOf(lastPrev) : -1;
+    if (idx >= 0) return next.slice(idx + 1);
+    return next.slice(Math.max(0, next.length - 2));
+  }
+
   /** 無限迷宮のハブ（古の迷宮最奥の門番から呼ばれる） */
   async labyrinth() {
     const keeper = '迷宮の門番';
@@ -2405,11 +2976,7 @@ export class Game {
       await this.say('サーバーに接続できないため、今は無限迷宮に入れないようだ。', keeper);
       return;
     }
-    let view = await this.net(() => srv.labyrinth!());
-    if (typeof view === 'string' && this.save.chapter >= 3 && view.includes('第3章')) {
-      await this.saveGame();
-      view = await this.net(() => srv.labyrinth!());
-    }
+    const view = await this.syncEndgameCall(() => srv.labyrinth!());
     if (typeof view === 'string') {
       await this.say(view, keeper);
       return;
@@ -2419,31 +2986,44 @@ export class Game {
       if (this.destroyed) return;
       const limitLabel = cur.daily_limit === 0 ? '無制限' : `残り ${cur.left_today}/${cur.daily_limit} 回`;
       const run = cur.run;
-      const items = run
-        ? [
-            { label: `探索を再開する（第${run.floor}階層）` },
-            { label: 'ランキングを見る' },
-            { label: '今は戻る' },
-          ]
-        : [
-            { label: '無限迷宮に挑戦する', right: limitLabel, disabled: cur.left_today <= 0 },
-            { label: 'ランキングを見る' },
-            { label: 'やめる' },
-          ];
+      const canContinue = !run && !!(cur.resume_floor && cur.resume_floor > 1);
+      const actions: ('resume' | 'continue' | 'fresh' | 'ranking' | 'exit')[] = [];
+      const items: ListItem[] = [];
+
+      if (run) {
+        items.push({ label: `探索を再開する（第${run.floor}階層）` });
+        actions.push('resume');
+      } else if (canContinue) {
+        items.push({ label: `続きから挑む（B${cur.resume_floor}Fから）`, right: limitLabel, disabled: cur.left_today <= 0 });
+        actions.push('continue');
+        items.push({ label: '初めから挑む（B1Fから）', right: limitLabel, disabled: cur.left_today <= 0 });
+        actions.push('fresh');
+      } else {
+        items.push({ label: '無限迷宮に挑戦する', right: limitLabel, disabled: cur.left_today <= 0 });
+        actions.push('fresh');
+      }
+      items.push({ label: 'ランキングを見る' });
+      actions.push('ranking');
+      items.push({ label: run ? '今は戻る' : 'やめる' });
+      actions.push('exit');
+
       const bestText = cur.best_floor > 0 ? `最高記録：第${cur.best_floor}階層` : '最高記録：未挑戦';
       const c = await this.list({
         title: `無限迷宮　${bestText}`,
         items,
-        x: 100,
-        y: 80,
-        w: 440,
+        x: 84,
+        y: 72,
+        w: 472,
         prompt: run
           ? `中断中の探索（第${run.floor}階層・HP ${run.hp}/${run.maxhp}）があります。\n続きから挑むことができます。`
-          : `古の迷宮のさらに奥へ広がる深淵。\n本日の挑戦：${limitLabel}　所持鍵束：${cur.key_count}個`,
-        promptRect: { x: 40, y: H - 124, w: W - 80, h: 108 },
+          : canContinue
+            ? `前回の安全帰還記録（B${cur.resume_floor}Fから再開可能）があります。\n続きから挑むか、B1Fから挑むかを選んでください。\n本日の挑戦：${limitLabel}　所持鍵束：${cur.key_count}個`
+            : `古の迷宮のさらに奥へ広がる深淵。\n本日の挑戦：${limitLabel}　所持鍵束：${cur.key_count}個`,
+        promptRect: { x: 40, y: H - 128, w: W - 80, h: 112 },
       });
-      if (c < 0 || c === 2) return;
-      if (c === 1) {
+      if (c < 0 || actions[c] === 'exit') return;
+      const act = actions[c];
+      if (act === 'ranking') {
         if (!cur.ranking.length) {
           await this.say('まだ踏破記録がないようだ。最初の挑戦者になろう。', keeper);
           continue;
@@ -2461,13 +3041,14 @@ export class Game {
         });
         continue;
       }
-      if (run) {
+      if (act === 'resume') {
         const next = await this.labyrinthExplore(cur);
         if (!next) return;
         cur = next;
         continue;
       }
-      const res = await this.net(() => srv.labyrinthAct!({ action: 'start' }));
+      const mode = act === 'continue' ? 'continue' : 'fresh';
+      const res = await this.net(() => srv.labyrinthAct!({ action: 'start', mode }));
       if (typeof res === 'string') {
         await this.say(res, keeper);
         continue;
@@ -2561,7 +3142,7 @@ export class Game {
         choices.push({
           label: '安全に帰還する',
           right: '報酬100%',
-          desc: 'ここまでに集めた報酬をすべて持ち帰って探索を終える。',
+          desc: `報酬を持ち帰って終えます（次回 B${run.floor + 1}F から続きに挑めます）。`,
           data: { kind: 'retreat' },
         });
       }
@@ -2585,7 +3166,7 @@ export class Game {
       if (idx < 0 || choices[idx].data.kind === 'pause') return view;
 
       const pick = choices[idx].data;
-      const prevLen = run.logs.length;
+      const prevLogs = [...run.logs];
       if (pick.kind === 'route') {
         let useKey = false;
         if (view.key_count > 0 && (pick.kind_hint === 'locked_chest' || pick.kind_hint === null)) {
@@ -2607,10 +3188,15 @@ export class Game {
           await this.say(this.labyrinthRewardText(res.finished.currency, res.finished.items, res.finished.defeated));
           return view;
         }
-        if (view.run && view.run.phase !== 'battle') {
-          const added = view.run.logs.slice(prevLen);
-          const msg = added.length ? added[added.length - 1] : view.run.logs[view.run.logs.length - 1];
-          if (msg) await this.say(msg);
+        if (view.run) {
+          const added = this.diffLogs(prevLogs, view.run.logs);
+          if (view.run.phase === 'battle') {
+            const eventLines = added.length > 1 ? added.slice(0, -1) : [];
+            if (eventLines.length) await this.say(eventLines.join('\n'));
+          } else {
+            const msg = added.length ? added[added.length - 1] : view.run.logs[view.run.logs.length - 1];
+            if (msg) await this.say(msg);
+          }
         }
       } else if (pick.kind === 'next_floor') {
         const res = await this.net(() => srv.labyrinthAct!({ action: 'next_floor' }));
@@ -2630,7 +3216,7 @@ export class Game {
         const msg = res.message || view.run?.logs[view.run.logs.length - 1];
         if (msg) await this.say(msg);
       } else if (pick.kind === 'retreat') {
-        const ok = await this.choose('探索を終了し、獲得報酬を100%持ち帰りますか？', ['帰還する', '続ける'], true);
+        const ok = await this.choose(`探索を終了し、獲得報酬を100%持ち帰りますか？\n（次回は B${run.floor + 1}F から続きに挑めます）`, ['帰還する', '続ける'], true);
         if (ok !== 0) continue;
         const res = await this.net(() => srv.labyrinthAct!({ action: 'retreat' }));
         if (typeof res === 'string') {
@@ -2648,7 +3234,7 @@ export class Game {
     return view;
   }
 
-  /** 無限迷宮の1戦闘を既存のドット絵バトル画面上で進行する */
+  /** 無限迷宮の1戦闘（雑魚→階層ボス連戦対応）を既存のドット絵バトル画面上で進行する */
   private async labyrinthBattle(
     initial: LabyrinthView
   ): Promise<{ view: LabyrinthView; paused?: boolean; finished?: LabyrinthActionResult['finished'] } | null> {
@@ -2656,6 +3242,8 @@ export class Game {
     let view = initial;
     const startRun = view.run!;
     const startEnemy = startRun.enemy!;
+    let curEnemyName = startEnemy.name;
+    let curEnemyBoss = startEnemy.boss;
     const foe: BEnemy = {
       key: 'labyrinth',
       def: this.labyrinthEnemyDef(startEnemy.name, startEnemy.boss),
@@ -2698,7 +3286,7 @@ export class Game {
       target: null,
       boss: startEnemy.boss,
       pvp: makeHudFighter(startRun),
-      hudLabel: `無限迷宮 B${startRun.floor}F`,
+      hudLabel: `無限迷宮 B${startRun.floor}F ${startEnemy.boss ? 'ボス' : '雑魚戦'}`,
     };
     this.mode = 'battle';
     await this.fadeTo(0);
@@ -2706,7 +3294,7 @@ export class Game {
     let paused = false;
     let finished: LabyrinthActionResult['finished'] | undefined;
 
-    await this.bmsg(`${startEnemy.name}が あらわれた！`, 900);
+    await this.bmsg(`${curEnemyName}が あらわれた！`, 900);
     while (view.run && view.run.phase === 'battle' && view.run.enemy && !this.destroyed) {
       const run = view.run;
       const sealed = (run.status.seal ?? 0) > 0;
@@ -2723,7 +3311,7 @@ export class Game {
         y: H - 224,
         w: 170,
         cancel: false,
-        prompt: `${this.save.name}は どうする？${statusText ? `\n状態: ${statusText}` : ''}\n${sealed ? '（封印中のため魔法が使えません）' : '（ぼうぎょ: 被ダメ半減・MP回復）'}`,
+        prompt: `${this.save.name}は どうする？${statusText ? `\n状態: ${statusText}` : ''}\n${sealed ? '（封印中のため魔法が使えません）' : curEnemyBoss ? '（階層ボス戦！ 撃破で階層クリア）' : '（雑魚戦：撃破すると階層ボスが出現）'}`,
         promptRect: { x: 192, y: H - 224, w: W - 208, h: 208 },
       });
 
@@ -2774,7 +3362,7 @@ export class Game {
       if (!payload) continue;
       const prevHp = run.hp;
       const prevEnemyHp = run.enemy!.hp;
-      const prevLogLen = run.logs.length;
+      const prevLogs = [...run.logs];
       const res = await this.net(() => srv.labyrinthAct!(payload!));
       if (typeof res === 'string') {
         await this.bmsg(res, 1100);
@@ -2784,7 +3372,41 @@ export class Game {
       finished = res.finished;
       if (view.run) {
         b.pvp = makeHudFighter(view.run);
-        const nextEnemyHp = view.run.enemy ? view.run.enemy.hp : 0;
+        const added = this.diffLogs(prevLogs, view.run.logs);
+        const nextEnemy = view.run.enemy;
+        // 雑魚撃破→同階層ボス出現のシームレス遷移
+        if (view.run.phase === 'battle' && nextEnemy && nextEnemy.name !== curEnemyName) {
+          this.hitEnemy(b, foe, Math.max(1, prevEnemyHp), payload.move_kind === 'spell' ? '#b794f4' : undefined);
+          this.sfx(payload.move_kind === 'spell' ? 'magic' : 'hit');
+          foe.hp = 0;
+          foe.alive = false;
+          foe.dying = 500;
+          const defeatLogs = added.length > 1 ? added.slice(0, -1) : added;
+          for (const line of defeatLogs) await this.bmsg(line, 700);
+          this.sfx('win');
+          await this.bmsg(`${curEnemyName}を たおした！`, 850);
+
+          foe.def = this.labyrinthEnemyDef(nextEnemy.name, nextEnemy.boss);
+          foe.name = nextEnemy.name;
+          foe.hp = nextEnemy.hp;
+          foe.maxhp = nextEnemy.maxhp;
+          foe.atk = nextEnemy.atk;
+          foe.df = nextEnemy.def;
+          foe.mag = nextEnemy.mag;
+          foe.spd = nextEnemy.spd;
+          foe.alive = true;
+          foe.dying = 0;
+          foe.flash = 0;
+          b.boss = nextEnemy.boss;
+          b.hudLabel = `無限迷宮 B${view.run.floor}F ボス`;
+          curEnemyName = nextEnemy.name;
+          curEnemyBoss = nextEnemy.boss;
+          this.sfx('buzz');
+          await this.bmsg(`階層ボス ${nextEnemy.name}が あらわれた！`, 1000);
+          continue;
+        }
+
+        const nextEnemyHp = nextEnemy ? nextEnemy.hp : 0;
         const dmgToEnemy = Math.max(0, prevEnemyHp - nextEnemyHp);
         const dmgToMe = Math.max(0, prevHp - view.run.hp);
         const healToMe = Math.max(0, view.run.hp - prevHp);
@@ -2802,12 +3424,11 @@ export class Game {
         foe.hp = nextEnemyHp;
         foe.alive = nextEnemyHp > 0;
         if (!foe.alive && foe.dying <= 0) foe.dying = 500;
-        const added = view.run.logs.slice(prevLogLen);
         const lines = added.length ? added : view.run.logs.slice(-2);
         for (const line of lines) await this.bmsg(line, 750);
         if (!foe.alive) {
           this.sfx('win');
-          await this.bmsg(`${startEnemy.name}を たおした！`, 1000);
+          await this.bmsg(`${curEnemyName}を たおした！`, 1000);
         }
       } else if (res.finished?.defeated) {
         b.shake = 360;
@@ -2821,6 +3442,654 @@ export class Game {
     this.mode = 'field';
     await this.fadeTo(0);
     return { view, paused, finished };
+  }
+
+  /** 門前町の冒険者ギルド受付（レイド・コロシアム・秘境探索） */
+  async openGuildCounter() {
+    const clerk = 'ギルド受付嬢';
+    const srv = this.o.server;
+    if (!srv) {
+      await this.say('今はサーバーに接続できないため、受付を閉じているよ。', clerk);
+      return;
+    }
+    for (;;) {
+      if (this.destroyed) return;
+      const items: ListItem[] = [
+        { label: '討伐戦レイド', right: '週次ボス' },
+        { label: 'コロシアム（手動対決）', right: 'ランク戦' },
+      ];
+      const actions: ('raid' | 'colosseum' | 'expedition' | 'exit')[] = ['raid', 'colosseum'];
+      if (this.settings.endgame_labyrinth_enabled && srv.expedition) {
+        items.push({ label: '秘境探索（放置派遣）', right: '2〜8時間' });
+        actions.push('expedition');
+      }
+      items.push({ label: 'やめる' });
+      actions.push('exit');
+
+      const i = await this.list({
+        title: '冒険者ギルド 受付カウンター',
+        items,
+        x: 92,
+        y: 80,
+        w: 456,
+        cancel: true,
+        prompt: 'どの依頼に参加する？',
+        promptRect: { x: 40, y: H - 116, w: W - 80, h: 98 },
+      });
+      if (i < 0 || actions[i] === 'exit') return;
+      if (actions[i] === 'raid') await this.openRaid();
+      else if (actions[i] === 'colosseum') await this.openColosseum();
+      else if (actions[i] === 'expedition') await this.openExpedition();
+    }
+  }
+
+  /** 秘境探索（放置型サーバー時間管理） */
+  async openExpedition() {
+    const speaker = '探索受付';
+    const srv = this.o.server;
+    if (!srv?.expedition || !srv.expeditionAct) {
+      await this.say('秘境探索の受付は現在準備中だ。', speaker);
+      return;
+    }
+    const view = await this.syncEndgameCall(() => srv.expedition!());
+    if (typeof view === 'string') {
+      await this.say(view, speaker);
+      return;
+    }
+    let cur: ExpeditionView = view;
+    for (;;) {
+      if (this.destroyed) return;
+      if (cur.active) {
+        const ends = new Date(cur.active.ends_at).toLocaleString('ja-JP');
+        const c = await this.list({
+          title: '秘境探索（派遣中）',
+          items: [
+            { label: cur.active.ready ? '帰還して報酬を受け取る' : 'まだ探索中（時間経過を待つ）', disabled: !cur.active.ready },
+            { label: 'やめる' },
+          ],
+          x: 72,
+          y: 84,
+          w: 496,
+          cancel: true,
+          prompt: `エリア: ${cur.active.area_name}（${cur.active.duration_hours}時間）\n帰還予定: ${ends}\n※画面を閉じたりゲームを抜けても、裏で探索は進みます！`,
+          promptRect: { x: 40, y: H - 128, w: W - 80, h: 110 },
+        });
+        if (c !== 0 || !cur.active.ready) return;
+        const res = await this.net(() => srv.expeditionAct!({ action: 'claim' }));
+        if (typeof res === 'string') {
+          await this.say(res, speaker);
+          return;
+        }
+        this.sfx('chest');
+        cur = res.view;
+        await this.say(res.message, speaker);
+        continue;
+      }
+
+      const areaIdx = await this.list({
+        title: `秘境探索　完了累計: ${cur.completed_count}回`,
+        items: [...cur.areas.map((a) => ({ label: a.name, right: '選択' })), { label: 'やめる' }],
+        x: 68,
+        y: 62,
+        w: 504,
+        cancel: true,
+        desc: (k) => (k < cur.areas.length ? cur.areas[k].desc : '出発後に画面を閉じても、サーバー時間で自動進行します。'),
+      });
+      if (areaIdx < 0 || areaIdx >= cur.areas.length) return;
+      const area = cur.areas[areaIdx];
+
+      const durIdx = await this.list({
+        title: `${area.name} — 探索時間を選ぶ`,
+        items: [
+          ...cur.durations.map((d) => ({ label: `${d}時間コース`, right: `秘境の証×${d === 8 ? 3 : d === 4 ? 2 : 1}` })),
+          { label: 'もどる' },
+        ],
+        x: 96,
+        y: 80,
+        w: 448,
+        cancel: true,
+      });
+      if (durIdx < 0 || durIdx >= cur.durations.length) continue;
+      const duration_hours: ExpeditionDuration = cur.durations[durIdx];
+
+      const strats: { id: ExpeditionStrategy; label: string; desc: string }[] = [
+        { id: 'safe', label: '安全重視', desc: '安定した通貨と素材を持ち帰ります。' },
+        { id: 'material', label: '素材重視', desc: '強化素材や属性石を多めに集めます。' },
+        { id: 'rare', label: '希少狙い', desc: '希少素材のドロップ率が高まります。' },
+      ];
+      const stIdx = await this.list({
+        title: `${area.name} — 方針を選ぶ`,
+        items: [...strats.map((s) => ({ label: s.label })), { label: 'もどる' }],
+        x: 96,
+        y: 80,
+        w: 448,
+        cancel: true,
+        desc: (k) => (k < strats.length ? strats[k].desc : ''),
+      });
+      if (stIdx < 0 || stIdx >= strats.length) continue;
+      const res = await this.net(() =>
+        srv.expeditionAct!({
+          action: 'start',
+          area_id: area.id,
+          duration_hours,
+          strategy: strats[stIdx].id,
+        })
+      );
+      if (typeof res === 'string') {
+        await this.say(res, speaker);
+        continue;
+      }
+      this.sfx('ok');
+      cur = res.view;
+      await this.say(`${res.message}\nゲームを閉じても自動で進行します。`, speaker);
+    }
+  }
+
+  /** 討伐戦レイド（週次ボス・ギルド受付から参加） */
+  async openRaid() {
+    const clerk = 'ギルド受付嬢';
+    const srv = this.o.server;
+    if (!srv?.raid || !srv.raidAct) {
+      await this.say('討伐戦レイドの受付は現在準備中だよ。', clerk);
+      return;
+    }
+    const view = await this.syncEndgameCall(() => srv.raid!());
+    if (typeof view === 'string') {
+      await this.say(view, clerk);
+      return;
+    }
+    let cur: RaidView = view;
+    for (;;) {
+      if (this.destroyed) return;
+      const items: ListItem[] = [];
+      const actions: ('attack' | 'claim' | 'ranking' | 'exit')[] = [];
+      if (!cur.defeated) {
+        items.push({ label: 'レイドに出撃する', right: `残${cur.left_today}/${cur.daily_limit}`, disabled: cur.left_today <= 0 });
+        actions.push('attack');
+      } else if (cur.can_claim_defeat) {
+        items.push({ label: '討伐報酬を受け取る', right: '達成！' });
+        actions.push('claim');
+      }
+      items.push({ label: 'ランキングを見る' });
+      actions.push('ranking');
+      items.push({ label: 'やめる' });
+      actions.push('exit');
+
+      const alliesText = cur.allies.map((a) => a.name).join('・');
+      const i = await this.list({
+        title: `討伐戦レイド — ${cur.boss.name}`,
+        items,
+        x: 64,
+        y: 66,
+        w: 512,
+        cancel: true,
+        prompt: `HP: ${cur.cur_hp.toLocaleString('ja-JP')} / ${cur.max_hp.toLocaleString('ja-JP')}${cur.defeated ? '（討伐済み！）' : ''}\nあなたの累計与ダメ: ${cur.my_damage.toLocaleString('ja-JP')}　残り出撃: ${cur.left_today}/${cur.daily_limit}\n支援仲間: ${alliesText}`,
+        promptRect: { x: 32, y: H - 128, w: W - 64, h: 112 },
+      });
+      if (i < 0 || actions[i] === 'exit') return;
+      const act = actions[i];
+      if (act === 'ranking') {
+        if (!cur.ranking.length) {
+          await this.say('まだ今週の参加記録がないよ。', clerk);
+          continue;
+        }
+        await this.list({
+          title: 'レイド 与ダメージランキング',
+          items: cur.ranking.map((r, idx) => ({
+            label: `${idx + 1}位 ${r.name}`,
+            right: `${r.total_damage.toLocaleString('ja-JP')} dmg`,
+          })),
+          x: 84,
+          y: 52,
+          w: 472,
+          rows: 8,
+        });
+        continue;
+      }
+      if (act === 'claim') {
+        const res = await this.net(() => srv.raidAct!({ action: 'claim' }));
+        if (typeof res === 'string') {
+          await this.say(res, clerk);
+          continue;
+        }
+        this.sfx('chest');
+        cur = res.view;
+        await this.say(res.message || '討伐報酬を受け取りました！', clerk);
+        continue;
+      }
+      const stratChoices: { id: RaidStrategy; label: string }[] = [
+        { id: 'offense', label: '全力攻撃' },
+        { id: 'balanced', label: 'バランス' },
+        { id: 'guard', label: '耐久支援' },
+      ];
+      const sIdx = await this.list({
+        title: '作戦を選ぶ',
+        items: [...stratChoices.map((s) => ({ label: s.label })), { label: 'もどる' }],
+        x: 132,
+        y: 88,
+        w: 376,
+        cancel: true,
+      });
+      if (sIdx < 0 || sIdx >= stratChoices.length) continue;
+
+      let itemId: string | undefined;
+      if (cur.consumables.length > 0) {
+        const cIdx = await this.list({
+          title: '持ち込み消耗品（任意）',
+          items: [
+            { label: '持ち込まない' },
+            ...cur.consumables.map((it) => ({
+              label: it.name,
+              right: `×${it.qty}${it.boss_only ? ' ボス' : ''}`,
+            })),
+          ],
+          x: 84,
+          y: 66,
+          w: 472,
+          rows: 7,
+          cancel: true,
+        });
+        if (cIdx < 0) continue;
+        if (cIdx > 0) itemId = cur.consumables[cIdx - 1].item_id;
+      }
+      const res = await this.net(() =>
+        srv.raidAct!({ action: 'attack', strategy: stratChoices[sIdx].id, item_id: itemId })
+      );
+      if (typeof res === 'string') {
+        await this.say(res, clerk);
+        continue;
+      }
+      cur = res.view;
+      this.sfx(cur.defeated ? 'win' : 'hit');
+      await this.say(res.message || 'レイドボスへ出撃しました！', clerk);
+    }
+  }
+
+  /** コロシアム（手動コマンド対決・ギルド受付から参加） */
+  async openColosseum() {
+    const clerk = 'ギルド受付嬢';
+    const srv = this.o.server;
+    if (!srv?.colosseum || !srv.colosseumAct) {
+      await this.say('コロシアムの受付は現在準備中だよ。', clerk);
+      return;
+    }
+    const view = await this.syncEndgameCall(() => srv.colosseum!());
+    if (typeof view === 'string') {
+      await this.say(view, clerk);
+      return;
+    }
+    let cur: ColosseumView = view;
+    for (;;) {
+      if (this.destroyed) return;
+      if (cur.active_battle) {
+        const ok = await this.choose(
+          `進行中の試合（${COLOSSEUM_RANKS[cur.active_battle.rank_idx]?.name ?? ''}級「${cur.active_battle.champion_name}」）があります。\n再開しますか？`,
+          ['試合を再開する', '今は戻る'],
+          true
+        );
+        if (ok !== 0) return;
+        const next = await this.colosseumBattle(cur);
+        if (!next) return;
+        cur = next;
+        continue;
+      }
+
+      const rkName = cur.ranks[cur.rank_idx]?.name ?? 'ブロンズ';
+      const unlockedRanks = cur.ranks.slice(0, cur.rank_idx + 1);
+      const items: ListItem[] = [
+        ...unlockedRanks.map((r) => ({
+          label: `${r.name}級「${r.champion_name}」`,
+          right: `推奨Lv${r.rec_lv}`,
+          disabled: cur.left_today <= 0,
+        })),
+        { label: 'ランキングを見る' },
+        { label: 'やめる' },
+      ];
+      const pick = await this.list({
+        title: `コロシアム — ${rkName}級（${cur.streak}/${cur.wins_to_promote}勝）`,
+        items,
+        x: 52,
+        y: 48,
+        w: 536,
+        rows: 8,
+        cancel: true,
+        prompt: `ポイント: ${cur.points} pt　本日残り挑戦: ${cur.left_today}/${cur.daily_limit}\nPvPと同じく自分のコマンド操作でチャンピオンに挑みます！`,
+        promptRect: { x: 32, y: H - 116, w: W - 64, h: 100 },
+      });
+      if (pick < 0 || pick === unlockedRanks.length + 1) return;
+      if (pick === unlockedRanks.length) {
+        if (!cur.ranking.length) {
+          await this.say('まだコロシアムの記録がないよ。', clerk);
+          continue;
+        }
+        await this.list({
+          title: 'コロシアム ランキング',
+          items: cur.ranking.map((r, idx) => ({
+            label: `${idx + 1}位 ${r.name}（${r.rank_name}）`,
+            right: `${r.points} pt`,
+          })),
+          x: 84,
+          y: 52,
+          w: 472,
+          rows: 8,
+        });
+        continue;
+      }
+      const res = await this.net(() => srv.colosseumAct!({ action: 'start', rank_idx: pick }));
+      if (typeof res === 'string') {
+        await this.say(res, clerk);
+        continue;
+      }
+      const next = await this.colosseumBattle(res.view);
+      if (!next) return;
+      cur = next;
+    }
+  }
+
+  /** コロシアム手動ターン制バトル（既存バトル描画・HUDを再利用） */
+  private async colosseumBattle(initial: ColosseumView): Promise<ColosseumView | null> {
+    const srv = this.o.server!;
+    let view = initial;
+    const ab = view.active_battle;
+    if (!ab) return view;
+    const rankDef = COLOSSEUM_RANKS[Math.min(COLOSSEUM_RANKS.length - 1, Math.max(0, ab.rank_idx))];
+    const champLooks = ['student_d', 'student_c', 'instructor', 'seira', 'arena_clerk', 'headmaster'];
+    const champLook = champLooks[Math.min(champLooks.length - 1, Math.max(0, ab.rank_idx))];
+    const foeImg = this.sprite(champLook)[0][0];
+    const foe: BEnemy = {
+      key: 'colosseum',
+      def: ENEMIES.nox,
+      name: rankDef.champion_name,
+      hp: ab.f_hp,
+      maxhp: ab.f_maxhp,
+      atk: rankDef.atk,
+      df: rankDef.def,
+      mag: rankDef.mag,
+      spd: rankDef.spd,
+      flash: 0,
+      dying: 0,
+      alive: ab.f_hp > 0,
+      img: foeImg,
+    };
+    const makeHud = (battleState: NonNullable<ColosseumView['active_battle']>): PvpFighterState => ({
+      user_id: 'self',
+      name: this.save.name,
+      attr: this.save.attr,
+      lv: this.save.lv,
+      maxhp: battleState.p_maxhp,
+      maxmp: battleState.p_maxmp,
+      hp: battleState.p_hp,
+      mp: battleState.p_mp,
+      atk: 1,
+      def: 0,
+      mag: 1,
+      spd: 1,
+      spells: [],
+      guard: false,
+    });
+
+    this.sfx('buzz');
+    await this.fadeTo(1);
+    this.battle = {
+      enemies: [foe],
+      bg: 'hall',
+      popups: [],
+      shake: 0,
+      burst: null,
+      usedFriends: new Set(),
+      target: null,
+      boss: true,
+      pvp: makeHud(ab),
+      hudLabel: `コロシアム ${rankDef.name}級`,
+    };
+    this.mode = 'battle';
+    await this.fadeTo(0);
+    const b = this.battle;
+    await this.bmsg(`${rankDef.name}級「${rankDef.champion_name}」との対決！`, 950);
+
+    while (view.active_battle && !this.destroyed) {
+      const curB = view.active_battle;
+      const c = await this.list({
+        items: [
+          { label: 'こうげき' },
+          { label: 'まほう', disabled: !view.spells.length },
+          { label: 'ぼうぎょ' },
+          { label: 'こうさん' },
+        ],
+        x: 16,
+        y: H - 224,
+        w: 170,
+        cancel: false,
+        prompt: `T${curB.turn}：${this.save.name}は どうする？\n（手動PvP形式・ぼうぎょで被ダメ半減＆MP回復）`,
+        promptRect: { x: 192, y: H - 224, w: W - 208, h: 208 },
+      });
+
+      let payload: Record<string, unknown> | null = null;
+      if (c === 0) payload = { action: 'move', move_kind: 'attack' };
+      else if (c === 1) {
+        const spIdx = await this.list({
+          title: `まほう　MP ${curB.p_mp}/${curB.p_maxmp}`,
+          items: view.spells.map((sp) => ({
+            label: sp.name,
+            right: `MP ${sp.mp}`,
+            disabled: sp.mp > curB.p_mp,
+          })),
+          x: 16,
+          y: 96,
+          w: 380,
+          rows: 7,
+          desc: (k) => (view.spells[k].kind === 'heal' ? '自分のHPを回復する魔法' : '敵を攻撃する魔法'),
+        });
+        if (spIdx < 0) continue;
+        payload = { action: 'move', move_kind: 'spell', spell_id: view.spells[spIdx].id };
+      } else if (c === 2) {
+        payload = { action: 'move', move_kind: 'guard' };
+      } else if (c === 3) {
+        const ok = await this.choose('本当に試合をこうさんしますか？（連勝はリセットされます）', ['こうさんする', '続ける'], true);
+        if (ok !== 0) continue;
+        payload = { action: 'move', move_kind: 'surrender' };
+      }
+
+      if (!payload) continue;
+      const prevPHp = curB.p_hp;
+      const prevFHp = curB.f_hp;
+      const res = await this.net(() => srv.colosseumAct!(payload!));
+      if (typeof res === 'string') {
+        await this.bmsg(res, 1000);
+        continue;
+      }
+      view = res.view;
+
+      if (res.finished && res.match) {
+        const nextPHp = res.match.remaining_hp;
+        const nextFHp = res.match.foe_remaining_hp;
+        const dmgFoe = Math.max(0, prevFHp - nextFHp);
+        const dmgMe = Math.max(0, prevPHp - nextPHp);
+        if (dmgFoe > 0) {
+          this.hitEnemy(b, foe, dmgFoe, payload.move_kind === 'spell' ? '#facc15' : undefined);
+          this.sfx(payload.move_kind === 'spell' ? 'magic' : 'hit');
+        }
+        if (dmgMe > 0) {
+          b.shake = 280;
+          this.sfx('damage');
+        }
+        foe.hp = nextFHp;
+        foe.alive = nextFHp > 0;
+        if (!foe.alive) foe.dying = 500;
+        if (b.pvp) b.pvp = { ...b.pvp, hp: nextPHp };
+        const tailLogs = res.match.logs.slice(-3);
+        for (const line of tailLogs) await this.bmsg(line, 750);
+        this.sfx(res.match.win ? 'win' : 'damage');
+        await this.bmsg(res.message, 1300);
+        break;
+      }
+
+      if (view.active_battle) {
+        const nb = view.active_battle;
+        const dmgFoe = Math.max(0, prevFHp - nb.f_hp);
+        const dmgMe = Math.max(0, prevPHp - nb.p_hp);
+        const healMe = Math.max(0, nb.p_hp - prevPHp);
+        if (dmgFoe > 0) {
+          this.hitEnemy(b, foe, dmgFoe, payload.move_kind === 'spell' ? '#7dd3fc' : undefined);
+          this.sfx(payload.move_kind === 'spell' ? 'magic' : 'hit');
+        }
+        if (healMe > 0 && payload.move_kind !== 'attack') this.sfx('heal');
+        if (dmgMe > 0) {
+          b.shake = 260;
+          this.sfx('damage');
+        }
+        foe.hp = nb.f_hp;
+        b.pvp = makeHud(nb);
+        for (const ev of nb.last_events) await this.bmsg(ev.text, 760);
+      }
+    }
+
+    await this.fadeTo(1);
+    this.battle = null;
+    this.mode = 'field';
+    await this.fadeTo(0);
+    return view;
+  }
+
+  /** 門前町の精錬所（伝説武具タイミング精錬・図鑑報酬・装備強化） */
+  async openForge() {
+    const master = '精錬職人';
+    const srv = this.o.server;
+    if (!srv?.legendary || !srv.legendaryAct) {
+      await this.say('すまんが今は精錬所の準備中だ。', master);
+      return;
+    }
+    const view = await this.syncEndgameCall(() => srv.legendary!());
+    if (typeof view === 'string') {
+      await this.say(view, master);
+      return;
+    }
+    let cur: LegendaryView = view;
+    for (;;) {
+      if (this.destroyed) return;
+      const i = await this.list({
+        title: `精錬所 — 伝説武具（${cur.unlocked_ids.length}/${cur.recipes.length}種）`,
+        items: [
+          { label: '伝説武具を精錬する（タイミングゲーム）' },
+          { label: '伝説武具図鑑・達成報酬' },
+          { label: '持ち物の装備をレベルアップ・限界突破' },
+          { label: 'やめる' },
+        ],
+        x: 68,
+        y: 72,
+        w: 504,
+        cancel: true,
+        prompt: 'おう！ 条件を満たした素材を持ってきたら、\nタイミングに合わせて槌を打ち込め。腕前次第で初期Lvが跳ね上がるぞ！',
+        promptRect: { x: 40, y: H - 122, w: W - 80, h: 106 },
+      });
+      if (i < 0 || i === 3) return;
+      if (i === 2) {
+        await this.gearMenu();
+        continue;
+      }
+      if (i === 1) {
+        const msIdx = await this.list({
+          title: `伝説武具図鑑　収集 ${cur.unlocked_ids.length}/${cur.recipes.length} 種`,
+          items: [
+            ...cur.milestones.map((m) => ({
+              label: m.label,
+              right: m.claimed ? '受取済' : m.reached ? '受取可能！' : `残${m.count - cur.unlocked_ids.length}種`,
+              disabled: !m.reached || m.claimed,
+            })),
+            { label: 'もどる' },
+          ],
+          x: 56,
+          y: 52,
+          w: 528,
+          rows: 7,
+          cancel: true,
+          desc: (k) => {
+            if (k >= cur.milestones.length) return '';
+            const m = cur.milestones[k];
+            return `報酬: ${m.currency.toLocaleString('ja-JP')} ${this.o.currencyName}${m.item_labels.length ? ` / ${m.item_labels.join('・')}` : ''}`;
+          },
+        });
+        if (msIdx < 0 || msIdx >= cur.milestones.length) continue;
+        const ms = cur.milestones[msIdx];
+        const res = await this.net(() => srv.legendaryAct!({ action: 'claim_milestone', count: ms.count }));
+        if (typeof res === 'string') {
+          await this.say(res, master);
+          continue;
+        }
+        this.sfx('chest');
+        cur = res.view;
+        await this.say(res.message, master);
+        continue;
+      }
+
+      if (!cur.recipes.length) {
+        await this.say('今打てる伝説武具のレシピは設定されていないぞ。', master);
+        continue;
+      }
+      const rIdx = await this.list({
+        title: '精錬する伝説武具を選ぶ',
+        items: [
+          ...cur.recipes.map((r) => {
+            const matOk = r.material_labels.every((m) => m.have >= m.need);
+            const ok = matOk && r.required_item_have && !!r.def;
+            return {
+              label: `${r.def?.name ?? r.item_id}${r.unlocked ? ' ★' : ''}`,
+              right: ok ? '精錬可' : !r.required_item_have ? '条件未達' : '素材不足',
+              disabled: !ok,
+            };
+          }),
+          { label: 'もどる' },
+        ],
+        x: 48,
+        y: 44,
+        w: 544,
+        rows: 7,
+        cancel: true,
+        desc: (k) => {
+          if (k >= cur.recipes.length) return '';
+          const r = cur.recipes[k];
+          const mats = r.material_labels.map((m) => `${m.name}${m.have}/${m.need}`).join('・');
+          const req = r.required_item_name ? ` [要所持:${r.required_item_name}${r.required_item_have ? '○' : '×'}]` : '';
+          const note = r.condition_note ? `（${r.condition_note}）` : '';
+          return `${mats} / ${r.cost_currency.toLocaleString('ja-JP')}${this.o.currencyName}${req}${note}`;
+        },
+      });
+      if (rIdx < 0 || rIdx >= cur.recipes.length) continue;
+      const rec = cur.recipes[rIdx];
+      const targetName = rec.def?.name ?? rec.item_id;
+      const go = await this.choose(
+        `「${targetName}」を精錬しますか？\nタイミングゲーム（全3打）の結果で初期Lv（1〜20）が決まります！`,
+        ['精錬を始める！', 'やめる'],
+        true
+      );
+      if (go !== 0) continue;
+
+      const score = await this.push<number>((r) => new ForgeTimingModal(targetName, r));
+      const res = await this.net(() => srv.legendaryAct!({ action: 'forge', item_id: rec.item_id, timing_score: score }));
+      if (typeof res === 'string') {
+        this.sfx('buzz');
+        await this.say(res, master);
+        continue;
+      }
+      cur = res.view;
+      if (res.forged) {
+        const fg = res.forged;
+        await this.push<void>(
+          (r) =>
+            new GearUpgradeAnimModal(
+              {
+                mode: 'ascend',
+                name: fg.name,
+                beforeLabel: fg.grade,
+                afterLabel: `Lv.${fg.initial_lv}`,
+                subLabel: `精錬スコア ${fg.score} / 300`,
+              },
+              r
+            )
+        );
+      }
+      await this.say(res.message, master);
+    }
   }
 
   async shop() {
@@ -4163,7 +5432,7 @@ export class Game {
     }
     const gear = [eq?.weapon, eq?.armor, eq?.accessory]
       .filter((g): g is NonNullable<typeof g> => !!g)
-      .map((g) => (g.enhance_lv ? `${g.name}+${g.enhance_lv}` : g.name));
+      .map((g) => `${g.name}${formatGearTag(g)}`);
     if (gear.length) text(ctx, `サーバー装備: ${gear.join('・')}`, 72, 404, '#8fd0ff', 14);
     text(ctx, 'A/B: もどる', W - 64, H - 56, '#8a80b0', 14, 'right');
   }
