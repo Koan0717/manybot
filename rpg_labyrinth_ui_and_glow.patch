@@ -1,0 +1,570 @@
+--- a/dashboard/src/app/member/[guild_id]/RpgEndgame.tsx
++++ b/dashboard/src/app/member/[guild_id]/RpgEndgame.tsx
+@@ -4,7 +4,6 @@
+ import toast from 'react-hot-toast';
+ import { Compass, Crown, Flame, Loader2, Lock, Shield, Skull, Sparkles, Swords, Trophy } from 'lucide-react';
+ import { memberFetch } from '@/lib/memberClient';
+-import { STATUS_LABELS } from '@/lib/rpg/endgame';
+ import { FACTION_DEFS, isRpgFaction } from '@/lib/rpg/factions';
+ import type { LabyrinthView } from '@/lib/rpg/labyrinthServer';
+ import type { RaidView } from '@/lib/rpg/raidServer';
+@@ -55,7 +54,6 @@
+   const [leg, setLeg] = useState<LegendaryView | null>(null);
+ 
+   // Sub-controls
+-  const [useKey, setUseKey] = useState(true);
+   const [raidStrategy, setRaidStrategy] = useState<'offense' | 'balanced' | 'guard'>('balanced');
+   const [raidItem, setRaidItem] = useState('');
+   const [raidLogs, setRaidLogs] = useState<string[]>([]);
+@@ -226,177 +224,6 @@
+             )}
+           </div>
+ 
+-          {lab.run && (
+-            <div className="rounded-xl bg-zinc-950/70 border border-zinc-800 p-3 space-y-3">
+-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+-                <div className="font-bold text-sky-300">第 {lab.run.floor} 階層</div>
+-                <div className="flex gap-3">
+-                  <span>HP: <strong className="text-emerald-300">{lab.run.hp}/{lab.run.maxhp}</strong></span>
+-                  <span>MP: <strong className="text-sky-300">{lab.run.mp}/{lab.run.maxmp}</strong></span>
+-                  <span>未確定報酬: <strong className="text-amber-300">{lab.run.pending_currency} {currencyName}</strong></span>
+-                </div>
+-              </div>
+-
+-              {Object.keys(lab.run.status).length > 0 && (
+-                <div className="flex gap-1.5 flex-wrap">
+-                  {Object.entries(lab.run.status).map(([k, v]) => (
+-                    <span key={k} className="text-[11px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">
+-                      {STATUS_LABELS[k as keyof typeof STATUS_LABELS] ?? k}（残り{v}T）
+-                    </span>
+-                  ))}
+-                </div>
+-              )}
+-
+-              {/* 派閥特権アクション（光・雷） */}
+-              <div className="flex flex-wrap gap-2">
+-                {lab.faction === 'light' && !lab.run.light_heal_used && lab.run.phase !== 'battle' && (
+-                  <button
+-                    disabled={busy}
+-                    onClick={() => postAction('labyrinth', { action: 'light_heal' })}
+-                    className="px-3 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold hover:bg-amber-500/30"
+-                  >
+-                    光の特権: 導きの祈り（HP40%回復）
+-                  </button>
+-                )}
+-                {lab.faction === 'thunder' && lab.run.thunder_extra_left > 0 && lab.run.phase === 'floor_clear' && (
+-                  <button
+-                    disabled={busy}
+-                    onClick={() => postAction('labyrinth', { action: 'thunder_extra' })}
+-                    className="px-3 py-1 rounded-lg bg-yellow-500/20 border border-yellow-400/40 text-yellow-200 text-xs font-bold hover:bg-yellow-500/30"
+-                  >
+-                    雷の特権: 閃光ステップ（残り{lab.run.thunder_extra_left}回）
+-                  </button>
+-                )}
+-              </div>
+-
+-              {/* ルート選択 */}
+-              {lab.run.phase === 'choose' && (
+-                <div className="space-y-2">
+-                  <div className="flex items-center justify-between text-xs text-zinc-400">
+-                    <span>進むルートを選んでください</span>
+-                    {lab.key_count > 0 && (
+-                      <label className="inline-flex items-center gap-1 cursor-pointer text-amber-300">
+-                        <input type="checkbox" checked={useKey} onChange={(e) => setUseKey(e.target.checked)} />
+-                        施錠宝箱で鍵束を使う
+-                      </label>
+-                    )}
+-                  </div>
+-                  <div className="grid sm:grid-cols-3 gap-2">
+-                    {lab.run.routes.map((rt) => (
+-                      <button
+-                        key={rt.id}
+-                        disabled={busy}
+-                        onClick={() => postAction('labyrinth', { action: 'choose_route', route_id: rt.id, use_key: useKey })}
+-                        className={`text-left p-2.5 rounded-xl border transition ${
+-                          rt.danger_hint
+-                            ? 'border-rose-500/50 bg-rose-950/30 hover:bg-rose-950/50'
+-                            : 'border-zinc-700 bg-zinc-900 hover:bg-zinc-800'
+-                        }`}
+-                      >
+-                        <div className="font-bold text-xs flex items-center justify-between">
+-                          <span>{rt.label}</span>
+-                          {rt.danger_hint && <span className="text-[10px] text-rose-300">危険</span>}
+-                        </div>
+-                        {rt.detail_hint && <div className="text-[11px] text-zinc-400 mt-1">{rt.detail_hint}</div>}
+-                      </button>
+-                    ))}
+-                  </div>
+-                </div>
+-              )}
+-
+-              {/* 戦闘中 */}
+-              {lab.run.phase === 'battle' && lab.run.enemy && (
+-                <div className="space-y-2.5">
+-                  <div className="p-2.5 rounded-lg bg-rose-950/30 border border-rose-800/50 flex items-center justify-between text-xs gap-2">
+-                    <span className="font-bold text-rose-200 flex items-center gap-1.5">
+-                      <span
+-                        className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
+-                          lab.run.enemy.major_boss
+-                            ? 'bg-fuchsia-500/30 text-fuchsia-200'
+-                            : lab.run.enemy.boss
+-                              ? 'bg-amber-500/30 text-amber-200'
+-                              : 'bg-zinc-800 text-zinc-300'
+-                        }`}
+-                      >
+-                        {lab.run.enemy.major_boss ? '守護ボス戦' : lab.run.enemy.boss ? '階層ボス戦' : '雑魚戦'}
+-                      </span>
+-                      {lab.run.enemy.name}
+-                    </span>
+-                    <span>
+-                      HP: <strong>{lab.run.enemy.hp}/{lab.run.enemy.maxhp}</strong>
+-                    </span>
+-                  </div>
+-                  <div className="flex flex-wrap gap-1.5">
+-                    <button
+-                      disabled={busy}
+-                      onClick={() => postAction('labyrinth', { action: 'battle_move', move_kind: 'attack' })}
+-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
+-                    >
+-                      <Swords className="w-3.5 h-3.5" /> 攻撃
+-                    </button>
+-                    <button
+-                      disabled={busy}
+-                      onClick={() => postAction('labyrinth', { action: 'battle_move', move_kind: 'guard' })}
+-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold"
+-                    >
+-                      <Shield className="w-3.5 h-3.5" /> 防御
+-                    </button>
+-                    {lab.spells.map((sp) => (
+-                      <button
+-                        key={sp.id}
+-                        disabled={busy || lab.run!.mp < sp.mp}
+-                        onClick={() => postAction('labyrinth', { action: 'battle_move', move_kind: 'spell', spell_id: sp.id })}
+-                        className="px-2.5 py-1.5 rounded-lg bg-violet-700/80 hover:bg-violet-600 disabled:opacity-40 text-white text-xs font-bold"
+-                      >
+-                        {sp.name} ({sp.mp}MP)
+-                      </button>
+-                    ))}
+-                  </div>
+-                  {lab.consumables.length > 0 && (
+-                    <div className="flex flex-wrap gap-1.5">
+-                      {lab.consumables.slice(0, 6).map((it) => (
+-                        <button
+-                          key={it.item_id}
+-                          disabled={busy || (it.boss_only && !lab.run!.enemy?.boss)}
+-                          onClick={() => postAction('labyrinth', { action: 'battle_move', move_kind: 'item', item_id: it.item_id })}
+-                          className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-zinc-200 text-[11px]"
+-                        >
+-                          {it.name} ×{it.qty}
+-                        </button>
+-                      ))}
+-                    </div>
+-                  )}
+-                </div>
+-              )}
+-
+-              {/* 階層クリア */}
+-              {lab.run.phase === 'floor_clear' && (
+-                <div className="flex flex-wrap gap-2">
+-                  <button
+-                    disabled={busy}
+-                    onClick={() => postAction('labyrinth', { action: 'next_floor' })}
+-                    className="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-zinc-950 font-black text-xs"
+-                  >
+-                    第 {lab.run.floor + 1} 階層へ進む
+-                  </button>
+-                  <button
+-                    disabled={busy}
+-                    onClick={() => postAction('labyrinth', { action: 'retreat' })}
+-                    className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs"
+-                  >
+-                    安全に帰還（報酬100%持ち帰り）
+-                  </button>
+-                </div>
+-              )}
+-
+-              {/* ログ */}
+-              <div className="text-[11px] text-zinc-400 bg-zinc-900/80 rounded-lg p-2 space-y-0.5 max-h-32 overflow-y-auto">
+-                {lab.run.logs.map((l, idx) => (
+-                  <div key={idx}>{l}</div>
+-                ))}
+-              </div>
+-            </div>
+-          )}
+ 
+           {lab.ranking.length > 0 && (
+             <div className="text-xs text-zinc-400">
+--- a/dashboard/src/lib/rpg/game/mapRender.ts
++++ b/dashboard/src/lib/rpg/game/mapRender.ts
+@@ -280,8 +280,8 @@
+     for (let x = 0; x < w; x++) {
+       const ch = at(x, y);
+       if (ch === 'L') lights.push({ x: x + 0.5, y: y + 0.45, color: '255,170,80', r: 3.2, flicker: true });
+-      else if (ch === 'm') lights.push({ x: x + 0.5, y: y + 0.5, color: '120,220,255', r: 2.6, flicker: false });
+-      else if (ch === '*') lights.push({ x: x + 0.5, y: y + 0.5, color: '255,250,190', r: 2.2, flicker: false });
++      else if (ch === 'm') lights.push({ x: x + 0.5, y: y + 0.5, color: '120,220,255', r: 1.35, flicker: false });
++      else if (ch === '*') lights.push({ x: x + 0.5, y: y + 0.5, color: '255,250,190', r: 1.15, flicker: false });
+       else if (ch === 'F') lights.push({ x: x + 0.5, y: y + 0.5, color: '160,210,255', r: 2.4, flicker: false });
+       else if (ch === 'w' && map.dark) lights.push({ x: x + 0.5, y: y + 0.5, color: '180,200,255', r: 2.4, flicker: false });
+     }
+--- a/dashboard/src/lib/rpg/game/maps.ts
++++ b/dashboard/src/lib/rpg/game/maps.ts
+@@ -733,9 +733,9 @@
+       '####L###ss==ss###L####',
+       '######p#ss==ss#p######',
+       '##ssssss______ssssss##',
+-      '##sssss__m**m__sssss##',
+-      '##sssss__*mm*__sssss##',
+-      '##sssss__m**m__sssss##',
++      '##sssss________sssss##',
++      '##sssss___mm___sssss##',
++      '##sssss________sssss##',
+       '##Lssss________ssssL##',
+       '######p________p######',
+       '######################',
+--- a/dashboard/src/lib/rpg/game/engine.ts
++++ b/dashboard/src/lib/rpg/game/engine.ts
+@@ -941,7 +941,7 @@
+   wanderT?: number;
+ }
+ 
+-type Mode = 'loading' | 'title' | 'create' | 'field' | 'battle' | 'ending';
++type Mode = 'loading' | 'title' | 'create' | 'field' | 'battle' | 'ending' | 'labyrinth';
+ 
+ // ───────────────────────── 本体 ─────────────────────────
+ 
+@@ -1003,6 +1003,27 @@
+   private audio: AudioContext | null = null;
+   muted = false;
+   private createSel = 0;
++  private labScene: {
++    floor: number;
++    phase: 'choose' | 'floor_clear';
++    statusText: string;
++    hpText: string;
++    rewardText: string;
++    lastLog: string;
++    spots: {
++      x: number;
++      label: string;
++      badge?: string;
++      danger?: boolean;
++      kind: 'route' | 'next_floor' | 'retreat' | 'light_heal' | 'thunder_extra' | 'pause';
++    }[];
++    targetIdx: number;
++    actorX: number;
++    actorY: number;
++    dir: Dir;
++    walking: boolean;
++    walkInto: number;
++  } | null = null;
+   private toastMsg: { text: string; t: number } | null = null;
+   private autoSaveTimer = 0;
+   private autoSaving = false;
+@@ -1670,6 +1691,7 @@
+       }
+     }
+     if (this.battle) this.updateBattleFx(dt);
++    if (this.mode === 'labyrinth' && this.labScene) this.updateLabScene(dt);
+     if (this.mapBanner > 0) this.mapBanner -= dt;
+ 
+     // ウィンドウがあれば一番上だけ操作する
+@@ -3153,9 +3175,13 @@
+   private async labyrinthExplore(initial: LabyrinthView): Promise<LabyrinthView | null> {
+     const srv = this.o.server!;
+     let view = initial;
+-    while (view.run && !this.destroyed) {
++    const prevMode = this.mode;
++    this.mode = 'labyrinth';
++    try {
++      while (view.run && !this.destroyed) {
+       const run = view.run;
+       if (run.phase === 'battle' && run.enemy) {
++        this.labScene = null;
+         const bRes = await this.labyrinthBattle(view);
+         if (!bRes) return null;
+         view = bRes.view;
+@@ -3173,13 +3199,6 @@
+         .map(([id, qty]) => `${this.labyrinthItemName(id)}×${qty}`)
+         .join('・');
+       const lastLog = run.logs[run.logs.length - 1] ?? '';
+-      const header = [
+-        `第${run.floor}階層　HP ${run.hp}/${run.maxhp}　MP ${run.mp}/${run.maxmp}${statusText ? `　[${statusText}]` : ''}`,
+-        `獲得予定: ${run.pending_currency} ${this.o.currencyName}${pendingItemsText ? ` / ${pendingItemsText}` : ''}`,
+-        lastLog,
+-      ]
+-        .filter(Boolean)
+-        .join('\n');
+ 
+       const canLight = view.faction === 'light' && !run.light_heal_used;
+       const canThunder = view.faction === 'thunder' && run.thunder_extra_left > 0 && run.phase === 'floor_clear';
+@@ -3240,20 +3259,59 @@
+         data: { kind: 'pause' },
+       });
+ 
++      const spotCount = choices.length;
++      const stageLeft = 96;
++      const stageRight = W - 96;
++      const spotX = (i: number) =>
++        spotCount <= 1 ? W / 2 : Math.round(stageLeft + ((stageRight - stageLeft) * i) / (spotCount - 1));
++      const initialIdx = this.labScene && this.labScene.floor === run.floor && this.labScene.phase === run.phase
++        ? Math.min(this.labScene.targetIdx, spotCount - 1)
++        : 0;
++      const startActorX = this.labScene ? this.labScene.actorX : spotX(initialIdx);
++      this.labScene = {
++        floor: run.floor,
++        phase: run.phase === 'floor_clear' ? 'floor_clear' : 'choose',
++        statusText,
++        hpText: `HP ${run.hp}/${run.maxhp}  MP ${run.mp}/${run.maxmp}`,
++        rewardText: `獲得予定: ${run.pending_currency} ${this.o.currencyName}${pendingItemsText ? ` / ${pendingItemsText}` : ''}`,
++        lastLog,
++        spots: choices.map((x, i) => ({
++          x: spotX(i),
++          label: x.label,
++          badge: x.right,
++          danger: x.data.kind === 'route' && x.right === '危険',
++          kind: x.data.kind,
++        })),
++        targetIdx: initialIdx,
++        actorX: startActorX,
++        actorY: 224,
++        dir: 3,
++        walking: false,
++        walkInto: 0,
++      };
++      this.mode = 'labyrinth';
++
+       const idx = await this.list({
+         title: `無限迷宮 B${run.floor}F`,
+         items: choices.map((x) => ({ label: x.label, right: x.right })),
+-        x: 36,
+-        y: 28,
+-        w: W - 72,
+-        rows: 7,
++        x: 24,
++        y: 266,
++        w: W - 48,
++        rows: 4,
++        start: initialIdx,
+         desc: (k) => choices[k].desc ?? '',
+-        prompt: header,
+-        promptRect: { x: 16, y: H - 128, w: W - 32, h: 114 },
++        onMove: (k) => {
++          if (this.labScene) this.labScene.targetIdx = k;
++        },
+       });
+       if (idx < 0 || choices[idx].data.kind === 'pause') return view;
+ 
+       const pick = choices[idx].data;
++      if (this.labScene && (pick.kind === 'route' || pick.kind === 'next_floor' || pick.kind === 'retreat')) {
++        this.labScene.targetIdx = idx;
++        this.labScene.walkInto = 1;
++        await this.wait(240);
++      }
+       const prevLogs = [...run.logs];
+       if (pick.kind === 'route') {
+         let useKey = false;
+@@ -3318,8 +3376,171 @@
+         }
+         return view;
+       }
++      }
++      return view;
++    } finally {
++      this.labScene = null;
++      this.mode = prevMode === 'labyrinth' ? 'field' : prevMode;
++    }
++  }
++
++  private updateLabScene(dt: number) {
++    const sc = this.labScene;
++    if (!sc) return;
++    if (sc.walkInto > 0) {
++      sc.walkInto = Math.min(2, sc.walkInto + dt / 220);
++      sc.dir = 3;
++      sc.walking = true;
++      sc.actorY = 224 - (sc.walkInto - 1) * 44;
++      return;
++    }
++    const target = sc.spots[sc.targetIdx];
++    if (!target) return;
++    const dx = target.x - sc.actorX;
++    const speed = 0.34 * dt;
++    if (Math.abs(dx) <= speed) {
++      sc.actorX = target.x;
++      sc.walking = false;
++      sc.dir = 3;
++    } else {
++      sc.actorX += Math.sign(dx) * speed;
++      sc.walking = true;
++      sc.dir = dx < 0 ? 1 : 2;
++    }
++    sc.actorY = 224;
++  }
++
++  private drawLabyrinthScene(ctx: CanvasRenderingContext2D) {
++    const sc = this.labScene;
++    // 奥行きのある石造り迷宮の背景
++    const bg = ctx.createLinearGradient(0, 0, 0, H);
++    bg.addColorStop(0, '#090714');
++    bg.addColorStop(0.55, '#19142b');
++    bg.addColorStop(1, '#0c0a16');
++    ctx.fillStyle = bg;
++    ctx.fillRect(0, 0, W, H);
++    if (!sc) return;
++
++    // 通路の壁と床タイル
++    const wallTop = 58;
++    const floorTop = 186;
++    ctx.fillStyle = '#241e38';
++    ctx.fillRect(0, wallTop, W, floorTop - wallTop);
++    ctx.fillStyle = '#181428';
++    for (let y = wallTop; y < floorTop; y += 16) {
++      ctx.fillRect(0, y, W, 2);
++      const offset = ((y / 16) % 2) * 16;
++      for (let x = offset; x < W; x += 32) {
++        ctx.fillRect(x, y, 2, 16);
++      }
++    }
++    // 石床
++    ctx.fillStyle = '#2f2944';
++    ctx.fillRect(0, floorTop, W, 74);
++    ctx.fillStyle = '#1f1a30';
++    for (let x = 0; x < W; x += 48) ctx.fillRect(x, floorTop, 2, 74);
++    ctx.fillRect(0, floorTop + 36, W, 2);
++    ctx.fillRect(0, floorTop, W, 3);
++
++    // たいまつの柔らかな光
++    const torchXs = [52, W - 52];
++    for (const tx of torchXs) {
++      const fl = 0.88 + 0.12 * Math.sin(this.time / 110 + tx);
++      const gr = ctx.createRadialGradient(tx, 128, 4, tx, 128, 72 * fl);
++      gr.addColorStop(0, 'rgba(255,190,100,0.22)');
++      gr.addColorStop(1, 'rgba(255,140,60,0)');
++      ctx.fillStyle = gr;
++      ctx.fillRect(tx - 80, 48, 160, 160);
++      ctx.fillStyle = '#6b4a2b';
++      ctx.fillRect(tx - 3, 134, 6, 18);
++      ctx.fillStyle = '#ffbe44';
++      ctx.fillRect(tx - 4, 124, 8, 10);
++      ctx.fillStyle = '#fff5b0';
++      ctx.fillRect(tx - 2, 126, 4, 6);
++    }
++
++    // 上部ステータスバー
++    drawWindow(ctx, 16, 10, W - 32, 40, 0.9);
++    const titleLeft = `B${sc.floor}F  ${sc.hpText}${sc.statusText ? `  [${sc.statusText}]` : ''}`;
++    text(ctx, titleLeft, 30, 21, '#f4f0ff', 15);
++    text(ctx, sc.rewardText, W - 30, 21, '#f0d060', 14, 'right');
++
++    // 各選択肢に対応する扉／階段／魔法陣
++    const t = this.time;
++    sc.spots.forEach((sp, i) => {
++      const selected = i === sc.targetIdx;
++      const sx = sp.x;
++      // 選択中の足元マーカー
++      if (selected) {
++        const pulse = 0.5 + 0.25 * Math.sin(t / 220);
++        ctx.fillStyle = sp.danger ? `rgba(255,90,110,${pulse * 0.45})` : `rgba(240,208,96,${pulse * 0.45})`;
++        ctx.beginPath();
++        ctx.ellipse(sx, 224, 28, 9, 0, 0, Math.PI * 2);
++        ctx.fill();
++      }
++      if (sp.kind === 'next_floor') {
++        // 下り階段
++        ctx.fillStyle = selected ? '#4f4674' : '#352e52';
++        ctx.fillRect(sx - 28, 118, 56, 68);
++        ctx.fillStyle = '#0e0a1a';
++        ctx.fillRect(sx - 22, 124, 44, 62);
++        for (let st = 0; st < 5; st++) {
++          ctx.fillStyle = st % 2 === 0 ? '#6e6490' : '#4f4670';
++          ctx.fillRect(sx - 20 + st * 2, 138 + st * 9, 40 - st * 4, 7);
++        }
++      } else if (sp.kind === 'retreat') {
++        // 帰還の魔法陣
++        const pulse = 0.65 + 0.25 * Math.sin(t / 280);
++        ctx.strokeStyle = selected ? `rgba(120,235,255,${pulse})` : 'rgba(90,180,220,0.6)';
++        ctx.lineWidth = 3;
++        ctx.beginPath();
++        ctx.ellipse(sx, 178, 28, 11, 0, 0, Math.PI * 2);
++        ctx.stroke();
++        ctx.fillStyle = `rgba(110,220,255,${selected ? 0.22 : 0.1})`;
++        ctx.beginPath();
++        ctx.ellipse(sx, 178, 24, 9, 0, 0, Math.PI * 2);
++        ctx.fill();
++      } else if (sp.kind === 'light_heal' || sp.kind === 'thunder_extra') {
++        // 派閥特権の祭壇
++        ctx.fillStyle = '#4a4068';
++        ctx.fillRect(sx - 18, 146, 36, 40);
++        ctx.fillStyle = sp.kind === 'light_heal' ? '#ffe07a' : '#7ae8ff';
++        ctx.fillRect(sx - 6, 130, 12, 14);
++      } else {
++        // 分岐のアーチ扉 / 一時中断
++        const archColor = sp.kind === 'pause' ? '#363244' : sp.danger ? '#5b2436' : selected ? '#4f4478' : '#362e54';
++        ctx.fillStyle = archColor;
++        ctx.fillRect(sx - 26, 116, 52, 70);
++        ctx.fillStyle = sp.kind === 'pause' ? '#1c1828' : '#090612';
++        ctx.fillRect(sx - 20, 124, 40, 62);
++        if (sp.danger) {
++          ctx.fillStyle = 'rgba(255,80,100,0.3)';
++          ctx.fillRect(sx - 20, 124, 40, 62);
++        }
++      }
++      // ラベル（見やすく小さく）
++      const shortLabel = sp.label.length > 7 ? `${sp.label.slice(0, 7)}…` : sp.label;
++      text(ctx, shortLabel, sx, 94, selected ? '#f0d060' : '#c8c0e0', 12, 'center');
++      if (sp.badge) {
++        text(ctx, `[${sp.badge}]`, sx, 78, sp.danger ? '#ff8899' : '#9ee8ff', 11, 'center');
++      }
++    });
++
++    // 自分のキャラ（歩いて選択位置へ向かう）
++    const spr = this.playerSprite(this.save.attr);
++    const frame = sc.walking ? [1, 0, 2, 0][Math.floor(t / 130) % 4] : 0;
++    const row = [0, 1, 3, 2][sc.dir];
++    ctx.fillStyle = 'rgba(0,0,0,0.4)';
++    ctx.beginPath();
++    ctx.ellipse(sc.actorX, sc.actorY, 18, 6, 0, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.drawImage(spr[row][frame], Math.round(sc.actorX - 24), Math.round(sc.actorY - 68), 48, 72);
++
++    // 最新の出来事ログ（1行）
++    if (sc.lastLog) {
++      drawWindow(ctx, 24, 232, W - 48, 28, 0.85);
++      text(ctx, sc.lastLog, W / 2, 239, '#e0d8ff', 13, 'center');
+     }
+-    return view;
+   }
+ 
+   /** 無限迷宮の1戦闘（雑魚→階層ボス連戦対応）を既存のドット絵バトル画面上で進行する */
+@@ -4938,6 +5159,9 @@
+       case 'ending':
+         this.drawEnding(ctx);
+         break;
++      case 'labyrinth':
++        this.drawLabyrinthScene(ctx);
++        break;
+     }
+     ctx.restore();
+     for (const m of this.modals) m.render(this, ctx);
+@@ -5150,7 +5374,7 @@
+       cv.height = 128;
+       const c = cv.getContext('2d')!;
+       const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+-      g.addColorStop(0, `rgba(${color},0.32)`);
++      g.addColorStop(0, `rgba(${color},0.12)`);
+       g.addColorStop(1, `rgba(${color},0)`);
+       c.fillStyle = g;
+       c.fillRect(0, 0, 128, 128);
+@@ -5319,9 +5543,9 @@
+       }
+       d.globalAlpha = 1;
+       ctx.drawImage(this.darkCanvas, 0, 0);
+-      // 色つきの光
++      // 色つきの光（重なっても白飛びしないよう screen 合成）
+       ctx.save();
+-      ctx.globalCompositeOperation = 'lighter';
++      ctx.globalCompositeOperation = 'screen';
+       for (const l of this.rendered!.lights) {
+         const x = l.x * T - cx;
+         const y = l.y * T - cy;

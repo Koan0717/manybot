@@ -280,8 +280,8 @@ export function renderMap(map: MapDef, atlas: TileAtlas): RenderedMap {
     for (let x = 0; x < w; x++) {
       const ch = at(x, y);
       if (ch === 'L') lights.push({ x: x + 0.5, y: y + 0.45, color: '255,170,80', r: 3.2, flicker: true });
-      else if (ch === 'm') lights.push({ x: x + 0.5, y: y + 0.5, color: '120,220,255', r: 2.6, flicker: false });
-      else if (ch === '*') lights.push({ x: x + 0.5, y: y + 0.5, color: '255,250,190', r: 2.2, flicker: false });
+      else if (ch === 'm') lights.push({ x: x + 0.5, y: y + 0.5, color: '120,220,255', r: 1.35, flicker: false });
+      else if (ch === '*') lights.push({ x: x + 0.5, y: y + 0.5, color: '255,250,190', r: 1.15, flicker: false });
       else if (ch === 'F') lights.push({ x: x + 0.5, y: y + 0.5, color: '160,210,255', r: 2.4, flicker: false });
       else if (ch === 'w' && map.dark) lights.push({ x: x + 0.5, y: y + 0.5, color: '180,200,255', r: 2.4, flicker: false });
     }

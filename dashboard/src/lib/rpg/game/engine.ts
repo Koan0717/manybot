@@ -941,7 +941,7 @@ interface Actor {
   wanderT?: number;
 }
 
-type Mode = 'loading' | 'title' | 'create' | 'field' | 'battle' | 'ending';
+type Mode = 'loading' | 'title' | 'create' | 'field' | 'battle' | 'ending' | 'labyrinth';
 
 // ───────────────────────── 本体 ─────────────────────────
 
@@ -1003,6 +1003,27 @@ export class Game {
   private audio: AudioContext | null = null;
   muted = false;
   private createSel = 0;
+  private labScene: {
+    floor: number;
+    phase: 'choose' | 'floor_clear';
+    statusText: string;
+    hpText: string;
+    rewardText: string;
+    lastLog: string;
+    spots: {
+      x: number;
+      label: string;
+      badge?: string;
+      danger?: boolean;
+      kind: 'route' | 'next_floor' | 'retreat' | 'light_heal' | 'thunder_extra' | 'pause';
+    }[];
+    targetIdx: number;
+    actorX: number;
+    actorY: number;
+    dir: Dir;
+    walking: boolean;
+    walkInto: number;
+  } | null = null;
   private toastMsg: { text: string; t: number } | null = null;
   private autoSaveTimer = 0;
   private autoSaving = false;
@@ -1670,6 +1691,7 @@ export class Game {
       }
     }
     if (this.battle) this.updateBattleFx(dt);
+    if (this.mode === 'labyrinth' && this.labScene) this.updateLabScene(dt);
     if (this.mapBanner > 0) this.mapBanner -= dt;
 
     // ウィンドウがあれば一番上だけ操作する
@@ -3153,9 +3175,13 @@ export class Game {
   private async labyrinthExplore(initial: LabyrinthView): Promise<LabyrinthView | null> {
     const srv = this.o.server!;
     let view = initial;
-    while (view.run && !this.destroyed) {
+    const prevMode = this.mode;
+    this.mode = 'labyrinth';
+    try {
+      while (view.run && !this.destroyed) {
       const run = view.run;
       if (run.phase === 'battle' && run.enemy) {
+        this.labScene = null;
         const bRes = await this.labyrinthBattle(view);
         if (!bRes) return null;
         view = bRes.view;
@@ -3173,13 +3199,6 @@ export class Game {
         .map(([id, qty]) => `${this.labyrinthItemName(id)}×${qty}`)
         .join('・');
       const lastLog = run.logs[run.logs.length - 1] ?? '';
-      const header = [
-        `第${run.floor}階層　HP ${run.hp}/${run.maxhp}　MP ${run.mp}/${run.maxmp}${statusText ? `　[${statusText}]` : ''}`,
-        `獲得予定: ${run.pending_currency} ${this.o.currencyName}${pendingItemsText ? ` / ${pendingItemsText}` : ''}`,
-        lastLog,
-      ]
-        .filter(Boolean)
-        .join('\n');
 
       const canLight = view.faction === 'light' && !run.light_heal_used;
       const canThunder = view.faction === 'thunder' && run.thunder_extra_left > 0 && run.phase === 'floor_clear';
@@ -3240,20 +3259,59 @@ export class Game {
         data: { kind: 'pause' },
       });
 
+      const spotCount = choices.length;
+      const stageLeft = 96;
+      const stageRight = W - 96;
+      const spotX = (i: number) =>
+        spotCount <= 1 ? W / 2 : Math.round(stageLeft + ((stageRight - stageLeft) * i) / (spotCount - 1));
+      const initialIdx = this.labScene && this.labScene.floor === run.floor && this.labScene.phase === run.phase
+        ? Math.min(this.labScene.targetIdx, spotCount - 1)
+        : 0;
+      const startActorX = this.labScene ? this.labScene.actorX : spotX(initialIdx);
+      this.labScene = {
+        floor: run.floor,
+        phase: run.phase === 'floor_clear' ? 'floor_clear' : 'choose',
+        statusText,
+        hpText: `HP ${run.hp}/${run.maxhp}  MP ${run.mp}/${run.maxmp}`,
+        rewardText: `獲得予定: ${run.pending_currency} ${this.o.currencyName}${pendingItemsText ? ` / ${pendingItemsText}` : ''}`,
+        lastLog,
+        spots: choices.map((x, i) => ({
+          x: spotX(i),
+          label: x.label,
+          badge: x.right,
+          danger: x.data.kind === 'route' && x.right === '危険',
+          kind: x.data.kind,
+        })),
+        targetIdx: initialIdx,
+        actorX: startActorX,
+        actorY: 224,
+        dir: 3,
+        walking: false,
+        walkInto: 0,
+      };
+      this.mode = 'labyrinth';
+
       const idx = await this.list({
         title: `無限迷宮 B${run.floor}F`,
         items: choices.map((x) => ({ label: x.label, right: x.right })),
-        x: 36,
-        y: 28,
-        w: W - 72,
-        rows: 7,
+        x: 24,
+        y: 266,
+        w: W - 48,
+        rows: 4,
+        start: initialIdx,
         desc: (k) => choices[k].desc ?? '',
-        prompt: header,
-        promptRect: { x: 16, y: H - 128, w: W - 32, h: 114 },
+        onMove: (k) => {
+          if (this.labScene) this.labScene.targetIdx = k;
+        },
       });
       if (idx < 0 || choices[idx].data.kind === 'pause') return view;
 
       const pick = choices[idx].data;
+      if (this.labScene && (pick.kind === 'route' || pick.kind === 'next_floor' || pick.kind === 'retreat')) {
+        this.labScene.targetIdx = idx;
+        this.labScene.walkInto = 1;
+        await this.wait(240);
+      }
       const prevLogs = [...run.logs];
       if (pick.kind === 'route') {
         let useKey = false;
@@ -3318,8 +3376,171 @@ export class Game {
         }
         return view;
       }
+      }
+      return view;
+    } finally {
+      this.labScene = null;
+      this.mode = prevMode === 'labyrinth' ? 'field' : prevMode;
     }
-    return view;
+  }
+
+  private updateLabScene(dt: number) {
+    const sc = this.labScene;
+    if (!sc) return;
+    if (sc.walkInto > 0) {
+      sc.walkInto = Math.min(2, sc.walkInto + dt / 220);
+      sc.dir = 3;
+      sc.walking = true;
+      sc.actorY = 224 - (sc.walkInto - 1) * 44;
+      return;
+    }
+    const target = sc.spots[sc.targetIdx];
+    if (!target) return;
+    const dx = target.x - sc.actorX;
+    const speed = 0.34 * dt;
+    if (Math.abs(dx) <= speed) {
+      sc.actorX = target.x;
+      sc.walking = false;
+      sc.dir = 3;
+    } else {
+      sc.actorX += Math.sign(dx) * speed;
+      sc.walking = true;
+      sc.dir = dx < 0 ? 1 : 2;
+    }
+    sc.actorY = 224;
+  }
+
+  private drawLabyrinthScene(ctx: CanvasRenderingContext2D) {
+    const sc = this.labScene;
+    // 奥行きのある石造り迷宮の背景
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#090714');
+    bg.addColorStop(0.55, '#19142b');
+    bg.addColorStop(1, '#0c0a16');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    if (!sc) return;
+
+    // 通路の壁と床タイル
+    const wallTop = 58;
+    const floorTop = 186;
+    ctx.fillStyle = '#241e38';
+    ctx.fillRect(0, wallTop, W, floorTop - wallTop);
+    ctx.fillStyle = '#181428';
+    for (let y = wallTop; y < floorTop; y += 16) {
+      ctx.fillRect(0, y, W, 2);
+      const offset = ((y / 16) % 2) * 16;
+      for (let x = offset; x < W; x += 32) {
+        ctx.fillRect(x, y, 2, 16);
+      }
+    }
+    // 石床
+    ctx.fillStyle = '#2f2944';
+    ctx.fillRect(0, floorTop, W, 74);
+    ctx.fillStyle = '#1f1a30';
+    for (let x = 0; x < W; x += 48) ctx.fillRect(x, floorTop, 2, 74);
+    ctx.fillRect(0, floorTop + 36, W, 2);
+    ctx.fillRect(0, floorTop, W, 3);
+
+    // たいまつの柔らかな光
+    const torchXs = [52, W - 52];
+    for (const tx of torchXs) {
+      const fl = 0.88 + 0.12 * Math.sin(this.time / 110 + tx);
+      const gr = ctx.createRadialGradient(tx, 128, 4, tx, 128, 72 * fl);
+      gr.addColorStop(0, 'rgba(255,190,100,0.22)');
+      gr.addColorStop(1, 'rgba(255,140,60,0)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(tx - 80, 48, 160, 160);
+      ctx.fillStyle = '#6b4a2b';
+      ctx.fillRect(tx - 3, 134, 6, 18);
+      ctx.fillStyle = '#ffbe44';
+      ctx.fillRect(tx - 4, 124, 8, 10);
+      ctx.fillStyle = '#fff5b0';
+      ctx.fillRect(tx - 2, 126, 4, 6);
+    }
+
+    // 上部ステータスバー
+    drawWindow(ctx, 16, 10, W - 32, 40, 0.9);
+    const titleLeft = `B${sc.floor}F  ${sc.hpText}${sc.statusText ? `  [${sc.statusText}]` : ''}`;
+    text(ctx, titleLeft, 30, 21, '#f4f0ff', 15);
+    text(ctx, sc.rewardText, W - 30, 21, '#f0d060', 14, 'right');
+
+    // 各選択肢に対応する扉／階段／魔法陣
+    const t = this.time;
+    sc.spots.forEach((sp, i) => {
+      const selected = i === sc.targetIdx;
+      const sx = sp.x;
+      // 選択中の足元マーカー
+      if (selected) {
+        const pulse = 0.5 + 0.25 * Math.sin(t / 220);
+        ctx.fillStyle = sp.danger ? `rgba(255,90,110,${pulse * 0.45})` : `rgba(240,208,96,${pulse * 0.45})`;
+        ctx.beginPath();
+        ctx.ellipse(sx, 224, 28, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (sp.kind === 'next_floor') {
+        // 下り階段
+        ctx.fillStyle = selected ? '#4f4674' : '#352e52';
+        ctx.fillRect(sx - 28, 118, 56, 68);
+        ctx.fillStyle = '#0e0a1a';
+        ctx.fillRect(sx - 22, 124, 44, 62);
+        for (let st = 0; st < 5; st++) {
+          ctx.fillStyle = st % 2 === 0 ? '#6e6490' : '#4f4670';
+          ctx.fillRect(sx - 20 + st * 2, 138 + st * 9, 40 - st * 4, 7);
+        }
+      } else if (sp.kind === 'retreat') {
+        // 帰還の魔法陣
+        const pulse = 0.65 + 0.25 * Math.sin(t / 280);
+        ctx.strokeStyle = selected ? `rgba(120,235,255,${pulse})` : 'rgba(90,180,220,0.6)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(sx, 178, 28, 11, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(110,220,255,${selected ? 0.22 : 0.1})`;
+        ctx.beginPath();
+        ctx.ellipse(sx, 178, 24, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (sp.kind === 'light_heal' || sp.kind === 'thunder_extra') {
+        // 派閥特権の祭壇
+        ctx.fillStyle = '#4a4068';
+        ctx.fillRect(sx - 18, 146, 36, 40);
+        ctx.fillStyle = sp.kind === 'light_heal' ? '#ffe07a' : '#7ae8ff';
+        ctx.fillRect(sx - 6, 130, 12, 14);
+      } else {
+        // 分岐のアーチ扉 / 一時中断
+        const archColor = sp.kind === 'pause' ? '#363244' : sp.danger ? '#5b2436' : selected ? '#4f4478' : '#362e54';
+        ctx.fillStyle = archColor;
+        ctx.fillRect(sx - 26, 116, 52, 70);
+        ctx.fillStyle = sp.kind === 'pause' ? '#1c1828' : '#090612';
+        ctx.fillRect(sx - 20, 124, 40, 62);
+        if (sp.danger) {
+          ctx.fillStyle = 'rgba(255,80,100,0.3)';
+          ctx.fillRect(sx - 20, 124, 40, 62);
+        }
+      }
+      // ラベル（見やすく小さく）
+      const shortLabel = sp.label.length > 7 ? `${sp.label.slice(0, 7)}…` : sp.label;
+      text(ctx, shortLabel, sx, 94, selected ? '#f0d060' : '#c8c0e0', 12, 'center');
+      if (sp.badge) {
+        text(ctx, `[${sp.badge}]`, sx, 78, sp.danger ? '#ff8899' : '#9ee8ff', 11, 'center');
+      }
+    });
+
+    // 自分のキャラ（歩いて選択位置へ向かう）
+    const spr = this.playerSprite(this.save.attr);
+    const frame = sc.walking ? [1, 0, 2, 0][Math.floor(t / 130) % 4] : 0;
+    const row = [0, 1, 3, 2][sc.dir];
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.beginPath();
+    ctx.ellipse(sc.actorX, sc.actorY, 18, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.drawImage(spr[row][frame], Math.round(sc.actorX - 24), Math.round(sc.actorY - 68), 48, 72);
+
+    // 最新の出来事ログ（1行）
+    if (sc.lastLog) {
+      drawWindow(ctx, 24, 232, W - 48, 28, 0.85);
+      text(ctx, sc.lastLog, W / 2, 239, '#e0d8ff', 13, 'center');
+    }
   }
 
   /** 無限迷宮の1戦闘（雑魚→階層ボス連戦対応）を既存のドット絵バトル画面上で進行する */
@@ -4938,6 +5159,9 @@ export class Game {
       case 'ending':
         this.drawEnding(ctx);
         break;
+      case 'labyrinth':
+        this.drawLabyrinthScene(ctx);
+        break;
     }
     ctx.restore();
     for (const m of this.modals) m.render(this, ctx);
@@ -5150,7 +5374,7 @@ export class Game {
       cv.height = 128;
       const c = cv.getContext('2d')!;
       const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, `rgba(${color},0.32)`);
+      g.addColorStop(0, `rgba(${color},0.12)`);
       g.addColorStop(1, `rgba(${color},0)`);
       c.fillStyle = g;
       c.fillRect(0, 0, 128, 128);
@@ -5319,9 +5543,9 @@ export class Game {
       }
       d.globalAlpha = 1;
       ctx.drawImage(this.darkCanvas, 0, 0);
-      // 色つきの光
+      // 色つきの光（重なっても白飛びしないよう screen 合成）
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       for (const l of this.rendered!.lights) {
         const x = l.x * T - cx;
         const y = l.y * T - cy;
