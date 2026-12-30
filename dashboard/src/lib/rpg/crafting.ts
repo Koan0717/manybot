@@ -172,4 +172,8 @@ export const GATHER_POINTS: RpgGatherPoint[] = [
   { id: 'tower_ore', map: 'tower', x: 3, y: 12, item_id: 'iron_ore', qty: 2, label: '壁から鉱石がのぞいている' },
   { id: 'tower_crystal', map: 'tower', x: 16, y: 6, item_id: 'magic_crystal', qty: 1, label: '魔力の結晶が光っている' },
   { id: 'campus_herb', map: 'campus', x: 28, y: 14, item_id: 'herb', qty: 1, label: '花壇のすみに薬草がある' },
+  { id: 'outer_forest_herb', map: 'outer_forest', x: 15, y: 5, item_id: 'herb', qty: 2, label: '朝露に濡れた薬草が生えている' },
+  { id: 'outer_forest_wood', map: 'outer_forest', x: 8, y: 14, item_id: 'oak_wood', qty: 2, label: '丈夫な樫の枝が落ちている' },
+  { id: 'abyss_ore', map: 'abyss_dungeon', x: 3, y: 15, item_id: 'iron_ore', qty: 2, label: '古い石壁から鉄鉱石がのぞいている' },
+  { id: 'abyss_crystal', map: 'abyss_dungeon', x: 15, y: 4, item_id: 'magic_crystal', qty: 1, label: '迷宮の魔力が結晶化している' },
 ];

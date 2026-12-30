@@ -4,7 +4,7 @@
  * - 1日5回挑戦、3連勝で次ランク昇格、初回昇格で「闘技の証」＋通貨
  */
 import { SeededRng } from './battle/rng';
-import type { EndgameFighter } from './endgame';
+import { estimateAttackSpellScore, estimateHealSpellScore, type EndgameFighter } from './endgame';
 
 export const COLOSSEUM_DAILY_LIMIT = 5;
 export const COLOSSEUM_WINS_TO_PROMOTE = 3;
@@ -144,8 +144,12 @@ export function simulateColosseumMatch(fighter: EndgameFighter, rank: ColosseumR
   let endureUsed = false;
   const logs: string[] = [`${rank.name}級 チャンピオン「${rank.champion_name}」との対決！`];
 
-  const atkSpells = fighter.spells.filter((s) => s.kind === 'attack').sort((a, b) => b.power - a.power);
-  const healSpells = fighter.spells.filter((s) => s.kind === 'heal').sort((a, b) => b.power - a.power);
+  const atkSpells = fighter.spells
+    .filter((s) => s.kind === 'attack')
+    .sort((a, b) => estimateAttackSpellScore(b, fighter, rank.def, 0.7) - estimateAttackSpellScore(a, fighter, rank.def, 0.7));
+  const healSpells = fighter.spells
+    .filter((s) => s.kind === 'heal')
+    .sort((a, b) => estimateHealSpellScore(b, fighter) - estimateHealSpellScore(a, fighter));
 
   let turns = 0;
   for (let t = 1; t <= 25 && pHp > 0 && fHp > 0; t++) {
@@ -161,19 +165,41 @@ export function simulateColosseumMatch(fighter: EndgameFighter, rank: ColosseumR
       const atkSp = atkSpells.find((s) => pMp >= s.mp);
       if (healSp) {
         pMp -= healSp.mp;
-        const heal = Math.round((healSp.power + fighter.mag * 0.6) * fighter.heal_rate);
+        const baseHeal = Math.round((healSp.power + fighter.mag * 0.6) * fighter.heal_rate);
+        const pctHeal = healSp.self_heal_pct ? Math.round(fighter.maxhp * healSp.self_heal_pct * fighter.heal_rate) : 0;
+        const heal = baseHeal + pctHeal;
         pHp = Math.min(fighter.maxhp, pHp + heal);
         if (healSp.self_buff === 'atk') pAtkBuff = Math.max(pAtkBuff, 3);
+        if (healSp.self_buff === 'def') pDefBuff = Math.max(pDefBuff, 3);
         logs.push(`T${t}: ${fighter.name}の${healSp.name}（HP+${heal}）`);
       } else if (atkSp) {
         pMp -= atkSp.mp;
         let dmg = atkSp.hybrid
-          ? Math.max(5, Math.round((atkSp.power + fighter.atk * (atkSp.atk_scale ?? 0.6) + fighter.mag * (atkSp.mag_scale ?? 0.6) - rank.def * (atkSp.def_scale ?? 0.35) * fDefMult) * pAtkMult * (0.9 + rng.next() * 0.2)))
-          : Math.max(5, Math.round((atkSp.power + fighter.mag * 0.7 - rank.def * 0.25 * fDefMult) * pAtkMult * (0.9 + rng.next() * 0.2)));
-        if (atkSp.pct_hp) dmg += Math.max(1, Math.round(fHp * atkSp.pct_hp));
+          ? Math.max(
+              5,
+              Math.round(
+                (atkSp.power + fighter.atk * (atkSp.atk_scale ?? 0.6) + fighter.mag * (atkSp.mag_scale ?? 0.6) - rank.def * (atkSp.def_scale ?? 0.35) * fDefMult) *
+                  pAtkMult *
+                  (0.9 + rng.next() * 0.2)
+              )
+            )
+          : Math.max(
+              5,
+              Math.round(
+                (atkSp.power + fighter.mag * (atkSp.mag_scale ?? 0.7) - rank.def * (atkSp.def_scale ?? 0.25) * fDefMult) *
+                  pAtkMult *
+                  (0.9 + rng.next() * 0.2)
+              )
+            );
+        if (atkSp.pct_hp) {
+          const rawPct = Math.max(1, Math.round(fHp * atkSp.pct_hp));
+          const cap = Math.max(1, Math.round(rank.hp * 0.2));
+          dmg += Math.min(rawPct, cap);
+        }
         fHp = Math.max(0, fHp - dmg);
         if (atkSp.self_heal_pct) pHp = Math.min(fighter.maxhp, pHp + Math.round(fighter.maxhp * atkSp.self_heal_pct * fighter.heal_rate));
         if (atkSp.self_buff === 'def') pDefBuff = Math.max(pDefBuff, 3);
+        if (atkSp.self_buff === 'atk') pAtkBuff = Math.max(pAtkBuff, 3);
         if (atkSp.debuff) fDebuff = Math.max(fDebuff, 3);
         logs.push(`T${t}: ${fighter.name}の${atkSp.name}！ ${dmg} ダメージ！`);
       } else {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildEndgameFighter } from './endgame';
+import { unlockedFactionSpells } from './factions';
 import {
   advanceLabyrinthFloor,
   applyLightDungeonHeal,
@@ -12,17 +13,18 @@ import {
 } from './labyrinth';
 import { EMPTY_ALLOC } from './stats';
 
-const makeFighter = (faction: any = 'none') =>
+const makeFighter = (faction: any = 'none', level = 30) =>
   buildEndgameFighter({
     user_id: '1',
     name: 'テスト勇者',
     attr: 'fire',
-    level: 30,
+    level,
     bonus: { ...EMPTY_ALLOC, atk: 20, def: 15, hp: 50, mag: 20 },
     spd_bonus: 5,
     learned: [],
     heal_rate: faction === 'light' ? 1.15 : 1,
     faction,
+    faction_spells: unlockedFactionSpells(faction, level),
     endure_once: faction === 'earth',
     first_strike_bonus: faction === 'thunder' ? 0.2 : 0,
   });
@@ -112,5 +114,50 @@ describe('無限迷宮 (labyrinth.ts)', () => {
     const rewardsClear = finalizeLabyrinthRewards(win.run, false);
     const rewardsDefeat = finalizeLabyrinthRewards(win.run, true);
     expect(rewardsClear.currency).toBeGreaterThan(rewardsDefeat.currency);
+  });
+
+  it('派閥レベル魔法（光・炎）が buildEndgameFighter と無限迷宮戦闘に反映される', () => {
+    const fire = makeFighter('fire', 130);
+    const light = makeFighter('light', 130);
+    const fireLv130 = fire.spells.find((s) => s.id === 'fac_fire_lv130');
+    const lightLv23 = light.spells.find((s) => s.id === 'fac_light_lv23');
+    const lightLv73 = light.spells.find((s) => s.id === 'fac_light_lv73');
+    expect(fireLv130).toBeDefined();
+    expect(lightLv23).toBeDefined();
+    expect(lightLv73).toBeDefined();
+
+    // 炎Lv130: ボス戦で割合ダメージが maxhp*15% でキャップされつつ mag_scale が効く
+    const bossRun = createLabyrinthRun(fire, 123);
+    bossRun.phase = 'battle';
+    bossRun.enemy = { name: '迷宮の番人・アークゴーレム', boss: true, maxhp: 10000, hp: 10000, atk: 1, def: 10, mag: 1, spd: 1, debuff_turns: 0 };
+    bossRun.mp = bossRun.maxmp;
+    const fireRes = resolveLabyrinthBattleTurn(bossRun, fire, { kind: 'spell', spell_id: 'fac_fire_lv130' });
+    expect(fireRes.error).toBeUndefined();
+    const dealt = 10000 - fireRes.run.enemy!.hp;
+    const expectedBase = fireLv130!.hybrid
+      ? fireLv130!.power + fire.atk * (fireLv130!.atk_scale ?? 0.6) + fire.mag * (fireLv130!.mag_scale ?? 0.6) - 10 * (fireLv130!.def_scale ?? 0.35)
+      : fireLv130!.power + fire.mag * (fireLv130!.mag_scale ?? 0.7) - 10 * (fireLv130!.def_scale ?? 0.25);
+    // 乱数0.9〜1.1 + ボス上限1500（70%の7000にはならない）
+    expect(dealt).toBeLessThanOrEqual(Math.ceil(expectedBase * 1.1) + 1501);
+    expect(dealt).toBeGreaterThanOrEqual(Math.floor(expectedBase * 0.9) + 1499);
+
+    // 光Lv73: 割合回復 (self_heal_pct: 0.5) が回復魔法に加算される
+    const healRun = createLabyrinthRun(light, 456);
+    healRun.phase = 'battle';
+    healRun.enemy = { name: '迷宮の影兵', boss: false, maxhp: 500, hp: 500, atk: 1, def: 5, mag: 1, spd: 1, debuff_turns: 0 };
+    healRun.hp = 100;
+    healRun.mp = healRun.maxmp;
+    const healRes = resolveLabyrinthBattleTurn(healRun, light, { kind: 'spell', spell_id: 'fac_light_lv73' });
+    expect(healRes.error).toBeUndefined();
+    expect(healRes.run.hp).toBeGreaterThan(100 + Math.round(healRun.maxhp * 0.5 * light.heal_rate) - 10);
+
+    // 光Lv23: 攻撃魔法の self_buff: 'atk' が付与される（ターン終了で1減って2になる）
+    const atkBuffRun = createLabyrinthRun(light, 789);
+    atkBuffRun.phase = 'battle';
+    atkBuffRun.enemy = { name: '迷宮の影兵', boss: false, maxhp: 5000, hp: 5000, atk: 1, def: 5, mag: 1, spd: 1, debuff_turns: 0 };
+    atkBuffRun.mp = atkBuffRun.maxmp;
+    const buffRes = resolveLabyrinthBattleTurn(atkBuffRun, light, { kind: 'spell', spell_id: 'fac_light_lv23' });
+    expect(buffRes.error).toBeUndefined();
+    expect(buffRes.run.atk_buff).toBeGreaterThanOrEqual(2);
   });
 });

@@ -27,12 +27,14 @@ import { GATHER_POINTS, type RpgRecipe } from '../crafting';
 import { RPG_STAT_KEYS, RPG_STAT_LABELS, allocTotal, type RpgAlloc } from '../stats';
 import type { RpgPendingReward } from '../events';
 import type { EquipSlot, RpgOwnedItem } from '../inventory';
-import { RPG_RANK_LABELS, consumableSummary, isBattleOnlyEffect, rankAtLeast, type RpgConsumableEffect, type RpgItemDef, type RpgRank } from '../items';
+import { BASE_ITEM_DEFS, RPG_RANK_LABELS, consumableSummary, isBattleOnlyEffect, rankAtLeast, type RpgConsumableEffect, type RpgItemDef, type RpgRank } from '../items';
 import type { RpgShopListing } from '../shop';
 import { PURCHASE_SHOP_IDS, SHOP_DEFS } from '../shops';
 import { FACTION_DEFS, type FactionSkillSpec, type RpgFactionState } from '../factions';
 import { PVP_BASE_LEVEL, type PvpEvent, type PvpFighterState, type PvpMode, type PvpMove, type PvpSide } from '../battle/pvp';
 import type { PvpOverview, PvpView } from '../pvpServer';
+import { STATUS_LABELS, type EndgameStatusType } from '../endgame';
+import type { LabyrinthActionResult, LabyrinthView } from '../labyrinth';
 import { MAX_CHALLENGE, challengeEnemyRate, challengeRewardRate, nextChallenge, enemyScales } from '../difficulty';
 
 // ───────────────────────── 定数 ─────────────────────────
@@ -108,6 +110,10 @@ export interface RpgServerApi {
   pvpMatch?(matchId: string): Promise<PvpView | string>;
   /** 闘技場: 1ターン進める（勝敗はサーバーが計算） */
   pvpAct?(matchId: string, move: PvpMove): Promise<{ events: PvpEvent[]; view: PvpView } | string>;
+  /** 無限迷宮: 現在状態の取得 */
+  labyrinth?(): Promise<LabyrinthView | string>;
+  /** 無限迷宮: アクション送信 */
+  labyrinthAct?(body: Record<string, unknown>): Promise<LabyrinthActionResult | string>;
 }
 
 /** 手に入れた品物の使い道 */
@@ -531,6 +537,8 @@ interface BattleState {
   boss: boolean;
   /** 闘技場の対戦中の自分（ストーリーの HP・MP の代わりに上に出す） */
   pvp?: PvpFighterState;
+  /** 左下サブテキスト上書き（例: 無限迷宮 B3F） */
+  hudLabel?: string;
   /** 攻魔バフ残りターン */
   pAtkBuff?: number;
   /** 防御バフ残りターン */
@@ -2345,6 +2353,475 @@ export class Game {
     }
   }
 
+  /** 無限迷宮のアイテムIDを日本語名へ変換する */
+  private labyrinthItemName(itemId: string): string {
+    return BASE_ITEM_DEFS.find((d) => d.id === itemId)?.name ?? itemId;
+  }
+
+  /** 無限迷宮の敵名から既存のドット絵定義を選ぶ */
+  private labyrinthEnemyDef(name: string, boss: boolean): EnemyDef {
+    const map: Record<string, EnemyDef> = {
+      迷宮の影兵: ENEMIES.shadow,
+      毒霧の魔花: ENEMIES.mushroom,
+      封魔の石像: ENEMIES.gargoyle,
+      虚脱の亡霊: ENEMIES.wisp,
+      '迷宮の番人・アークゴーレム': ENEMIES.golem,
+      '深層の呪術王・ヴェノム': ENEMIES.guardian,
+      星封の魔導騎士: ENEMIES.nox,
+    };
+    return map[name] ?? (boss ? ENEMIES.golem : ENEMIES.shadow);
+  }
+
+  /** 無限迷宮の状態異常テキスト */
+  private labyrinthStatusText(status: Partial<Record<EndgameStatusType, number>> | undefined): string {
+    if (!status) return '';
+    const parts = (Object.keys(STATUS_LABELS) as EndgameStatusType[])
+      .filter((k) => (status[k] ?? 0) > 0)
+      .map((k) => `${STATUS_LABELS[k]}(${status[k]})`);
+    return parts.join('・');
+  }
+
+  /** 無限迷宮の報酬サマリー文 */
+  private labyrinthRewardText(
+    currency: number,
+    items: { item_id: string; qty: number }[],
+    defeated: boolean
+  ): string {
+    const itemText = items.length
+      ? items.map((x) => `${this.labyrinthItemName(x.item_id)}×${x.qty}`).join('、')
+      : 'なし';
+    const head = defeated
+      ? '力尽きて迷宮から帰還した……（獲得報酬の50%を持ち帰り）'
+      : '無事に帰還し、すべての報酬を持ち帰った！';
+    return `${head}\n通貨: +${currency} ${this.o.currencyName}\nアイテム: ${itemText}`;
+  }
+
+  /** 無限迷宮のハブ（古の迷宮最奥の門番から呼ばれる） */
+  async labyrinth() {
+    const keeper = '迷宮の門番';
+    const srv = this.o.server;
+    if (!srv?.labyrinth || !srv.labyrinthAct) {
+      await this.say('サーバーに接続できないため、今は無限迷宮に入れないようだ。', keeper);
+      return;
+    }
+    let view = await this.net(() => srv.labyrinth!());
+    if (typeof view === 'string' && this.save.chapter >= 3 && view.includes('第3章')) {
+      await this.saveGame();
+      view = await this.net(() => srv.labyrinth!());
+    }
+    if (typeof view === 'string') {
+      await this.say(view, keeper);
+      return;
+    }
+    let cur: LabyrinthView = view;
+    for (;;) {
+      if (this.destroyed) return;
+      const limitLabel = cur.daily_limit === 0 ? '無制限' : `残り ${cur.left_today}/${cur.daily_limit} 回`;
+      const run = cur.run;
+      const items = run
+        ? [
+            { label: `探索を再開する（第${run.floor}階層）` },
+            { label: 'ランキングを見る' },
+            { label: '今は戻る' },
+          ]
+        : [
+            { label: '無限迷宮に挑戦する', right: limitLabel, disabled: cur.left_today <= 0 },
+            { label: 'ランキングを見る' },
+            { label: 'やめる' },
+          ];
+      const bestText = cur.best_floor > 0 ? `最高記録：第${cur.best_floor}階層` : '最高記録：未挑戦';
+      const c = await this.list({
+        title: `無限迷宮　${bestText}`,
+        items,
+        x: 100,
+        y: 80,
+        w: 440,
+        prompt: run
+          ? `中断中の探索（第${run.floor}階層・HP ${run.hp}/${run.maxhp}）があります。\n続きから挑むことができます。`
+          : `古の迷宮のさらに奥へ広がる深淵。\n本日の挑戦：${limitLabel}　所持鍵束：${cur.key_count}個`,
+        promptRect: { x: 40, y: H - 124, w: W - 80, h: 108 },
+      });
+      if (c < 0 || c === 2) return;
+      if (c === 1) {
+        if (!cur.ranking.length) {
+          await this.say('まだ踏破記録がないようだ。最初の挑戦者になろう。', keeper);
+          continue;
+        }
+        await this.list({
+          title: '無限迷宮 ランキング（上位10名）',
+          items: cur.ranking.map((r, idx) => ({
+            label: `${idx + 1}位 ${r.name}`,
+            right: `B${r.best_floor}F`,
+          })),
+          x: 110,
+          y: 56,
+          w: 420,
+          rows: 8,
+        });
+        continue;
+      }
+      if (run) {
+        const next = await this.labyrinthExplore(cur);
+        if (!next) return;
+        cur = next;
+        continue;
+      }
+      const res = await this.net(() => srv.labyrinthAct!({ action: 'start' }));
+      if (typeof res === 'string') {
+        await this.say(res, keeper);
+        continue;
+      }
+      this.sfx('heal');
+      await this.say(res.message || '無限迷宮の探索を開始した！', keeper);
+      const next = await this.labyrinthExplore(res.view);
+      if (!next) return;
+      cur = next;
+    }
+  }
+
+  /** 無限迷宮の階層探索ループ（ルート選択・階層クリア・戦闘遷移） */
+  private async labyrinthExplore(initial: LabyrinthView): Promise<LabyrinthView | null> {
+    const srv = this.o.server!;
+    let view = initial;
+    while (view.run && !this.destroyed) {
+      const run = view.run;
+      if (run.phase === 'battle' && run.enemy) {
+        const bRes = await this.labyrinthBattle(view);
+        if (!bRes) return null;
+        view = bRes.view;
+        if (bRes.paused) return view;
+        if (bRes.finished) {
+          await this.say(this.labyrinthRewardText(bRes.finished.currency, bRes.finished.items, bRes.finished.defeated));
+          return view;
+        }
+        continue;
+      }
+
+      const statusText = this.labyrinthStatusText(run.status);
+      const pendingItemsText = Object.entries(run.pending_items)
+        .filter(([, qty]) => qty > 0)
+        .map(([id, qty]) => `${this.labyrinthItemName(id)}×${qty}`)
+        .join('・');
+      const lastLog = run.logs[run.logs.length - 1] ?? '';
+      const header = [
+        `第${run.floor}階層　HP ${run.hp}/${run.maxhp}　MP ${run.mp}/${run.maxmp}${statusText ? `　[${statusText}]` : ''}`,
+        `獲得予定: ${run.pending_currency} ${this.o.currencyName}${pendingItemsText ? ` / ${pendingItemsText}` : ''}`,
+        lastLog,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const canLight = view.faction === 'light' && !run.light_heal_used;
+      const canThunder = view.faction === 'thunder' && run.thunder_extra_left > 0 && run.phase === 'floor_clear';
+
+      type LabChoice =
+        | { kind: 'route'; id: string; kind_hint: string | null; label: string }
+        | { kind: 'next_floor' }
+        | { kind: 'light_heal' }
+        | { kind: 'thunder_extra' }
+        | { kind: 'retreat' }
+        | { kind: 'pause' };
+
+      const choices: { label: string; right?: string; desc?: string; data: LabChoice }[] = [];
+      if (run.phase === 'choose') {
+        for (const rt of run.routes) {
+          const badge = rt.danger_hint ? '危険' : rt.kind_hint === 'spring' ? '回復' : rt.kind_hint === 'locked_chest' ? '鍵' : undefined;
+          choices.push({
+            label: rt.label,
+            right: badge,
+            desc: rt.detail_hint ?? '進んでみないと中身は分からない分岐。',
+            data: { kind: 'route', id: rt.id, kind_hint: rt.kind_hint, label: rt.label },
+          });
+        }
+      } else if (run.phase === 'floor_clear') {
+        choices.push({
+          label: `第${run.floor + 1}階層へ進む`,
+          desc: (run.floor + 1) % 5 === 0 ? '次の階層には守護ボスが待ち受けている！' : 'さらに深い階層へ踏み入る。',
+          data: { kind: 'next_floor' },
+        });
+      }
+      if (canLight) {
+        choices.push({
+          label: '光の特権：導きの祈り',
+          right: 'HP+40%',
+          desc: '1回の挑戦につき1度だけHPを40%回復する。',
+          data: { kind: 'light_heal' },
+        });
+      }
+      if (canThunder) {
+        choices.push({
+          label: '雷の特権：閃光ステップ',
+          right: `残${run.thunder_extra_left}`,
+          desc: 'HP/MPを15%回復し、追加の通貨・素材を獲得する。',
+          data: { kind: 'thunder_extra' },
+        });
+      }
+      if (run.phase === 'floor_clear') {
+        choices.push({
+          label: '安全に帰還する',
+          right: '報酬100%',
+          desc: 'ここまでに集めた報酬をすべて持ち帰って探索を終える。',
+          data: { kind: 'retreat' },
+        });
+      }
+      choices.push({
+        label: '一時中断して戻る',
+        desc: '進行状況はサーバーに保存され、いつでも続きから再開できる。',
+        data: { kind: 'pause' },
+      });
+
+      const idx = await this.list({
+        title: `無限迷宮 B${run.floor}F`,
+        items: choices.map((x) => ({ label: x.label, right: x.right })),
+        x: 36,
+        y: 28,
+        w: W - 72,
+        rows: 7,
+        desc: (k) => choices[k].desc ?? '',
+        prompt: header,
+        promptRect: { x: 16, y: H - 128, w: W - 32, h: 114 },
+      });
+      if (idx < 0 || choices[idx].data.kind === 'pause') return view;
+
+      const pick = choices[idx].data;
+      const prevLen = run.logs.length;
+      if (pick.kind === 'route') {
+        let useKey = false;
+        if (view.key_count > 0 && (pick.kind_hint === 'locked_chest' || pick.kind_hint === null)) {
+          const k = await this.choose(
+            `もし施錠された宝物庫だった場合、「解錠の鍵束」（残${view.key_count}個）を使いますか？\n（宝物庫以外のルートでは消費されません）`,
+            ['鍵束を使う', '使わない'],
+            true
+          );
+          if (k < 0) continue;
+          useKey = k === 0;
+        }
+        const res = await this.net(() => srv.labyrinthAct!({ action: 'choose_route', route_id: pick.id, use_key: useKey }));
+        if (typeof res === 'string') {
+          await this.say(res);
+          continue;
+        }
+        view = res.view;
+        if (res.finished) {
+          await this.say(this.labyrinthRewardText(res.finished.currency, res.finished.items, res.finished.defeated));
+          return view;
+        }
+        if (view.run && view.run.phase !== 'battle') {
+          const added = view.run.logs.slice(prevLen);
+          const msg = added.length ? added[added.length - 1] : view.run.logs[view.run.logs.length - 1];
+          if (msg) await this.say(msg);
+        }
+      } else if (pick.kind === 'next_floor') {
+        const res = await this.net(() => srv.labyrinthAct!({ action: 'next_floor' }));
+        if (typeof res === 'string') {
+          await this.say(res);
+          continue;
+        }
+        view = res.view;
+      } else if (pick.kind === 'light_heal' || pick.kind === 'thunder_extra') {
+        const res = await this.net(() => srv.labyrinthAct!({ action: pick.kind }));
+        if (typeof res === 'string') {
+          await this.say(res);
+          continue;
+        }
+        this.sfx('heal');
+        view = res.view;
+        const msg = res.message || view.run?.logs[view.run.logs.length - 1];
+        if (msg) await this.say(msg);
+      } else if (pick.kind === 'retreat') {
+        const ok = await this.choose('探索を終了し、獲得報酬を100%持ち帰りますか？', ['帰還する', '続ける'], true);
+        if (ok !== 0) continue;
+        const res = await this.net(() => srv.labyrinthAct!({ action: 'retreat' }));
+        if (typeof res === 'string') {
+          await this.say(res);
+          continue;
+        }
+        this.sfx('win');
+        view = res.view;
+        if (res.finished) {
+          await this.say(this.labyrinthRewardText(res.finished.currency, res.finished.items, false));
+        }
+        return view;
+      }
+    }
+    return view;
+  }
+
+  /** 無限迷宮の1戦闘を既存のドット絵バトル画面上で進行する */
+  private async labyrinthBattle(
+    initial: LabyrinthView
+  ): Promise<{ view: LabyrinthView; paused?: boolean; finished?: LabyrinthActionResult['finished'] } | null> {
+    const srv = this.o.server!;
+    let view = initial;
+    const startRun = view.run!;
+    const startEnemy = startRun.enemy!;
+    const foe: BEnemy = {
+      key: 'labyrinth',
+      def: this.labyrinthEnemyDef(startEnemy.name, startEnemy.boss),
+      name: startEnemy.name,
+      hp: startEnemy.hp,
+      maxhp: startEnemy.maxhp,
+      atk: startEnemy.atk,
+      df: startEnemy.def,
+      mag: startEnemy.mag,
+      spd: startEnemy.spd,
+      flash: 0,
+      dying: 0,
+      alive: startEnemy.hp > 0,
+    };
+    const makeHudFighter = (r: NonNullable<LabyrinthView['run']>): PvpFighterState => ({
+      user_id: 'self',
+      name: this.save.name,
+      attr: this.save.attr,
+      lv: this.save.lv,
+      maxhp: r.maxhp,
+      maxmp: r.maxmp,
+      hp: r.hp,
+      mp: r.mp,
+      atk: 1,
+      def: 0,
+      mag: 1,
+      spd: 1,
+      spells: [],
+      guard: false,
+    });
+    this.sfx('buzz');
+    await this.fadeTo(1);
+    this.battle = {
+      enemies: [foe],
+      bg: 'dungeon',
+      popups: [],
+      shake: 0,
+      burst: null,
+      usedFriends: new Set(),
+      target: null,
+      boss: startEnemy.boss,
+      pvp: makeHudFighter(startRun),
+      hudLabel: `無限迷宮 B${startRun.floor}F`,
+    };
+    this.mode = 'battle';
+    await this.fadeTo(0);
+    const b = this.battle;
+    let paused = false;
+    let finished: LabyrinthActionResult['finished'] | undefined;
+
+    await this.bmsg(`${startEnemy.name}が あらわれた！`, 900);
+    while (view.run && view.run.phase === 'battle' && view.run.enemy && !this.destroyed) {
+      const run = view.run;
+      const sealed = (run.status.seal ?? 0) > 0;
+      const statusText = this.labyrinthStatusText(run.status);
+      const c = await this.list({
+        items: [
+          { label: 'こうげき' },
+          { label: 'まほう', disabled: !view.spells.length || sealed },
+          { label: 'どうぐ', disabled: !view.consumables.length },
+          { label: 'ぼうぎょ' },
+          { label: 'ちゅうだん' },
+        ],
+        x: 16,
+        y: H - 224,
+        w: 170,
+        cancel: false,
+        prompt: `${this.save.name}は どうする？${statusText ? `\n状態: ${statusText}` : ''}\n${sealed ? '（封印中のため魔法が使えません）' : '（ぼうぎょ: 被ダメ半減・MP回復）'}`,
+        promptRect: { x: 192, y: H - 224, w: W - 208, h: 208 },
+      });
+
+      let payload: Record<string, unknown> | null = null;
+      if (c === 0) payload = { action: 'battle_move', move_kind: 'attack' };
+      else if (c === 1) {
+        const spIdx = await this.list({
+          title: `まほう　MP ${run.mp}/${run.maxmp}`,
+          items: view.spells.map((sp) => ({
+            label: sp.name,
+            right: `MP ${sp.mp}`,
+            disabled: sp.mp > run.mp,
+          })),
+          x: 16,
+          y: 96,
+          w: 380,
+          rows: 7,
+          desc: (k) => (view.spells[k].kind === 'heal' ? '自分のHPを回復する魔法' : '敵を攻撃する魔法'),
+        });
+        if (spIdx < 0) continue;
+        payload = { action: 'battle_move', move_kind: 'spell', spell_id: view.spells[spIdx].id };
+      } else if (c === 2) {
+        const itIdx = await this.list({
+          title: 'どうぐ（サーバーの持ち物）',
+          items: view.consumables.map((it) => ({
+            label: it.name,
+            right: `×${it.qty}${it.boss_only ? ' ボス' : ''}`,
+            disabled: it.boss_only && !run.enemy?.boss,
+          })),
+          x: 16,
+          y: 96,
+          w: 400,
+          rows: 7,
+          desc: (k) => {
+            const it = view.consumables[k];
+            return it.boss_only && !run.enemy?.boss ? 'ボス戦専用のアイテムです。' : it.cure ? '状態異常も回復します。' : '戦闘中に使用します。';
+          },
+        });
+        if (itIdx < 0) continue;
+        payload = { action: 'battle_move', move_kind: 'item', item_id: view.consumables[itIdx].item_id };
+      } else if (c === 3) {
+        payload = { action: 'battle_move', move_kind: 'guard' };
+      } else if (c === 4) {
+        paused = true;
+        break;
+      }
+
+      if (!payload) continue;
+      const prevHp = run.hp;
+      const prevEnemyHp = run.enemy!.hp;
+      const prevLogLen = run.logs.length;
+      const res = await this.net(() => srv.labyrinthAct!(payload!));
+      if (typeof res === 'string') {
+        await this.bmsg(res, 1100);
+        continue;
+      }
+      view = res.view;
+      finished = res.finished;
+      if (view.run) {
+        b.pvp = makeHudFighter(view.run);
+        const nextEnemyHp = view.run.enemy ? view.run.enemy.hp : 0;
+        const dmgToEnemy = Math.max(0, prevEnemyHp - nextEnemyHp);
+        const dmgToMe = Math.max(0, prevHp - view.run.hp);
+        const healToMe = Math.max(0, view.run.hp - prevHp);
+        if (dmgToEnemy > 0) {
+          this.hitEnemy(b, foe, dmgToEnemy, payload.move_kind === 'spell' ? '#b794f4' : undefined);
+          this.sfx(payload.move_kind === 'spell' ? 'magic' : 'hit');
+        }
+        if (healToMe > 0 && payload.move_kind !== 'attack') {
+          this.sfx('heal');
+        }
+        if (dmgToMe > 0) {
+          b.shake = 260;
+          this.sfx('damage');
+        }
+        foe.hp = nextEnemyHp;
+        foe.alive = nextEnemyHp > 0;
+        if (!foe.alive && foe.dying <= 0) foe.dying = 500;
+        const added = view.run.logs.slice(prevLogLen);
+        const lines = added.length ? added : view.run.logs.slice(-2);
+        for (const line of lines) await this.bmsg(line, 750);
+        if (!foe.alive) {
+          this.sfx('win');
+          await this.bmsg(`${startEnemy.name}を たおした！`, 1000);
+        }
+      } else if (res.finished?.defeated) {
+        b.shake = 360;
+        this.sfx('damage');
+        await this.bmsg(`${this.save.name}は 力尽きてしまった……`, 1200);
+      }
+    }
+
+    await this.fadeTo(1);
+    this.battle = null;
+    this.mode = 'field';
+    await this.fadeTo(0);
+    return { view, paused, finished };
+  }
+
   async shop() {
     for (;;) {
       const srvShop = `サーバーショップ（${this.o.currencyName}）`;
@@ -3779,7 +4256,7 @@ export class Game {
     const maxmp = pv ? pv.maxmp : st!.maxmp;
     drawWindow(ctx, 16, 12, W - 32, 72);
     text(ctx, `${pv ? pv.name : this.save.name}`, 36, 24, '#ffffff', 20);
-    text(ctx, pv ? '闘技場' : `Lv ${this.save.lv}`, 36, 52, '#c9b8ff', 16);
+    text(ctx, b.hudLabel ?? (pv ? '闘技場' : `Lv ${this.save.lv}`), 36, 52, '#c9b8ff', 16);
     text(ctx, `HP ${hp}/${maxhp}`, 210, 24, hp < maxhp * 0.3 ? '#ff8a8a' : '#ffffff', 18);
     bar(ctx, 210, 52, 180, 10, hp / maxhp, hp < maxhp * 0.3 ? '#e85a5a' : '#5ad07a');
     text(ctx, `MP ${mp}/${maxmp}`, 420, 24, '#ffffff', 18);

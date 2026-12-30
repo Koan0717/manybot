@@ -64,7 +64,44 @@ export function jstWeekKey(now: Date = new Date()): string {
   return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
-/** エンドコンテンツ用の戦闘ステータスを構築（実レベル・VC振り分け・装備4枠＋強化・派閥・習得魔法を全反映） */
+function toEndgameSpell(fs: FactionSkillSpec): PvpSpell {
+  return {
+    id: fs.id,
+    name: fs.name,
+    mp: fs.mp,
+    kind: fs.kind,
+    power: fs.power,
+    color: fs.color,
+    hybrid: fs.hybrid,
+    atk_scale: fs.atk_scale,
+    mag_scale: fs.mag_scale,
+    def_scale: fs.def_scale,
+    pct_hp: fs.pct_hp,
+    self_heal_pct: fs.self_heal_pct,
+    self_buff: fs.self_buff,
+    debuff: fs.debuff,
+  };
+}
+
+/** コロシアム・レイド AI の攻撃魔法優先度スコア */
+export function estimateAttackSpellScore(
+  sp: PvpSpell,
+  fighter: Pick<EndgameFighter, 'atk' | 'mag'>,
+  targetDef: number,
+  defaultMagScale = 0.7
+): number {
+  const base = sp.hybrid
+    ? sp.power + fighter.atk * (sp.atk_scale ?? 0.6) + fighter.mag * (sp.mag_scale ?? 0.6) - targetDef * (sp.def_scale ?? 0.35)
+    : sp.power + fighter.mag * (sp.mag_scale ?? defaultMagScale) - targetDef * (sp.def_scale ?? 0.25);
+  return base + (sp.pct_hp ? 40 : 0);
+}
+
+/** コロシアム・レイド AI の回復魔法優先度スコア */
+export function estimateHealSpellScore(sp: PvpSpell, fighter: Pick<EndgameFighter, 'maxhp' | 'mag'>): number {
+  return sp.power + fighter.mag * 0.6 + (sp.self_heal_pct ? fighter.maxhp * sp.self_heal_pct : 0);
+}
+
+/** エンドコンテンツ用の戦闘ステータスを構築（実レベル・VC振り分け・装備4枠＋強化・派閥・習得魔法・派閥レベル魔法を全反映） */
 export function buildEndgameFighter(p: {
   user_id: string;
   name: string;
@@ -76,6 +113,7 @@ export function buildEndgameFighter(p: {
   heal_rate?: number;
   faction?: RpgFactionState;
   faction_skill?: FactionSkillSpec | null;
+  faction_spells?: FactionSkillSpec[];
   endure_once?: boolean;
   first_strike_bonus?: number;
 }): EndgameFighter {
@@ -91,24 +129,12 @@ export function buildEndgameFighter(p: {
     if (spells.some((x) => x.id === l.id)) continue;
     spells.push({ id: l.id, name: l.name, mp: l.mp, kind: l.kind, power: l.power, color: l.color });
   }
-  if (p.faction_skill) {
-    const fs = p.faction_skill;
-    spells.push({
-      id: fs.id,
-      name: fs.name,
-      mp: fs.mp,
-      kind: fs.kind,
-      power: fs.power,
-      color: fs.color,
-      hybrid: fs.hybrid,
-      atk_scale: fs.atk_scale,
-      mag_scale: fs.mag_scale,
-      def_scale: fs.def_scale,
-      pct_hp: fs.pct_hp,
-      self_heal_pct: fs.self_heal_pct,
-      self_buff: fs.self_buff,
-      debuff: fs.debuff,
-    });
+  if (p.faction_skill && !spells.some((x) => x.id === p.faction_skill!.id)) {
+    spells.push(toEndgameSpell(p.faction_skill));
+  }
+  for (const fs of p.faction_spells ?? []) {
+    if (spells.some((x) => x.id === fs.id)) continue;
+    spells.push(toEndgameSpell(fs));
   }
   return {
     user_id: p.user_id,

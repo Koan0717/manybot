@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildEndgameFighter } from './endgame';
+import { unlockedFactionSpells } from './factions';
 import { COLOSSEUM_RANKS, simulateColosseumMatch } from './colosseum';
 import { EMPTY_ALLOC } from './stats';
 
@@ -21,5 +22,22 @@ describe('魔導闘技場コロシアム (colosseum.ts)', () => {
     expect(res.win).toBe(true);
     expect(res.turns).toBeGreaterThan(0);
     expect(res.logs.length).toBeGreaterThan(1);
+  });
+
+  it('派閥レベル魔法を覚えていれば推定威力スコアで優先的に発動する', () => {
+    const fSpells = unlockedFactionSpells('fire', 130);
+    const topSpell = fSpells.find((s) => s.id === 'fac_fire_lv130')!;
+    const fighter = buildEndgameFighter({
+      user_id: '2',
+      name: '炎魔導',
+      attr: 'fire',
+      level: 130,
+      bonus: { ...EMPTY_ALLOC, atk: 30, def: 25, hp: 100, mag: 80 },
+      learned: [],
+      faction: 'fire',
+      faction_spells: fSpells,
+    });
+    const res = simulateColosseumMatch(fighter, COLOSSEUM_RANKS[5], 42);
+    expect(res.logs.some((l) => l.includes(topSpell.name))).toBe(true);
   });
 });

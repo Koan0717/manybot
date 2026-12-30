@@ -292,7 +292,7 @@ export default function RpgEndgame({
                     >
                       <Shield className="w-3.5 h-3.5" /> 防御
                     </button>
-                    {lab.spells.slice(0, 5).map((sp) => (
+                    {lab.spells.map((sp) => (
                       <button
                         key={sp.id}
                         disabled={busy || lab.run!.mp < sp.mp}
