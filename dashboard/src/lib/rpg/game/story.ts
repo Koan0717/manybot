@@ -641,7 +641,7 @@ export async function runSign(g: Game, id: string) {
     return;
   }
   if (id === 'gate_south') {
-    await g.say('【道標】\n北：エリシア魔法学院 正門\n南：門前町エリシア・蒼霧の森・古の迷宮');
+    await g.say('【道標】\n北：エリシア魔法学院 正門\n西：試験の迷宮　東：蒼霧の森\n南：門前町エリシア・古の迷宮（無限迷宮）');
     return;
   }
   if (id === 'town_sign') {

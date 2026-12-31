@@ -19,7 +19,7 @@ import {
 } from './data';
 import { Dir, LOOKS, MAPS, MapDef, NpcDef, respawnPoint } from './maps';
 import { runNpc, runSign, runOpening } from './story';
-import { renderMap, type RenderedMap } from './mapRender';
+import { BUILDING_SPRITES, calcBuildingDrawRect, getBuildingSpriteImage, getMapBackgroundImage, preloadBuildingSprites, renderMap, type RenderedMap } from './mapRender';
 import {
   buildCustomSprite,
   calcBattleEnemySize,
@@ -1441,6 +1441,7 @@ export class Game {
 
   private loadMap(id: string, x: number, y: number, dir: Dir) {
     this.map = MAPS[id] ?? MAPS.gate;
+    preloadBuildingSprites(this.map.id);
     let r = this.renderedMaps.get(this.map.id);
     if (!r) {
       r = renderMap(this.map, this.tiles);
@@ -1633,8 +1634,8 @@ export class Game {
       armor: 'uniform',
       extra_spells: [],
       map: 'gate',
-      x: 10,
-      y: 17,
+      x: 11,
+      y: 15,
       dir: 3,
       chapter: 0,
       flags: [],
@@ -1646,7 +1647,7 @@ export class Game {
     this.fullHeal();
     await this.fadeTo(1);
     this.mode = 'field';
-    this.loadMap('gate', 10, 17, 3);
+    this.loadMap('gate', 11, 15, 3);
     await this.fadeTo(0);
     this.busy = true;
     try {
@@ -5441,7 +5442,17 @@ export class Game {
     const frame = Math.floor(this.time / 500) % 2;
     const rm = this.rendered!;
     ctx.imageSmoothingEnabled = false;
-    this.drawMapLayer(ctx, rm.base[frame], cx, cy);
+    const bgImg = getMapBackgroundImage(this.map.id);
+    if (bgImg && bgImg.naturalWidth > 0 && bgImg.naturalHeight > 0) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bgImg, -cx, -cy, this.map.tiles[0].length * T, this.map.tiles.length * T);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = false;
+    } else {
+      this.drawMapLayer(ctx, rm.base[frame], cx, cy);
+    }
     // 宝箱
     for (const c of this.map.chests) {
       const img = this.hasFlag(`chest_${c.id}`) ? this.objects.chest_open : this.objects.chest;
@@ -5461,10 +5472,38 @@ export class Game {
         ctx.fillRect(gx + T / 2 - 2, gy + T / 2 - 2, 4, 4);
       }
     }
-    // キャラ（下にいるものを手前に）
-    const actors = [...this.npcs, this.player].sort((a, b) => this.actorY(a) - this.actorY(b));
-    for (const a of actors) this.drawActor(ctx, a, cx, cy);
-    this.drawMapLayer(ctx, rm.over, cx, cy);
+    // 建物スプライト＋キャラ（下にいるものを手前に描く）
+    const buildings = BUILDING_SPRITES[this.map.id] ?? [];
+    const drawables: Array<
+      | { sortY: number; kind: 'actor'; actor: Actor }
+      | { sortY: number; kind: 'building'; building: (typeof buildings)[number] }
+    > = [
+      ...[...this.npcs, this.player].map((actor) => ({ sortY: this.actorY(actor), kind: 'actor' as const, actor })),
+      ...buildings.map((building) => ({ sortY: building.y + building.h - 1.5, kind: 'building' as const, building })),
+    ];
+    drawables.sort((a, b) => a.sortY - b.sortY);
+    for (const item of drawables) {
+      if (item.kind === 'actor') {
+        this.drawActor(ctx, item.actor, cx, cy);
+      } else {
+        const b = item.building;
+        const img = getBuildingSpriteImage(b.src);
+        if (!img || img.naturalWidth <= 0 || img.naturalHeight <= 0) continue;
+        const { dx, dy, dw, dh } = calcBuildingDrawRect(b, img.naturalWidth, img.naturalHeight, T);
+        // 建物本体の真下だけにごく柔らかい接地影
+        ctx.fillStyle = 'rgba(16, 12, 24, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(dx + dw * 0.5 - cx, (b.y + b.h) * T - cy - 2, dw * 0.42, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, dx - cx, dy - cy, dw, dh);
+        ctx.restore();
+        ctx.imageSmoothingEnabled = false;
+      }
+    }
+    if (!bgImg) this.drawMapLayer(ctx, rm.over, cx, cy);
     this.drawAtmosphere(ctx, cx, cy);
     // 学院祭の飾り
     if (this.map.id === 'campus' && this.save.chapter === 2) this.drawFestival(ctx, cx, cy);
