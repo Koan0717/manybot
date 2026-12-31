@@ -406,17 +406,30 @@ export default function RpgSettingsPage() {
         <p className="font-tech text-xs text-zinc-500 mb-4">
           ストーリー第3章クリア後に解放されるダンジョンです。1〜4階層は分岐（戦闘・宝箱・罠・泉）、5階層ごとに守護ボスが登場します。
         </p>
-        <label className="block max-w-xs">
-          <span className="font-tech text-xs text-zinc-400">無限迷宮に1日に挑める回数（0〜50、0 で無制限）</span>
-          <input
-            type="number"
-            min={0}
-            max={50}
-            className={input}
-            value={s.labyrinth_daily_limit}
-            onChange={(e) => set('labyrinth_daily_limit', Number(e.target.value))}
-          />
-        </label>
+        <div className="grid sm:grid-cols-2 gap-4 max-w-2xl">
+          <label className="block">
+            <span className="font-tech text-xs text-zinc-400">無限迷宮に1日に挑める回数（0〜50、0 で無制限）</span>
+            <input
+              type="number"
+              min={0}
+              max={50}
+              className={input}
+              value={s.labyrinth_daily_limit}
+              onChange={(e) => set('labyrinth_daily_limit', Number(e.target.value))}
+            />
+          </label>
+          <label className="block">
+            <span className="font-tech text-xs text-zinc-400">討伐戦レイド クリア目標の合計討伐回数（1〜10000）</span>
+            <input
+              type="number"
+              min={1}
+              max={10000}
+              className={input}
+              value={s.raid_target_defeats}
+              onChange={(e) => set('raid_target_defeats', Number(e.target.value))}
+            />
+          </label>
+        </div>
       </Section>
 
       <Section icon={Sparkles} title="エンドコンテンツ公開・伝説武具の精錬設定">
