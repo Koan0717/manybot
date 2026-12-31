@@ -6,9 +6,10 @@ import EventCalendar from '@/components/EventCalendar';
 import { memberFetch } from '@/lib/memberClient';
 import type { GuildEvent, GuildEventInput } from '@/lib/events';
 
-/** メンバー画面（アクティビティ）のイベンター用カレンダー */
+/** メンバー画面（アクティビティ）のイベント開催日程タブ */
 export default function EventerTab({ guildId }: { guildId: string }) {
   const [events, setEvents] = useState<GuildEvent[]>([]);
+  const [canEdit, setCanEdit] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -17,6 +18,7 @@ export default function EventerTab({ guildId }: { guildId: string }) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'イベントを取得できませんでした');
       setEvents(data.events ?? []);
+      setCanEdit(data.can_edit === true);
     } catch (e: any) {
       toast.error(e.message || 'イベントを取得できませんでした');
     } finally {
@@ -65,5 +67,14 @@ export default function EventerTab({ guildId }: { guildId: string }) {
     toast.success('イベントを削除しました');
   };
 
-  return <EventCalendar events={events} loading={loading} onCreate={handleCreate} onUpdate={handleUpdate} onDelete={handleDelete} />;
+  return (
+    <EventCalendar
+      events={events}
+      loading={loading}
+      readOnly={!canEdit}
+      onCreate={handleCreate}
+      onUpdate={handleUpdate}
+      onDelete={handleDelete}
+    />
+  );
 }
