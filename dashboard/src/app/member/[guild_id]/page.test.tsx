@@ -38,6 +38,7 @@ vi.mock('./Gacha', () => stub('Gacha'));
 vi.mock('./Games', () => stub('Games'));
 vi.mock('./Minecraft', () => stub('Minecraft'));
 vi.mock('./ApiSettings', () => stub('ApiSettings'));
+vi.mock('./MusicPlayer', () => stub('MusicPlayer'));
 
 import MemberGuildPage from './page';
 
@@ -213,5 +214,22 @@ describe('メンバー画面', () => {
     render(<MemberGuildPage />);
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
     expect(router.replace.mock.calls[0][0]).toMatch(/^\/login/);
+  });
+
+  it('音楽タブは allowed: false のとき隠れ、allowed: true のとき表示されて開ける', async () => {
+    routes({ 'GET /api/member/guilds/55/music': () => ({ json: { allowed: false } }) });
+    const denied = await renderPage();
+    expect(navLabels(denied.container)).not.toContain('音楽');
+    denied.unmount();
+
+    routes({
+      'GET /api/member/guilds/55/music': () => ({
+        json: { allowed: true, state: { connected: false }, playlists: [], bot_online: true, server_time: '2026-12-31T12:00:00Z' },
+      }),
+    });
+    const allowed = await renderPage();
+    await waitFor(() => expect(navLabels(allowed.container)).toContain('音楽'));
+    await openTab('音楽');
+    expect(await screen.findByText((_, el) => el?.getAttribute('data-stub') === 'MusicPlayer')).toBeTruthy();
   });
 });
