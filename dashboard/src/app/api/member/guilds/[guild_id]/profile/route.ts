@@ -107,7 +107,7 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
       // 昇格の表示（「@仮メンのロール → @準メンのロール」）に使う、基本・評価設定のロール
       role_settings: { new: tagsOf(kinds?.newIds), sub: tagsOf(kinds?.subIds), main: tagsOf(kinds?.mainIds) },
       can_manage_admin: managerFlags.isAdmin,
-      can_manage_shop: managerFlags.isShopManager,
+      can_manage_shop: managerFlags.isAdmin || isDiscordAdmin || managerFlags.isShopManager,
       can_manage_gambling: managerFlags.isGambleManager,
       can_manage_eventer: managerFlags.isAdmin || isDiscordAdmin || managerFlags.isEventManager,
       is_eventer: managerFlags.isAdmin || isDiscordAdmin || managerFlags.isEventManager || managerFlags.isEventEmployee,
