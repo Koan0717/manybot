@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getPool } from '@/lib/db';
 import { EVENTS_SCHEMA, formatEventRow, parseGuildEventInput } from '@/lib/events';
+import { loadEventerInviteSettings } from '@/lib/eventerInvites';
 import { requireGuildMember } from '@/lib/memberAuth';
 import { isGuildEventStaff } from '@/lib/memberAdmin';
+import { loadRoleKinds } from '@/lib/memberRoles';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,24 +16,36 @@ async function prepare(guildId: string) {
 
 /**
  * GET /api/member/guilds/[guild_id]/events
- * イベンター統括・従業員・運営管理者向けに、サーバーのイベントカレンダー一覧を返す。
+ * - イベンター統括・従業員・管理者は常に閲覧・編集可能（can_edit: true）
+ * - 一般公開がONの場合、評価落ち以外の一般メンバーは閲覧のみ可能（can_edit: false）
+ * - 評価落ちロール保持者・一般公開OFF時の一般メンバーには非表示（enabled: false）
  */
 export async function GET(request: Request, { params }: { params: { guild_id: string } }) {
   const access = await requireGuildMember(request, params.guild_id);
   if (!access.ok) return access.response;
   const { guildId, member } = access;
   try {
-    if (!(await isGuildEventStaff(guildId, member))) {
-      return NextResponse.json({ enabled: false, events: [] });
-    }
+    const isStaff = await isGuildEventStaff(guildId, member);
     const pool = await prepare(guildId);
+
+    if (!isStaff) {
+      const [settings, kinds] = await Promise.all([
+        loadEventerInviteSettings(pool, guildId).catch(() => ({ public_schedule_enabled: false })),
+        loadRoleKinds(pool, guildId).catch(() => null),
+      ]);
+      const isDowngraded = Boolean(kinds && member.roles.some((rid) => kinds.downgradeIds.has(rid)));
+      if (!settings.public_schedule_enabled || isDowngraded) {
+        return NextResponse.json({ enabled: false, can_edit: false, events: [] });
+      }
+    }
+
     const res = await pool.query(
       `SELECT id, guild_id, title, description, event_date, start_time, end_time, location, color, created_by, created_at, updated_at
        FROM guild_events WHERE guild_id = $1::bigint
        ORDER BY event_date ASC, start_time ASC, id ASC`,
       [guildId]
     );
-    return NextResponse.json({ enabled: true, events: res.rows.map(formatEventRow) });
+    return NextResponse.json({ enabled: true, can_edit: isStaff, events: res.rows.map(formatEventRow) });
   } catch (e) {
     console.error('[member/events] GET error:', e);
     return NextResponse.json({ error: 'イベントの取得に失敗しました' }, { status: 500 });

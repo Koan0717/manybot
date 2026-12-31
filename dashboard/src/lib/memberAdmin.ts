@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 import { getPool } from '@/lib/db';
-import type { DiscordGuildMember } from '@/lib/discordApi';
+import { fetchGuildRolesCached, fetchGuildSummaryCached, type DiscordGuildMember } from '@/lib/discordApi';
 import { idsFrom } from '@/lib/webAccess';
 
 async function readSetting(pool: Pool, guildId: string, sql: string, params: unknown[]): Promise<any | null> {
@@ -74,16 +74,41 @@ export async function getGuildManagerFlags(
   return { isAdmin, isShopManager, isGambleManager, isEventManager, isEventEmployee };
 }
 
+
+const ADMINISTRATOR_BIT = BigInt(1) << BigInt(3);
+
+/** Discordのサーバーオーナー、または管理者権限(ADMINISTRATOR)ロールを持っているか */
+export async function isDiscordGuildAdmin(guildId: string, member: DiscordGuildMember): Promise<boolean> {
+  try {
+    const [guild, roles] = await Promise.all([
+      fetchGuildSummaryCached(guildId),
+      fetchGuildRolesCached(guildId),
+    ]);
+    if (guild.owner_id && String(guild.owner_id) === String(member.user.id)) return true;
+    const held = new Set(member.roles);
+    return roles.some((r) => held.has(r.id) && r.permissions && (BigInt(r.permissions) & ADMINISTRATOR_BIT) === ADMINISTRATOR_BIT);
+  } catch (e) {
+    console.error('isDiscordGuildAdmin failed:', e);
+    return false;
+  }
+}
+
 export async function isGuildEventManager(guildId: string, member: DiscordGuildMember): Promise<boolean> {
   const pool = await getPool(guildId);
-  const { isAdmin, isEventManager } = await getGuildManagerFlags(pool, guildId, member);
-  return isAdmin || isEventManager;
+  const [{ isAdmin, isEventManager }, isDiscordAdmin] = await Promise.all([
+    getGuildManagerFlags(pool, guildId, member),
+    isDiscordGuildAdmin(guildId, member),
+  ]);
+  return isAdmin || isDiscordAdmin || isEventManager;
 }
 
 export async function isGuildEventStaff(guildId: string, member: DiscordGuildMember): Promise<boolean> {
   const pool = await getPool(guildId);
-  const { isAdmin, isEventManager, isEventEmployee } = await getGuildManagerFlags(pool, guildId, member);
-  return isAdmin || isEventManager || isEventEmployee;
+  const [{ isAdmin, isEventManager, isEventEmployee }, isDiscordAdmin] = await Promise.all([
+    getGuildManagerFlags(pool, guildId, member),
+    isDiscordGuildAdmin(guildId, member),
+  ]);
+  return isAdmin || isDiscordAdmin || isEventManager || isEventEmployee;
 }
 
 export async function isGuildShopManager(guildId: string, member: DiscordGuildMember): Promise<boolean> {

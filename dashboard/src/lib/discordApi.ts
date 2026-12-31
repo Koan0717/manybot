@@ -18,6 +18,7 @@ export interface DiscordGuildSummary {
   id: string;
   name: string;
   icon: string | null;
+  owner_id?: string;
 }
 
 export interface DiscordGuildMember {
@@ -34,6 +35,7 @@ export interface DiscordRole {
   color: number;
   position: number;
   managed?: boolean;
+  permissions?: string;
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

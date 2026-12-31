@@ -3,7 +3,8 @@ import { getPool } from '@/lib/db';
 import { DiscordRole, fetchGuildRolesCached, fetchGuildSummaryCached, memberAvatarUrl, memberDisplayName } from '@/lib/discordApi';
 import { requireGuildMember } from '@/lib/memberAuth';
 import { isBotTransferAllowed } from '@/lib/memberSettings';
-import { getGuildManagerFlags } from '@/lib/memberAdmin';
+import { getGuildManagerFlags, isDiscordGuildAdmin } from '@/lib/memberAdmin';
+import { loadEventerInviteSettings } from '@/lib/eventerInvites';
 import { getRoleGrantDates, getShopRoleSources, loadRoleKinds, roleKind } from '@/lib/memberRoles';
 
 export const dynamic = 'force-dynamic';
@@ -33,7 +34,7 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
 
   try {
     const pool = await getPool(guildId);
-    const [userRes, currencyRes, guild, roles, allowBotTransfer, managerFlags] = await Promise.all([
+    const [userRes, currencyRes, guild, roles, allowBotTransfer, managerFlags, isDiscordAdmin] = await Promise.all([
       pool.query('SELECT * FROM users WHERE guild_id = $1 AND user_id = $2', [guildId, session.discord_id]),
       pool.query("SELECT setting_value FROM bot_settings WHERE guild_id = $1 AND setting_key = 'CURRENCY_NAME'", [guildId]),
       fetchGuildSummaryCached(guildId),
@@ -43,6 +44,7 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
         console.error('getGuildManagerFlags failed:', e);
         return { isAdmin: false, isShopManager: false, isGambleManager: false, isEventManager: false, isEventEmployee: false };
       }),
+      isDiscordGuildAdmin(guildId, member),
     ]);
 
     const row = userRes.rows[0] ?? {};
@@ -52,7 +54,7 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
     const memberRoleIds = new Set(member.roles);
     const held = roles.filter((r) => memberRoleIds.has(r.id));
     // 付与日・種類（仮メン・準メン・本メン・評価落ち）。取れなくてもプロフィール自体は返す
-    const [kinds, dates, shopRoles] = await Promise.all([
+    const [kinds, dates, shopRoles, eventerSettings] = await Promise.all([
       loadRoleKinds(pool, guildId).catch((e) => {
         console.error('loadRoleKinds failed:', e);
         return null;
@@ -64,6 +66,10 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
       getShopRoleSources(pool, guildId, session.discord_id).catch((e) => {
         console.error('getShopRoleSources failed:', e);
         return new Map<string, { item_name: string; purchased_at: Date | null }>();
+      }),
+      loadEventerInviteSettings(pool, guildId).catch((e) => {
+        console.error('loadEventerInviteSettings failed:', e);
+        return { public_schedule_enabled: false };
       }),
     ]);
     const colorOf = (r: DiscordRole) => (r.color ? `#${r.color.toString(16).padStart(6, '0')}` : null);
@@ -103,8 +109,15 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
       can_manage_admin: managerFlags.isAdmin,
       can_manage_shop: managerFlags.isShopManager,
       can_manage_gambling: managerFlags.isGambleManager,
-      can_manage_eventer: managerFlags.isAdmin || managerFlags.isEventManager,
-      is_eventer: managerFlags.isAdmin || managerFlags.isEventManager || managerFlags.isEventEmployee,
+      can_manage_eventer: managerFlags.isAdmin || isDiscordAdmin || managerFlags.isEventManager,
+      is_eventer: managerFlags.isAdmin || isDiscordAdmin || managerFlags.isEventManager || managerFlags.isEventEmployee,
+      can_view_events:
+        managerFlags.isAdmin ||
+        isDiscordAdmin ||
+        managerFlags.isEventManager ||
+        managerFlags.isEventEmployee ||
+        (Boolean(eventerSettings.public_schedule_enabled) && !(kinds && member.roles.some((rid) => kinds.downgradeIds.has(rid)))),
+      can_edit_events: managerFlags.isAdmin || isDiscordAdmin || managerFlags.isEventManager || managerFlags.isEventEmployee,
     });
   } catch (error) {
     console.error('member profile error:', error);

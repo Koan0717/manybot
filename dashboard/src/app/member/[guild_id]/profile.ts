@@ -13,6 +13,8 @@ export interface Profile {
   can_manage_gambling?: boolean;
   can_manage_eventer?: boolean;
   is_eventer?: boolean;
+  can_view_events?: boolean;
+  can_edit_events?: boolean;
 }
 export type RoleKind = 'new' | 'sub' | 'main' | 'downgrade' | 'violator';
 export interface MemberRole {
