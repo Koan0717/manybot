@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { TILE_INFO } from './game/art';
 import { templateRows } from './game/chars';
 import { ENEMIES, EQUIPS, ITEMS, SPELLS, ATTRS } from './game/data';
+import { BUILDING_SPRITES, calcBuildingDrawRect } from './game/mapRender';
 import { MAPS, LOOKS, respawnPoint } from './game/maps';
 import {
   DEFAULT_RPG_SETTINGS,
@@ -149,6 +150,32 @@ describe('RPG のマップ', () => {
     expect(MAPS.abyss_dungeon.npcs.some((n) => n.id === 'labyrinth_keeper')).toBe(true);
     expect(MAPS.gate.signs.some((s) => s.id === 'gate_south')).toBe(true);
     expect(MAPS.town.signs.some((s) => s.id === 'town_sign')).toBe(true);
+  });
+
+  it('建物スプライト配置が画像ファイル・マップ範囲・入口ワープ・扉位置計算と整合している', () => {
+    const publicDir = path.resolve(process.cwd(), 'public');
+    for (const [mapId, list] of Object.entries(BUILDING_SPRITES)) {
+      const m = MAPS[mapId];
+      expect(m, mapId).toBeDefined();
+      const mapW = m.tiles[0].length;
+      const mapH = m.tiles.length;
+      for (const b of list) {
+        const imgPath = path.join(publicDir, b.src.replace(/^\/+/, ''));
+        expect(fs.existsSync(imgPath), `${mapId}: ${b.src}`).toBe(true);
+        expect(b.x, b.src).toBeGreaterThanOrEqual(0);
+        expect(b.y, b.src).toBeGreaterThanOrEqual(0);
+        expect(b.x + b.w, b.src).toBeLessThanOrEqual(mapW);
+        expect(b.y + b.h, b.src).toBeLessThanOrEqual(mapH);
+        const doorY = b.y + b.h - 1;
+        const doorCandidates = [Math.floor(b.doorX), Math.floor(b.doorX - 0.1)];
+        const hasWarp = m.warps.some((w) => w.y === doorY && doorCandidates.includes(w.x));
+        expect(hasWarp, `${mapId}: ${b.src} door (${b.doorX}, ${doorY})`).toBe(true);
+
+        const rect = calcBuildingDrawRect(b, 320, 320, 32);
+        const renderedDoorX = rect.dx + rect.dw * b.doorRatio;
+        expect(Math.abs(renderedDoorX - b.doorX * 32), b.src).toBeLessThanOrEqual(1);
+      }
+    }
   });
 });
 

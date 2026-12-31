@@ -84,7 +84,11 @@ function drawTree(c: C2D, x: number, y: number, seed: number, forest: boolean) {
 export function renderMap(map: MapDef, atlas: TileAtlas): RenderedMap {
   const h = map.tiles.length;
   const w = map.tiles[0].length;
-  const at = (x: number, y: number) => map.tiles[y]?.[x];
+  const buildings = BUILDING_SPRITES[map.id] ?? [];
+  const inBuilding = (x: number, y: number) => buildings.some((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
+  const rawAt = (x: number, y: number) => map.tiles[y]?.[x];
+  // 建物スプライトで差し替える領域は、草地として扱って旧屋根・壁・影・塔を描かない
+  const at = (x: number, y: number) => (inBuilding(x, y) ? '.' : rawAt(x, y));
   const forest = map.bg === 'forest';
   const lights: RenderedMap['lights'] = [];
   const base: HTMLCanvasElement[] = [];
@@ -134,10 +138,11 @@ export function renderMap(map: MapDef, atlas: TileAtlas): RenderedMap {
         const r = rng(x * 92821 + y * 4111 + 7);
         const n = [at(x, y - 1), at(x + 1, y), at(x, y + 1), at(x - 1, y)]; // 上右下左
 
-        // 道・土: となりが草なら、草がはみ出したふちにする
+        // 道・土: となりが草なら、草がはみ出したふちにする（建物の入口扉の直下は除く）
         if (PATHY.has(ch) && ch !== 'F') {
           n.forEach((nb, side) => {
             if (!nb || !GRASSY.has(nb)) return;
+            if (side === 0 && (rawAt(x, y - 1) === 'D' || rawAt(x, y - 1) === 'E')) return;
             const g = grassColors(nb, forest);
             for (let i = 0; i < TILE; i++) {
               const d = 1 + Math.floor(r() * 2.2);
@@ -286,7 +291,6 @@ export function renderMap(map: MapDef, atlas: TileAtlas): RenderedMap {
       else if (ch === 'w' && map.dark) lights.push({ x: x + 0.5, y: y + 0.5, color: '180,200,255', r: 2.4, flicker: false });
     }
   }
-  applyBuildingSprites(map.id, base);
   return { base, over, lights };
 }
 
@@ -432,118 +436,84 @@ function drawTower(c: C2D, X: number, Y: number, w: number, h: number, clock: bo
 
 // ───────────── 建物スプライト差し替え ─────────────
 
-interface BuildingPlacement {
+export interface BuildingPlacement {
   src: string;
-  /** 左上のタイル座標 */
+  /** 左上のタイル座標（当たり判定フットプリント） */
   x: number;
   y: number;
-  /** タイル単位の幅・高さ（元の屋根〜壁・扉の領域） */
+  /** タイル単位の幅・高さ（当たり判定フットプリント） */
   w: number;
   h: number;
-  /** 屋根・尖塔が上にはみ出してよい最大ピクセル数 */
-  padTop?: number;
+  /** 描画高さ（タイル単位、縦横比維持） */
+  drawH: number;
+  /** マップ上の扉（ワープ）のタイルX中心座標 */
+  doorX: number;
+  /** PNG画像内の扉中心の横比率（0.0〜1.0） */
+  doorRatio: number;
+  /** 底辺の微調整（タイル単位、階段が道に自然に乗るオフセット） */
+  bottomOffset?: number;
 }
 
 /** マップIDごとの建物スプライト配置（Door/Warp/NPC/当たり判定は maps.ts のまま維持） */
 export const BUILDING_SPRITES: Record<string, BuildingPlacement[]> = {
   campus: [
-    { src: '/rpg/buildings/academy_main_hall.png', x: 9, y: 1, w: 12, h: 4, padTop: 16 },
-    { src: '/rpg/buildings/academy_clock_tower.png', x: 23, y: 1, w: 5, h: 4, padTop: 16 },
-    { src: '/rpg/buildings/academy_library.png', x: 2, y: 3, w: 7, h: 4, padTop: 18 },
-    { src: '/rpg/buildings/academy_dormitory.png', x: 21, y: 9, w: 7, h: 4, padTop: 14 },
-    { src: '/rpg/buildings/academy_alchemy_lab.png', x: 2, y: 13, w: 7, h: 4, padTop: 14 },
-    { src: '/rpg/buildings/academy_training_hall.png', x: 20, y: 15, w: 8, h: 4, padTop: 14 },
+    { src: '/rpg/buildings/academy_main_hall.png', x: 12, y: 1, w: 6, h: 4, drawH: 5.2, doorX: 15.0, doorRatio: 0.5, bottomOffset: 0.25 },
+    { src: '/rpg/buildings/academy_clock_tower.png', x: 24, y: 1, w: 3, h: 4, drawH: 5.1, doorX: 25.5, doorRatio: 0.5, bottomOffset: 0.15 },
+    { src: '/rpg/buildings/academy_library.png', x: 3, y: 3, w: 5, h: 4, drawH: 5.2, doorX: 5.5, doorRatio: 0.5, bottomOffset: 0.2 },
+    { src: '/rpg/buildings/academy_dormitory.png', x: 23, y: 9, w: 5, h: 4, drawH: 4.8, doorX: 24.5, doorRatio: 0.27, bottomOffset: 0.15 },
+    { src: '/rpg/buildings/academy_alchemy_lab.png', x: 2, y: 13, w: 5, h: 4, drawH: 4.9, doorX: 5.5, doorRatio: 0.72, bottomOffset: 0.15 },
+    { src: '/rpg/buildings/academy_training_hall.png', x: 21, y: 15, w: 6, h: 4, drawH: 5.2, doorX: 23.5, doorRatio: 0.41, bottomOffset: 0.15 },
   ],
   town: [
-    { src: '/rpg/buildings/village_inn.png', x: 2, y: 3, w: 8, h: 4, padTop: 14 },
-    { src: '/rpg/buildings/village_item_shop.png', x: 20, y: 3, w: 8, h: 4, padTop: 14 },
-    { src: '/rpg/buildings/village_guildhall.png', x: 2, y: 13, w: 8, h: 4, padTop: 18 },
-    { src: '/rpg/buildings/village_forge.png', x: 20, y: 13, w: 8, h: 4, padTop: 14 },
+    { src: '/rpg/buildings/village_inn.png', x: 2, y: 3, w: 5, h: 4, drawH: 5.0, doorX: 5.5, doorRatio: 0.65, bottomOffset: 0.15 },
+    { src: '/rpg/buildings/village_item_shop.png', x: 21, y: 3, w: 6, h: 4, drawH: 4.8, doorX: 24.5, doorRatio: 0.6, bottomOffset: 0.15 },
+    { src: '/rpg/buildings/village_guildhall.png', x: 3, y: 13, w: 5, h: 4, drawH: 5.4, doorX: 5.5, doorRatio: 0.5, bottomOffset: 0.25 },
+    { src: '/rpg/buildings/village_forge.png', x: 22, y: 13, w: 5, h: 4, drawH: 5.1, doorX: 24.5, doorRatio: 0.45, bottomOffset: 0.15 },
   ],
 };
 
+/** 建物スプライトの画面描画矩形（ワールドピクセル座標・縦横比維持・扉位置揃え） */
+export function calcBuildingDrawRect(
+  b: BuildingPlacement,
+  imgW: number,
+  imgH: number,
+  tilePx: number
+): { dx: number; dy: number; dw: number; dh: number } {
+  const dh = Math.round(b.drawH * tilePx);
+  const dw = Math.round(dh * (imgW / Math.max(1, imgH)));
+  const dx = Math.round(b.doorX * tilePx - dw * b.doorRatio);
+  const dy = Math.round((b.y + b.h + (b.bottomOffset ?? 0)) * tilePx - dh);
+  return { dx, dy, dw, dh };
+}
+
 const buildingImgCache = new Map<string, HTMLImageElement | null>();
-const buildingWaiters = new Map<string, Array<(img: HTMLImageElement) => void>>();
+const buildingLoading = new Set<string>();
 
-function getBuildingImage(src: string, onLoad: (img: HTMLImageElement) => void) {
-  if (typeof Image === 'undefined') return;
+/** 建物PNGをキャッシュから取得する（未読み込みなら読み込み開始して null を返す） */
+export function getBuildingSpriteImage(src: string): HTMLImageElement | null {
+  if (typeof Image === 'undefined') return null;
   const cached = buildingImgCache.get(src);
-  if (cached) {
-    onLoad(cached);
-    return;
+  if (cached !== undefined) return cached;
+  if (!buildingLoading.has(src)) {
+    buildingLoading.add(src);
+    const img = new Image();
+    img.onload = () => {
+      buildingImgCache.set(src, img);
+      buildingLoading.delete(src);
+    };
+    img.onerror = () => {
+      buildingImgCache.set(src, null);
+      buildingLoading.delete(src);
+    };
+    img.src = src;
   }
-  if (cached === null) return;
-  const list = buildingWaiters.get(src);
-  if (list) {
-    list.push(onLoad);
-    return;
-  }
-  buildingWaiters.set(src, [onLoad]);
-  const img = new Image();
-  img.onload = () => {
-    buildingImgCache.set(src, img);
-    const cbs = buildingWaiters.get(src) || [];
-    buildingWaiters.delete(src);
-    for (const cb of cbs) cb(img);
-  };
-  img.onerror = () => {
-    buildingImgCache.set(src, null);
-    buildingWaiters.delete(src);
-  };
-  img.src = src;
+  return null;
 }
 
-function drawBuildingSprite(cv: HTMLCanvasElement, b: BuildingPlacement, img: HTMLImageElement) {
-  const c = cv.getContext('2d');
-  if (!c || img.naturalWidth <= 0 || img.naturalHeight <= 0) return;
-
-  const px = b.x * TILE;
-  const py = b.y * TILE;
-  const pw = b.w * TILE;
-  const ph = b.h * TILE;
-
-  // 元の赤屋根・壁を草地でならしてから透過PNGを重ねる
-  const g = grassColors('.', false);
-  const r = rng(b.x * 97 + b.y * 193);
-  rect(c, px, py, pw, ph, g.base);
-  for (let ty = py; ty < py + ph; ty += 4) {
-    for (let tx = px; tx < px + pw; tx += 4) {
-      const v = r();
-      if (v < 0.16) rect(c, tx, ty, 2, 1, g.dark);
-      else if (v > 0.86) rect(c, tx, ty, 2, 1, g.light);
-    }
-  }
-
-  // 足元のやわらかい接地影
-  c.fillStyle = 'rgba(16, 12, 24, 0.24)';
-  c.beginPath();
-  c.ellipse(px + pw / 2, py + ph - 1, pw * 0.44, 4, 0, 0, Math.PI * 2);
-  c.fill();
-
-  // 縦横比を保って配置（底辺を扉の列の下端に揃える）
-  const bottom = py + ph;
-  const topLimit = Math.max(0, py - (b.padTop ?? 14));
-  const maxW = pw + 12;
-  const maxH = bottom - topLimit;
-  const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
-  const dw = Math.round(img.naturalWidth * scale);
-  const dh = Math.round(img.naturalHeight * scale);
-  const dx = Math.round(px + (pw - dw) / 2);
-  const dy = Math.round(bottom - dh);
-
-  c.save();
-  c.imageSmoothingEnabled = true;
-  c.imageSmoothingQuality = 'high';
-  c.drawImage(img, dx, dy, dw, dh);
-  c.restore();
-}
-
-function applyBuildingSprites(mapId: string, base: HTMLCanvasElement[]) {
-  const list = BUILDING_SPRITES[mapId];
-  if (!list || list.length === 0) return;
-  for (const b of list) {
-    getBuildingImage(b.src, (img) => {
-      for (const cv of base) drawBuildingSprite(cv, b, img);
-    });
+/** 建物PNGを事前読み込みする（mapId 未指定時は全マップ分） */
+export function preloadBuildingSprites(mapId?: string) {
+  const lists = mapId ? [BUILDING_SPRITES[mapId] ?? []] : Object.values(BUILDING_SPRITES);
+  for (const list of lists) {
+    for (const b of list) getBuildingSpriteImage(b.src);
   }
 }
