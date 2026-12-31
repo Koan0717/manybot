@@ -220,3 +220,20 @@ async def ranking(guild_id: int) -> list[dict]:
             guild_id,
         )
     return [{k: r[k] for k in ("inviter_id", "count", "male", "female", "other", "days")} for r in rows]
+
+
+async def count_by_gender(guild_id: int) -> dict:
+    """サーバー全体の成立済み招待数を男女別に集計して返す。"""
+    p = await ensure_schema(guild_id)
+    async with p.acquire() as conn:
+        row = await conn.fetchrow(
+            '''SELECT COUNT(*) AS total,
+                 COUNT(*) FILTER (WHERE gender = 'male') AS male,
+                 COUNT(*) FILTER (WHERE gender = 'female') AS female,
+                 COUNT(*) FILTER (WHERE gender IS DISTINCT FROM 'male' AND gender IS DISTINCT FROM 'female') AS other
+               FROM referrals WHERE guild_id = $1 AND status = 'established' ''',
+            guild_id,
+        )
+    if not row:
+        return {"total": 0, "male": 0, "female": 0, "other": 0}
+    return {k: int(row[k] or 0) for k in ("total", "male", "female", "other")}

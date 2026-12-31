@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Crown, Dices, Gamepad2, Gift, KeyRound, Loader2, Music, Send, ShoppingBag, Sparkles, User, Wrench, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Crown, Dices, Gamepad2, Gift, KeyRound, Loader2, Music, Send, ShoppingBag, Sparkles, User, Wrench, X } from 'lucide-react';
 import Casino, { CasinoInfo } from './Casino';
 import Shop, { ShopInfo } from './Shop';
 import Gacha, { GachaInfo } from './Gacha';
@@ -11,12 +11,13 @@ import ApiSettings, { ApiNotifyInfo } from './ApiSettings';
 import MusicPlayer, { MusicInitialInfo } from './MusicPlayer';
 import RpgTab, { RpgInfo } from './RpgTab';
 import RpgStaff from './RpgStaff';
+import EventerTab from './Eventer';
 import ProfileTab from './ProfileTab';
 import RolesTab from './Roles';
 import TransferPanel from './Transfer';
 import type { Profile } from './profile';
 import { guildIconUrl, keepMemberSessionAlive, loadMemberState, memberFetch, getActivityContext } from '@/lib/memberClient';
-type Tab = 'profile' | 'transfer' | 'casino' | 'shop' | 'gacha' | 'games' | 'rpg' | 'staff' | 'roles' | 'api' | 'music';
+type Tab = 'profile' | 'transfer' | 'casino' | 'shop' | 'gacha' | 'games' | 'rpg' | 'staff' | 'eventer' | 'roles' | 'api' | 'music';
 const TABS: { key: Tab; label: string; icon: typeof User }[] = [
   { key: 'profile', label: 'プロフィール', icon: User },
   { key: 'transfer', label: '送金', icon: Send },
@@ -26,6 +27,7 @@ const TABS: { key: Tab; label: string; icon: typeof User }[] = [
   { key: 'games', label: 'ゲーム', icon: Gamepad2 },
   { key: 'rpg', label: 'RPG', icon: Sparkles },
   { key: 'staff', label: 'ショップ管理', icon: Wrench },
+  { key: 'eventer', label: 'イベンター', icon: CalendarDays },
   { key: 'roles', label: '役職', icon: Crown },
   { key: 'api', label: 'API設定', icon: KeyRound },
   { key: 'music', label: '音楽', icon: Music },
@@ -190,6 +192,7 @@ export default function MemberGuildPage() {
       (t.key !== 'games' || games) &&
       (t.key !== 'rpg' || rpg) &&
       (t.key !== 'staff' || rpg?.staff_role) &&
+      (t.key !== 'eventer' || profile?.is_eventer) &&
       (t.key !== 'api' || apiNotify) &&
       (t.key !== 'music' || music)
   );
@@ -338,6 +341,8 @@ export default function MemberGuildPage() {
           />
         ) : tab === 'staff' && rpg?.staff_role ? (
           <RpgStaff key={guildId} guildId={guildId} currencyName={rpg.currency_name} />
+        ) : tab === 'eventer' && profile?.is_eventer ? (
+          <EventerTab key={guildId} guildId={guildId} />
         ) : tab === 'api' && apiNotify ? (
           <ApiSettings guildId={guildId} info={apiNotify} onChange={setApiNotify} />
         ) : tab === 'music' && music ? (

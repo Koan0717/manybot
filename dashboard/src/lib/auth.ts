@@ -13,7 +13,7 @@ const jwtSecret = new TextEncoder().encode(jwtSecretStr);
 export interface SessionPayload {
   username: string;
   /** circle: サークル用サーバーの一般メンバー（そのサーバーのサークル報告書だけ使える。Discordログインから発行） */
-  role: 'admin' | 'shop' | 'gambling' | 'subadmin' | 'botadmin' | 'circle';
+  role: 'admin' | 'shop' | 'gambling' | 'eventer' | 'subadmin' | 'botadmin' | 'circle';
   guild_id?: string;
   bot_id?: string;
   /** Discordログインから運営ロールで入ったサブアドミン（そのときのDiscord ID） */
@@ -61,7 +61,7 @@ export async function validateCredentials(username: string, password: string): P
       if (match) {
         return {
           username: user.username,
-          role: user.role as 'admin' | 'shop' | 'gambling' | 'subadmin' | 'botadmin',
+          role: user.role as 'admin' | 'shop' | 'gambling' | 'eventer' | 'subadmin' | 'botadmin',
           guild_id: user.guild_id,
           bot_id: user.bot_id,
         };

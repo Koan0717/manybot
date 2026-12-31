@@ -120,9 +120,9 @@ export const MAPS: Record<string, MapDef> = {
       'WWWWWWWWWWW==WWWWWWWWWWW',
     ],
     npcs: [
-      { id: 'examiner', x: 13, y: 8, look: 'examiner', dir: 0 },
+      { id: 'examiner', x: 14, y: 8, look: 'examiner', dir: 0 },
       { id: 'applicant', x: 8, y: 12, look: 'applicant', dir: 2, cond: ch(0, 0) },
-      { id: 'gate_guard', x: 10, y: 8, look: 'student_d', dir: 0, cond: ch(1) },
+      { id: 'gate_guard', x: 9, y: 8, look: 'student_d', dir: 0, cond: ch(1) },
     ],
     warps: [
       {
