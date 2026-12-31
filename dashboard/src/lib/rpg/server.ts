@@ -105,6 +105,8 @@ async function isRpgSchemaReady(pool: Pool): Promise<boolean> {
         (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'rpg_labyrinth_state' AND column_name = ANY($11::text[])) = $12
         AND
         (SELECT COUNT(*)::int FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'rpg_colosseum_progress' AND column_name = ANY($13::text[])) = $14
+        AND
+        EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'rpg_raids' AND column_name = 'defeat_count')
       AS ready`,
       [
         RPG_TABLES,
