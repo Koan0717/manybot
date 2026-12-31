@@ -486,6 +486,11 @@ export function calcBuildingDrawRect(
   return { dx, dy, dw, dh };
 }
 
+/** マップ全体の全面背景画像（タイル背景の代わりにネイティブ解像度で描く） */
+export const MAP_BACKGROUNDS: Record<string, string> = {
+  gate: '/rpg/maps/gate_plaza.jpg',
+};
+
 const buildingImgCache = new Map<string, HTMLImageElement | null>();
 const buildingLoading = new Set<string>();
 
@@ -510,10 +515,22 @@ export function getBuildingSpriteImage(src: string): HTMLImageElement | null {
   return null;
 }
 
-/** 建物PNGを事前読み込みする（mapId 未指定時は全マップ分） */
+/** マップの全面背景画像をキャッシュから取得する */
+export function getMapBackgroundImage(mapId: string): HTMLImageElement | null {
+  const src = MAP_BACKGROUNDS[mapId];
+  return src ? getBuildingSpriteImage(src) : null;
+}
+
+/** 建物PNG・全面背景画像を事前読み込みする（mapId 未指定時は全マップ分） */
 export function preloadBuildingSprites(mapId?: string) {
   const lists = mapId ? [BUILDING_SPRITES[mapId] ?? []] : Object.values(BUILDING_SPRITES);
   for (const list of lists) {
     for (const b of list) getBuildingSpriteImage(b.src);
+  }
+  if (mapId) {
+    const bg = MAP_BACKGROUNDS[mapId];
+    if (bg) getBuildingSpriteImage(bg);
+  } else {
+    for (const bg of Object.values(MAP_BACKGROUNDS)) getBuildingSpriteImage(bg);
   }
 }

@@ -19,7 +19,7 @@ import {
 } from './data';
 import { Dir, LOOKS, MAPS, MapDef, NpcDef, respawnPoint } from './maps';
 import { runNpc, runSign, runOpening } from './story';
-import { BUILDING_SPRITES, calcBuildingDrawRect, getBuildingSpriteImage, preloadBuildingSprites, renderMap, type RenderedMap } from './mapRender';
+import { BUILDING_SPRITES, calcBuildingDrawRect, getBuildingSpriteImage, getMapBackgroundImage, preloadBuildingSprites, renderMap, type RenderedMap } from './mapRender';
 import {
   buildCustomSprite,
   calcBattleEnemySize,
@@ -1634,8 +1634,8 @@ export class Game {
       armor: 'uniform',
       extra_spells: [],
       map: 'gate',
-      x: 10,
-      y: 17,
+      x: 11,
+      y: 15,
       dir: 3,
       chapter: 0,
       flags: [],
@@ -1647,7 +1647,7 @@ export class Game {
     this.fullHeal();
     await this.fadeTo(1);
     this.mode = 'field';
-    this.loadMap('gate', 10, 17, 3);
+    this.loadMap('gate', 11, 15, 3);
     await this.fadeTo(0);
     this.busy = true;
     try {
@@ -5442,7 +5442,17 @@ export class Game {
     const frame = Math.floor(this.time / 500) % 2;
     const rm = this.rendered!;
     ctx.imageSmoothingEnabled = false;
-    this.drawMapLayer(ctx, rm.base[frame], cx, cy);
+    const bgImg = getMapBackgroundImage(this.map.id);
+    if (bgImg && bgImg.naturalWidth > 0 && bgImg.naturalHeight > 0) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bgImg, -cx, -cy, this.map.tiles[0].length * T, this.map.tiles.length * T);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = false;
+    } else {
+      this.drawMapLayer(ctx, rm.base[frame], cx, cy);
+    }
     // 宝箱
     for (const c of this.map.chests) {
       const img = this.hasFlag(`chest_${c.id}`) ? this.objects.chest_open : this.objects.chest;
@@ -5493,7 +5503,7 @@ export class Game {
         ctx.imageSmoothingEnabled = false;
       }
     }
-    this.drawMapLayer(ctx, rm.over, cx, cy);
+    if (!bgImg) this.drawMapLayer(ctx, rm.over, cx, cy);
     this.drawAtmosphere(ctx, cx, cy);
     // 学院祭の飾り
     if (this.map.id === 'campus' && this.save.chapter === 2) this.drawFestival(ctx, cx, cy);

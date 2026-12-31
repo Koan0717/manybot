@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { TILE_INFO } from './game/art';
 import { templateRows } from './game/chars';
 import { ENEMIES, EQUIPS, ITEMS, SPELLS, ATTRS } from './game/data';
-import { BUILDING_SPRITES, calcBuildingDrawRect } from './game/mapRender';
+import { BUILDING_SPRITES, MAP_BACKGROUNDS, calcBuildingDrawRect } from './game/mapRender';
 import { MAPS, LOOKS, respawnPoint } from './game/maps';
 import {
   DEFAULT_RPG_SETTINGS,
@@ -76,7 +76,7 @@ describe('RPG のマップ', () => {
 
       it('NPC・宝箱が床の上にあり、入口から話しかけ・開けられる', () => {
         const entries = Object.values(MAPS).flatMap((o) => o.warps.filter((w) => w.to === m.id).map((w) => [w.tx, w.ty] as const));
-        if (m.id === 'gate') entries.push([10, 17]);
+        if (m.id === 'gate') entries.push([11, 15]);
         expect(entries.length).toBeGreaterThan(0);
         const area = new Set<string>();
         for (const [x, y] of entries) reachable(m, x, y).forEach((k) => area.add(k));
@@ -120,15 +120,22 @@ describe('RPG のマップ', () => {
     for (const a of Object.values(ATTRS)) for (const s of a.spells) expect(SPELLS[s.id], s.id).toBeDefined();
   });
 
-  it('第0章から学院正門前を南に出て門前町・宿屋・道具屋・蒼霧の森・古の迷宮へ往復できる', () => {
+  it('第0章から学院正門前の4方向（試験の迷宮・蒼霧の森・門前町・古の迷宮）へ往復できる', () => {
     const ch0 = { chapter: 0, flags: [] as string[] } as RpgSave;
-    const southWarp = MAPS.gate.warps.find((w) => w.x === 10 && w.y === 20);
+    const southWarp = MAPS.gate.warps.find((w) => w.x === 11 && w.y === 17);
     expect(southWarp?.to).toBe('town');
     expect(southWarp?.block?.(ch0) ?? null).toBeNull();
+    const eastWarp = MAPS.gate.warps.find((w) => w.x === 23 && w.y === 10);
+    expect(eastWarp?.to).toBe('outer_forest');
+    expect(eastWarp?.block?.(ch0) ?? null).toBeNull();
 
     const links: [string, string][] = [
+      ['gate', 'exam'],
+      ['exam', 'gate'],
       ['gate', 'town'],
       ['town', 'gate'],
+      ['gate', 'outer_forest'],
+      ['outer_forest', 'gate'],
       ['town', 'inn'],
       ['inn', 'town'],
       ['town', 'town_shop'],
@@ -150,6 +157,15 @@ describe('RPG のマップ', () => {
     expect(MAPS.abyss_dungeon.npcs.some((n) => n.id === 'labyrinth_keeper')).toBe(true);
     expect(MAPS.gate.signs.some((s) => s.id === 'gate_south')).toBe(true);
     expect(MAPS.town.signs.some((s) => s.id === 'town_sign')).toBe(true);
+  });
+
+  it('MAP_BACKGROUNDS の画像ファイルが存在し、対象マップが定義されている', () => {
+    const publicDir = path.resolve(process.cwd(), 'public');
+    for (const [mapId, src] of Object.entries(MAP_BACKGROUNDS)) {
+      expect(MAPS[mapId], mapId).toBeDefined();
+      const imgPath = path.join(publicDir, src.replace(/^\/+/, ''));
+      expect(fs.existsSync(imgPath), `${mapId}: ${src}`).toBe(true);
+    }
   });
 
   it('建物スプライト配置が画像ファイル・マップ範囲・入口ワープ・扉位置計算と整合している', () => {
