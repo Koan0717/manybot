@@ -3295,9 +3295,9 @@ export class Game {
         title: `無限迷宮 B${run.floor}F`,
         items: choices.map((x) => ({ label: x.label, right: x.right })),
         x: 24,
-        y: 266,
+        y: 222,
         w: W - 48,
-        rows: 4,
+        rows: 3,
         start: initialIdx,
         desc: (k) => choices[k].desc ?? '',
         onMove: (k) => {
@@ -3534,7 +3534,11 @@ export class Game {
     ctx.beginPath();
     ctx.ellipse(sc.actorX, sc.actorY, 18, 6, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.drawImage(spr[row][frame], Math.round(sc.actorX - 24), Math.round(sc.actorY - 68), 48, 72);
+    const actorImg = spr[row][frame];
+    const actorScale = Math.min(72 / actorImg.width, 72 / actorImg.height);
+    const aw = Math.round(actorImg.width * actorScale);
+    const ah = Math.round(actorImg.height * actorScale);
+    ctx.drawImage(actorImg, Math.round(sc.actorX - aw / 2), Math.round(sc.actorY - ah + 4), aw, ah);
 
     // 最新の出来事ログ（1行）
     if (sc.lastLog) {
