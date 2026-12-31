@@ -41,7 +41,7 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
       isBotTransferAllowed(pool, guildId),
       getGuildManagerFlags(pool, guildId, member).catch((e) => {
         console.error('getGuildManagerFlags failed:', e);
-        return { isAdmin: false, isShopManager: false, isGambleManager: false };
+        return { isAdmin: false, isShopManager: false, isGambleManager: false, isEventManager: false, isEventEmployee: false };
       }),
     ]);
 
@@ -103,6 +103,8 @@ export async function GET(request: Request, { params }: { params: { guild_id: st
       can_manage_admin: managerFlags.isAdmin,
       can_manage_shop: managerFlags.isShopManager,
       can_manage_gambling: managerFlags.isGambleManager,
+      can_manage_eventer: managerFlags.isAdmin || managerFlags.isEventManager,
+      is_eventer: managerFlags.isAdmin || managerFlags.isEventManager || managerFlags.isEventEmployee,
     });
   } catch (error) {
     console.error('member profile error:', error);

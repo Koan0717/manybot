@@ -15,7 +15,7 @@ def _date(d) -> str:
     return f"{d.month}/{d.day}"
 
 
-def panel_embed(guild_name: str, settings: dict, currency: str = "コイン") -> discord.Embed:
+def panel_embed(guild_name: str, settings: dict, currency: str = "コイン", counts: dict | None = None) -> discord.Embed:
     flow = (
         "① 招待された人が **登録** で招待してくれた人を選ぶ\n② 招待した人が **届いた招待** から承認する\n③ 招待された人が入界したら成立"
         if settings["mode"] == "approve" else
@@ -34,6 +34,13 @@ def panel_embed(guild_name: str, settings: dict, currency: str = "コイン") ->
     rules = reward_rules_text(settings, currency)
     if rules:
         embed.add_field(name="🎁 招待した人への報酬", value=rules, inline=False)
+    if counts is not None:
+        male = int(counts.get("male", 0))
+        female = int(counts.get("female", 0))
+        other = int(counts.get("other", 0))
+        total = int(counts.get("total", male + female + other))
+        parts = [f"男性 **{male}人**", f"女性 **{female}人**"] + ([f"その他 **{other}人**"] if other else [])
+        embed.add_field(name="招待実績（累計）", value=f"合計 **{total}人**（{' ／ '.join(parts)}）", inline=False)
     embed.add_field(
         name="ボタン",
         value="📝 登録 ・ ↩️ 取り消し（成立前のみ）\n📬 届いた招待 ・ ⏳ 自分の評価期間 ・ 🏆 ランキング",
@@ -391,4 +398,5 @@ class ReferralPanelView(discord.ui.View):
 async def post_referral_panel(guild: discord.Guild, channel, bot=None):
     settings = await store.load_settings(guild.id)
     currency = currency_name(bot, guild.id) if bot else "コイン"
-    await channel.send(embed=panel_embed(guild.name, settings, currency), view=ReferralPanelView())
+    counts = await store.count_by_gender(guild.id)
+    await channel.send(embed=panel_embed(guild.name, settings, currency, counts=counts), view=ReferralPanelView())

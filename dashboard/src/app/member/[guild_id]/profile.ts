@@ -11,6 +11,8 @@ export interface Profile {
   can_manage_admin?: boolean;
   can_manage_shop?: boolean;
   can_manage_gambling?: boolean;
+  can_manage_eventer?: boolean;
+  is_eventer?: boolean;
 }
 export type RoleKind = 'new' | 'sub' | 'main' | 'downgrade' | 'violator';
 export interface MemberRole {

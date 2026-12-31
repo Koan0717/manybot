@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Coins, Dices, Loader2, Shield, ShoppingBag } from 'lucide-react';
+import { CalendarDays, Coins, Dices, Loader2, Shield, ShoppingBag } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { memberFetch } from '@/lib/memberClient';
 import MinecraftLink from './Minecraft';
@@ -44,17 +44,26 @@ export default function ProfileTab({
   onRpgProfile?: (p: RpgProfileView) => void;
   onRpgAvatar?: (avatar: RpgCharacter | null) => void;
 }) {
-  const [entering, setEntering] = useState<'admin' | 'shop' | 'gambling' | null>(null);
+  const [entering, setEntering] = useState<'admin' | 'shop' | 'gambling' | 'eventer' | null>(null);
 
-  const openManagerDashboard = async (target: 'admin' | 'shop' | 'gambling') => {
+  const openManagerDashboard = async (target: 'admin' | 'shop' | 'gambling' | 'eventer') => {
     setEntering(target);
-    const endpoint = target === 'admin' ? 'admin' : target === 'shop' ? 'shop-admin' : 'gambling-admin';
+    const endpoint =
+      target === 'admin'
+        ? 'admin'
+        : target === 'shop'
+          ? 'shop-admin'
+          : target === 'eventer'
+            ? 'event-admin'
+            : 'gambling-admin';
     const failMessage =
       target === 'admin'
         ? '管理ダッシュボードに入れませんでした'
         : target === 'shop'
           ? 'ショップ設定に入れませんでした'
-          : 'カジノ設定に入れませんでした';
+          : target === 'eventer'
+            ? 'イベンター設定に入れませんでした'
+            : 'カジノ設定に入れませんでした';
     try {
       const res = await memberFetch(`/api/member/guilds/${guildId}/${endpoint}`, { method: 'POST' });
       const data = await res.json().catch(() => ({}));
@@ -79,7 +88,8 @@ export default function ProfileTab({
   const canManageAdmin = profile.can_manage_admin === true;
   const canManageShop = profile.can_manage_shop === true;
   const canManageGambling = profile.can_manage_gambling === true;
-  const managerCount = (canManageAdmin ? 1 : 0) + (canManageShop ? 1 : 0) + (canManageGambling ? 1 : 0);
+  const canManageEventer = profile.can_manage_eventer === true;
+  const managerCount = (canManageAdmin ? 1 : 0) + (canManageShop ? 1 : 0) + (canManageGambling ? 1 : 0) + (canManageEventer ? 1 : 0);
 
   return (
     <div className="space-y-4">
@@ -124,6 +134,17 @@ export default function ProfileTab({
             >
               {entering === 'gambling' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Dices className="w-4 h-4" />}
               カジノ設定
+            </button>
+          )}
+          {canManageEventer && (
+            <button
+              type="button"
+              onClick={() => openManagerDashboard('eventer')}
+              disabled={entering !== null}
+              className="flex items-center justify-center gap-2 py-3 px-4 rounded-2xl font-bold text-sm bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 disabled:opacity-50 transition-colors"
+            >
+              {entering === 'eventer' ? <Loader2 className="w-4 h-4 animate-spin" /> : <CalendarDays className="w-4 h-4" />}
+              イベンター設定
             </button>
           )}
         </div>

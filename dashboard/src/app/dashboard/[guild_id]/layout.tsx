@@ -49,6 +49,7 @@ import {
   BadgeCheck,
   FileText,
   Handshake,
+  CalendarDays,
   Sparkles,
   UserRound,
   Package,
@@ -181,6 +182,7 @@ export default function DashboardLayout({ children, params }: { children: React.
       items: [
         { label: 'コマンド設定', path: `/dashboard/${guildId}/commands`, roles: ['admin', 'subadmin'], icon: Terminal, group: 'その他' },
         { label: 'ログ出力設定', path: `/dashboard/${guildId}/logs`, roles: ['admin', 'subadmin'], icon: ScrollText, group: 'その他' },
+        { label: 'イベンター設定', path: `/dashboard/${guildId}/eventer`, roles: ['admin', 'eventer', 'subadmin'], icon: CalendarDays, group: '評価鯖' },
         { label: '招待と評価期間', path: `/dashboard/${guildId}/referral`, roles: ['admin', 'subadmin'], icon: Handshake, group: '評価鯖' },
         { label: '面接官設定', path: `/dashboard/${guildId}/interviewer`, roles: ['admin', 'subadmin'], icon: UserCheck, group: '評価鯖' },
         { label: '入場許可ロール設定', path: `/dashboard/${guildId}/entry-roles`, roles: ['admin', 'subadmin'], icon: UserCog, group: '評価鯖' },
