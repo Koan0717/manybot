@@ -59,6 +59,12 @@ PORT=8080
 > サーバーごとに、ダッシュボードの「どう森BOT」→ 基本設定で **どう森機能を有効** にしたサーバーだけで動きます（初期状態は無効）。
 > データはそのサーバーのDB（「データベース設定」で登録した専用DB）に保存し、売却で得る通貨は ManyBot の鯖内通貨です。
 
+> **アクティビティ音楽再生機能（`cogs.music`）**: Discordアクティビティから Bot を VC に呼んで YouTube / Apple Music の公開プレイリストを再生するには、VPS 側で以下を用意してください。
+> - `ffmpeg` のインストール（例: Ubuntu/Debian なら `sudo apt install ffmpeg`）
+> - `pip install -r requirements.txt`（`discord.py[voice]`・`PyNaCl`・`davey`・`yt-dlp` を含みます）
+> - YouTube が VPS の IP を制限する場合のみ、任意で環境変数 `MUSIC_YTDLP_COOKIES` に Netscape 形式 `cookies.txt` のパスを設定してください。
+> - ダッシュボードの「基本・評価設定」→「アクティビティ音楽再生可能者」で許可メンバー／ロールを設定すると、対象者だけにアクティビティの「音楽」タブが表示されます（未設定時は全員不許可）。
+
 起動（`bot/` の中で実行）:
 
 ```bash

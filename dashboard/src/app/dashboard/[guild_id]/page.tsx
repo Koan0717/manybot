@@ -1,11 +1,13 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { toast } from 'react-hot-toast';
-import { SlidersHorizontal, ImageIcon } from 'lucide-react';
+import { SlidersHorizontal, ImageIcon, Music } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import RoleSelect from '@/components/RoleSelect';
+import MemberSelect, { MemberOption } from '@/components/MemberSelect';
 import { useSyncStatus, SyncStatusCards, SyncBadge } from '@/lib/useSyncStatus';
 import { ROLE_SETTINGS } from '@/lib/roleSettings';
+import { ACTIVITY_MUSIC_ALLOWED_ROLE_IDS_KEY, ACTIVITY_MUSIC_ALLOWED_USER_IDS_KEY } from '@/lib/music';
 
 /**
  * Googleドライブの共有リンク等を、画像として直接表示できるURLに変換する。
@@ -31,6 +33,9 @@ function normalizeImageUrlForPreview(url: string): string {
 export default function GeneralSettings({ params }: { params: { guild_id: string } }) {
   const guildId = params.guild_id;
   const [roles, setRoles] = useState<any[]>([]);
+  const [members, setMembers] = useState<MemberOption[]>([]);
+  const [membersLoading, setMembersLoading] = useState(true);
+  const [membersError, setMembersError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const sync = useSyncStatus(guildId);
@@ -67,6 +72,21 @@ export default function GeneralSettings({ params }: { params: { guild_id: string
     })
     .catch(console.error)
     .finally(() => setLoading(false));
+
+    // メンバー一覧は大きなサーバーだと時間がかかるので、ページの表示を待たせない
+    setMembersLoading(true);
+    setMembersError(null);
+    fetch(`/api/guilds/${guildId}/member-list`)
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'メンバー一覧を取得できませんでした');
+        setMembers(Array.isArray(data.members) ? data.members : []);
+      })
+      .catch(err => {
+        console.error(err);
+        setMembersError(err?.message || 'メンバー一覧を取得できませんでした');
+      })
+      .finally(() => setMembersLoading(false));
   }, [guildId]);
 
   const handleChange = (key: string, value: any, multiple: boolean) => {
@@ -92,6 +112,14 @@ export default function GeneralSettings({ params }: { params: { guild_id: string
     if (settings['BOT_ICON_URL'] !== undefined) {
       payload['BOT_ICON_URL'] = settings['BOT_ICON_URL'];
     }
+
+    // 未設定・全員解除でも空配列を明示的に保存し、安全側（全員不許可）にする
+    payload[ACTIVITY_MUSIC_ALLOWED_USER_IDS_KEY] = Array.isArray(settings[ACTIVITY_MUSIC_ALLOWED_USER_IDS_KEY])
+      ? settings[ACTIVITY_MUSIC_ALLOWED_USER_IDS_KEY].map(String)
+      : [];
+    payload[ACTIVITY_MUSIC_ALLOWED_ROLE_IDS_KEY] = Array.isArray(settings[ACTIVITY_MUSIC_ALLOWED_ROLE_IDS_KEY])
+      ? settings[ACTIVITY_MUSIC_ALLOWED_ROLE_IDS_KEY].map(String)
+      : [];
     
     try {
       const res = await fetch(`/api/guilds/${guildId}/settings`, {
@@ -170,6 +198,45 @@ export default function GeneralSettings({ params }: { params: { guild_id: string
             <p className="text-xs text-zinc-500 mt-0.5">
               Googleドライブの共有リンク（「リンクを知っている全員が閲覧可」に設定したもの）にも対応しています。反映まで数秒〜数十秒かかる場合があります。
             </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="mecha-clip mecha-grid-bg bg-neutral-900/80 border border-zinc-800/80 p-6 shadow-xl mb-8">
+        <h2 className="text-xl font-bold mb-4 border-b border-zinc-700 pb-2 text-white flex items-center gap-2">
+          <Music className="w-5 h-5 text-fuchsia-400" />
+          アクティビティ音楽再生可能者
+        </h2>
+        <p className="text-sm text-zinc-400 mb-6">
+          ここで設定したメンバー、またはロールを持つ人だけに、Discordアクティビティの「音楽」タブが表示されます。どちらも未設定の場合、誰も利用できません。
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="flex flex-col gap-2" data-testid="activity-music-user-select">
+            <label className="text-sm text-zinc-300 font-bold">
+              許可するメンバー
+              <span className="ml-2 text-xs text-zinc-500 font-normal">(複数選択可)</span>
+            </label>
+            <MemberSelect
+              value={Array.isArray(settings[ACTIVITY_MUSIC_ALLOWED_USER_IDS_KEY]) ? settings[ACTIVITY_MUSIC_ALLOWED_USER_IDS_KEY] : []}
+              onChange={(ids) => handleChange(ACTIVITY_MUSIC_ALLOWED_USER_IDS_KEY, ids, true)}
+              members={members}
+              loading={membersLoading}
+              error={membersError}
+            />
+          </div>
+          <div className="flex flex-col gap-2" data-testid="activity-music-role-select">
+            <label className="text-sm text-zinc-300 font-bold">
+              許可するロール
+              <span className="ml-2 text-xs text-zinc-500 font-normal">(複数選択可)</span>
+            </label>
+            <RoleSelect
+              label="アクティビティ音楽許可ロール"
+              multiple={true}
+              value={Array.isArray(settings[ACTIVITY_MUSIC_ALLOWED_ROLE_IDS_KEY]) ? settings[ACTIVITY_MUSIC_ALLOWED_ROLE_IDS_KEY] : []}
+              onChange={(val) => handleChange(ACTIVITY_MUSIC_ALLOWED_ROLE_IDS_KEY, val, true)}
+              roles={roles}
+              loading={loading}
+            />
           </div>
         </div>
       </div>

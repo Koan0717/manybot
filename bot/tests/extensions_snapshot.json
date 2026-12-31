@@ -785,6 +785,16 @@
   "persistent_views": [],
   "prefix_commands": []
  },
+ "cogs.music": {
+  "app_commands": {},
+  "cogs": {
+   "Music": [
+    "on_voice_state_update:on_voice_state_update"
+   ]
+  },
+  "persistent_views": [],
+  "prefix_commands": []
+ },
  "cogs.othello": {
   "app_commands": {},
   "cogs": {
@@ -993,6 +1003,7 @@
    [
     "InnControlView",
     [
+     "inn_add_member_btn",
      "inn_delete_btn",
      "inn_extend_btn",
      "inn_rename_btn"
@@ -1075,6 +1086,30 @@
     ]
    ]
   ],
+  "prefix_commands": []
+ },
+ "cogs.rpg_bot": {
+  "app_commands": {
+   "rpg": {
+    "group": {
+     "raid": {
+      "params": []
+     },
+     "ranking": {
+      "params": [
+       [
+        "category",
+        true
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "cogs": {
+   "RpgBot": []
+  },
+  "persistent_views": [],
   "prefix_commands": []
  },
  "cogs.self_intro_roles": {

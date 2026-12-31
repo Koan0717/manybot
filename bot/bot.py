@@ -293,6 +293,7 @@ class EconomyBot(commands.Bot):
             "cogs.doumori",
             "cogs.referral",
             "cogs.rpg_bot",
+            "cogs.music",
         ]
         for cog in cogs_to_load:
             try:
