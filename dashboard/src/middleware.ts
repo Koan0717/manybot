@@ -287,6 +287,25 @@ export async function middleware(request: NextRequest) {
         }
       }
 
+      if (role === 'eventer') {
+        const isAllowedEventerPage =
+          pathname === `/dashboard/${guildId}` ||
+          pathname === `/dashboard/${guildId}/eventer` ||
+          pathname.startsWith(`/dashboard/${guildId}/eventer/`);
+        const isAllowedEventerApi =
+          isCommonAuthApi ||
+          isCommonGuildReadApi ||
+          pathname === `/api/guilds/${guildId}/eventer` ||
+          pathname.startsWith(`/api/guilds/${guildId}/eventer/`);
+        if (pathname.startsWith('/api/')) {
+          if (!isAllowedEventerApi) {
+            return NextResponse.json({ error: 'イベンター設定の権限しかありません' }, { status: 403 });
+          }
+        } else if (!isAllowedEventerPage) {
+          return NextResponse.redirect(new URL(`/dashboard/${guildId}/eventer`, request.url));
+        }
+      }
+
       // サーバー作成（ロール・チャンネルの一括作成）はアドミンだけ
       if (role !== 'admin' && pathname.includes('/server-build')) {
         if (pathname.startsWith('/api/')) {
