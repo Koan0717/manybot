@@ -29,6 +29,9 @@ export interface RaidView {
   max_hp: number;
   cur_hp: number;
   defeated: boolean;
+  defeat_count: number;
+  target_defeats: number;
+  progress_pct: number;
   left_today: number;
   daily_limit: number;
   my_damage: number;
@@ -41,7 +44,7 @@ export interface RaidView {
 }
 
 async function ensureWeeklyRaid(client: PoolClient | Pool, guildId: string, weekKey: string) {
-  const existing = await client.query('SELECT boss_id, max_hp, cur_hp, defeated_at FROM rpg_raids WHERE guild_id = $1 AND week_key = $2', [
+  const existing = await client.query('SELECT boss_id, max_hp, cur_hp, defeat_count, defeated_at FROM rpg_raids WHERE guild_id = $1 AND week_key = $2', [
     guildId,
     weekKey,
   ]);
@@ -53,11 +56,11 @@ async function ensureWeeklyRaid(client: PoolClient | Pool, guildId: string, week
     `INSERT INTO rpg_raids (guild_id, week_key, boss_id, max_hp, cur_hp)
      VALUES ($1, $2, $3, $4::bigint, $4::bigint)
      ON CONFLICT (guild_id, week_key) DO NOTHING
-     RETURNING boss_id, max_hp, cur_hp, defeated_at`,
+     RETURNING boss_id, max_hp, cur_hp, defeat_count, defeated_at`,
     [guildId, weekKey, boss.id, maxHp]
   );
   if (ins.rows[0]) return ins.rows[0];
-  const again = await client.query('SELECT boss_id, max_hp, cur_hp, defeated_at FROM rpg_raids WHERE guild_id = $1 AND week_key = $2', [
+  const again = await client.query('SELECT boss_id, max_hp, cur_hp, defeat_count, defeated_at FROM rpg_raids WHERE guild_id = $1 AND week_key = $2', [
     guildId,
     weekKey,
   ]);
@@ -128,6 +131,11 @@ export async function getRaidView(
       max_hp: Number(raid.max_hp),
       cur_hp: Number(raid.cur_hp),
       defeated,
+      defeat_count: Number(raid.defeat_count ?? 0),
+      target_defeats: Math.max(1, ctx.settings.raid_target_defeats ?? 100),
+      progress_pct: defeated
+        ? 100
+        : Math.min(100, Number(((Number(raid.defeat_count ?? 0) / Math.max(1, ctx.settings.raid_target_defeats ?? 100)) * 100).toFixed(1))),
       left_today: Math.max(0, RAID_DAILY_LIMIT - used),
       daily_limit: RAID_DAILY_LIMIT,
       my_damage: myDamage,
@@ -174,7 +182,7 @@ export async function handleRaidAction(
   const txResult = await withTransaction(pool, async (client): Promise<{ ok: true; sim?: RaidSimResult; message?: string } | EndgameFail> => {
     await ensureWeeklyRaid(client, guildId, weekKey);
     const raidR = await client.query(
-      'SELECT boss_id, max_hp, cur_hp, defeated_at FROM rpg_raids WHERE guild_id = $1 AND week_key = $2 FOR UPDATE',
+      'SELECT boss_id, max_hp, cur_hp, defeat_count, defeated_at FROM rpg_raids WHERE guild_id = $1 AND week_key = $2 FOR UPDATE',
       [guildId, weekKey]
     );
     const raid = raidR.rows[0];
@@ -220,11 +228,19 @@ export async function handleRaidAction(
         seed: randomInt(1, 0x7fffffff),
       });
 
-      const nextHp = Math.max(0, Number(raid.cur_hp) - sim.total_damage);
+      const targetDefeats = Math.max(1, ctx.settings.raid_target_defeats ?? 100);
+      const nextDefeats = Number(raid.defeat_count ?? 0) + 1;
+      const reached = nextDefeats >= targetDefeats;
+      const nextHp = reached
+        ? 0
+        : Math.max(0, Math.round((Number(raid.max_hp) * (targetDefeats - nextDefeats)) / targetDefeats));
       await client.query(
-        `UPDATE rpg_raids SET cur_hp = $3::bigint, defeated_at = CASE WHEN $3::bigint = 0 AND defeated_at IS NULL THEN NOW() ELSE defeated_at END
+        `UPDATE rpg_raids
+            SET cur_hp = $3::bigint,
+                defeat_count = $4::integer,
+                defeated_at = CASE WHEN $4::integer >= $5::integer AND defeated_at IS NULL THEN NOW() ELSE defeated_at END
           WHERE guild_id = $1 AND week_key = $2`,
-        [guildId, weekKey, nextHp]
+        [guildId, weekKey, nextHp, nextDefeats, targetDefeats]
       );
       await client.query(
         `UPDATE rpg_raid_contributions
@@ -246,7 +262,7 @@ export async function handleRaidAction(
       return {
         ok: true,
         sim,
-        message: nextHp === 0 ? `${boss.name}を討伐しました！ 討伐報酬を受け取れます！` : `${sim.total_damage.toLocaleString('ja-JP')} ダメージを与えました！（参加報酬 ${RAID_PARTICIPATE_CURRENCY} 通貨獲得）`,
+        message: reached ? `${boss.name}の目標討伐回数（${targetDefeats}回）を達成しました！ 討伐報酬を受け取れます！` : `${sim.total_damage.toLocaleString('ja-JP')} ダメージ！（全体 ${nextDefeats}/${targetDefeats}回・参加報酬 ${RAID_PARTICIPATE_CURRENCY} 通貨獲得）`,
       };
     }
 

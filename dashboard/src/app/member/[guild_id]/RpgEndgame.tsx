@@ -264,15 +264,15 @@ export default function RpgEndgame({
                 </div>
               </div>
               <div className="text-right text-xs">
-                <div>残りHP: <strong className="text-rose-300">{raid.cur_hp.toLocaleString('ja-JP')}</strong> / {raid.max_hp.toLocaleString('ja-JP')}</div>
+                <div>全体達成率: <strong className="text-emerald-300">{raid.progress_pct.toFixed(1)}%</strong>（{raid.defeat_count} / {raid.target_defeats} 回）</div>
                 <div>本日残り出撃: <strong>{raid.left_today}/{raid.daily_limit}</strong></div>
                 <div>あなたの累計与ダメ: <strong className="text-amber-300">{raid.my_damage.toLocaleString('ja-JP')}</strong></div>
               </div>
             </div>
             <div className="w-full h-2.5 bg-zinc-800 rounded-full overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-rose-600 to-amber-500 transition-all"
-                style={{ width: `${Math.max(0, Math.min(100, (raid.cur_hp / Math.max(1, raid.max_hp)) * 100))}%` }}
+                className="h-full bg-gradient-to-r from-emerald-500 to-amber-400 transition-all"
+                style={{ width: `${Math.max(0, Math.min(100, raid.progress_pct))}%` }}
               />
             </div>
 
@@ -281,35 +281,8 @@ export default function RpgEndgame({
             </div>
 
             {!raid.defeated ? (
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <select
-                  value={raidStrategy}
-                  onChange={(e) => setRaidStrategy(e.target.value as any)}
-                  className="bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs"
-                >
-                  <option value="offense">全力攻撃</option>
-                  <option value="balanced">バランス</option>
-                  <option value="guard">耐久支援</option>
-                </select>
-                <select
-                  value={raidItem}
-                  onChange={(e) => setRaidItem(e.target.value)}
-                  className="bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs"
-                >
-                  <option value="">持ち込み消耗品なし</option>
-                  {raid.consumables.map((c) => (
-                    <option key={c.item_id} value={c.item_id}>
-                      {c.name} ×{c.qty}{c.boss_only ? '（ボス専用）' : ''}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  disabled={busy || raid.left_today <= 0}
-                  onClick={() => postAction('raid', { action: 'attack', strategy: raidStrategy, item_id: raidItem || undefined })}
-                  className="inline-flex items-center gap-1 px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-black text-xs"
-                >
-                  <Flame className="w-3.5 h-3.5" /> 出撃する
-                </button>
+              <div className="text-xs text-zinc-300 bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-2">
+                討伐戦レイドへの出撃は <strong className="text-amber-300">RPGゲーム内の闘技場・ギルド受付</strong> から行えます。
               </div>
             ) : (
               <div className="flex items-center justify-between pt-1">

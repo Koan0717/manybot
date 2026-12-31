@@ -380,6 +380,7 @@ async function applyRpgSchemaDdl(pool: Pool): Promise<void> {
       PRIMARY KEY (guild_id, week_key)
     )
   `);
+  await pool.query('ALTER TABLE rpg_raids ADD COLUMN IF NOT EXISTS defeat_count INTEGER NOT NULL DEFAULT 0');
   await pool.query(`
     CREATE TABLE IF NOT EXISTS rpg_raid_contributions (
       guild_id BIGINT NOT NULL,

@@ -79,7 +79,7 @@ describe('討伐戦レイド (raid.ts)', () => {
     });
     const res = await handleRaidAction(pool, '1', '2', 'none', [], false, { action: 'attack', strategy: 'balanced' });
     expect(res.ok).toBe(true);
-    expect(calls.some((c) => /cur_hp = \$3::bigint/.test(c.sql) && /\$3::bigint = 0/.test(c.sql))).toBe(true);
+    expect(calls.some((c) => /cur_hp = \$3::bigint/.test(c.sql) && /defeat_count = \$4::integer/.test(c.sql) && /\$4::integer >= \$5::integer/.test(c.sql))).toBe(true);
     expect(calls.some((c) => /total_damage \+ \$6::bigint/.test(c.sql))).toBe(true);
 
     const { pool: pOff } = fakePool((sql) => {

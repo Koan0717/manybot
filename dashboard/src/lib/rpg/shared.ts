@@ -72,6 +72,8 @@ export interface RpgSettings {
   pvp_daily_per_opponent: number;
   /** 無限迷宮に1日に挑める回数（0〜50、0 で無制限） */
   labyrinth_daily_limit: number;
+  /** 討伐戦レイド クリア目標の合計討伐回数（1〜10000） */
+  raid_target_defeats: number;
   /** エンドコンテンツの公開ON/OFF */
   endgame_labyrinth_enabled: boolean;
   endgame_guild_enabled: boolean;
@@ -116,6 +118,7 @@ export const DEFAULT_RPG_SETTINGS: RpgSettings = {
   gather_cooldown_min: 60,
   pvp_daily_per_opponent: 3,
   labyrinth_daily_limit: 3,
+  raid_target_defeats: 100,
   endgame_labyrinth_enabled: true,
   endgame_guild_enabled: true,
   endgame_forge_enabled: true,
@@ -201,6 +204,7 @@ export function normalizeRpgSettings(raw: any): RpgSettings {
     gather_cooldown_min: int(r.gather_cooldown_min, d.gather_cooldown_min, 5, 1440),
     pvp_daily_per_opponent: int(r.pvp_daily_per_opponent, d.pvp_daily_per_opponent, 1, 20),
     labyrinth_daily_limit: int(r.labyrinth_daily_limit, d.labyrinth_daily_limit, 0, 50),
+    raid_target_defeats: int(r.raid_target_defeats, d.raid_target_defeats, 1, 10000),
     endgame_labyrinth_enabled: typeof r.endgame_labyrinth_enabled === 'boolean' ? r.endgame_labyrinth_enabled : d.endgame_labyrinth_enabled,
     endgame_guild_enabled: typeof r.endgame_guild_enabled === 'boolean' ? r.endgame_guild_enabled : d.endgame_guild_enabled,
     endgame_forge_enabled: typeof r.endgame_forge_enabled === 'boolean' ? r.endgame_forge_enabled : d.endgame_forge_enabled,
