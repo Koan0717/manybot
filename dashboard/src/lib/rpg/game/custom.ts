@@ -14,22 +14,31 @@ export interface CustomChar {
   portrait?: HTMLImageElement | null;
 }
 
-export function loadImage(src: string): Promise<HTMLImageElement | null> {
+export function loadImage(src: string, retries = 3): Promise<HTMLImageElement | null> {
   if (typeof Image === 'undefined') return Promise.resolve(null);
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (v: HTMLImageElement | null) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve(v);
-    };
-    const timer = setTimeout(() => finish(null), 3000);
-    const img = new Image();
-    img.onload = () => finish(img);
-    img.onerror = () => finish(null);
-    img.src = src;
-  });
+  const tryOnce = () =>
+    new Promise<HTMLImageElement | null>((resolve) => {
+      let settled = false;
+      const finish = (v: HTMLImageElement | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(v);
+      };
+      const timer = setTimeout(() => finish(null), 5000);
+      const img = new Image();
+      img.onload = () => finish(img);
+      img.onerror = () => finish(null);
+      img.src = src;
+    });
+  return (async () => {
+    for (let i = 0; i < retries; i++) {
+      const img = await tryOnce();
+      if (img) return img;
+      if (i + 1 < retries) await new Promise((r) => setTimeout(r, 500 * (i + 1)));
+    }
+    return null;
+  })();
 }
 
 /** 静的アセット（dashboard/public/rpg/npcs・portraits）の読み込み結果 */
