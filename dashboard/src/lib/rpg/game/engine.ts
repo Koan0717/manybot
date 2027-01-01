@@ -19,7 +19,7 @@ import {
 } from './data';
 import { Dir, LOOKS, MAPS, MapDef, NpcDef, respawnPoint } from './maps';
 import { runNpc, runSign, runOpening } from './story';
-import { BUILDING_SPRITES, calcBuildingDrawRect, getBuildingSpriteImage, getMapBackgroundImage, preloadBuildingSprites, renderMap, type RenderedMap } from './mapRender';
+import { BUILDING_SPRITES, MAP_BACKGROUNDS, calcBuildingDrawRect, getBuildingImageDebugStatus, getBuildingSpriteImage, getMapBackgroundImage, preloadBuildingSprites, renderMap, type RenderedMap } from './mapRender';
 import {
   buildCustomSprite,
   calcBattleEnemySize,
@@ -1028,11 +1028,19 @@ export class Game {
   private autoSaveTimer = 0;
   private autoSaving = false;
   private lastAutoSaveAt = 0;
+  private debugBuildings = false;
 
   constructor(public o: GameOptions) {
     this.ctx = o.canvas.getContext('2d')!;
     this.ctx.imageSmoothingEnabled = false;
     this.settings = o.settings;
+    if (typeof window !== 'undefined') {
+      try {
+        this.debugBuildings =
+          new URLSearchParams(window.location.search).get('rpg_debug') === '1' ||
+          window.localStorage.getItem('elysia_debug') === '1';
+      } catch {}
+    }
     const r = rng(42);
     for (let i = 0; i < 90; i++) this.stars.push({ x: r() * W, y: r() * H * 0.75, s: r() < 0.15 ? 2 : 1, p: r() * 6 });
   }
@@ -5517,6 +5525,23 @@ export class Game {
       ctx.globalAlpha = 1;
     }
     if (!this.modals.length && !this.busy) text(ctx, 'B/X: メニュー', W - 14, H - 26, 'rgba(255,255,255,0.45)', 14, 'right');
+    if (this.debugBuildings) {
+      const srcs = [...buildings.map((b) => b.src)];
+      const bgSrc = MAP_BACKGROUNDS[this.map.id];
+      if (bgSrc) srcs.unshift(bgSrc);
+      const lines = [`map:${this.map.id} (${srcs.length})`, ...srcs.map((s) => `${s.split('/').pop()}: ${getBuildingImageDebugStatus(s)}`)];
+      const lh = 14;
+      const bw = 360;
+      const bh = lines.length * lh + 10;
+      const by = H - bh - 8;
+      ctx.fillStyle = 'rgba(0,0,0,0.78)';
+      ctx.fillRect(8, by, bw, bh);
+      ctx.font = '11px monospace';
+      ctx.fillStyle = '#a7f3d0';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      lines.forEach((line, i) => ctx.fillText(line, 14, by + 5 + i * lh));
+    }
   }
 
   /** 光・粒・影などの空気感 */
