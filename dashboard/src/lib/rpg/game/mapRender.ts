@@ -491,24 +491,37 @@ export const MAP_BACKGROUNDS: Record<string, string> = {
   gate: '/rpg/maps/gate_plaza.jpg',
 };
 
-const buildingImgCache = new Map<string, HTMLImageElement | null>();
+const buildingImgCache = new Map<string, HTMLImageElement>();
 const buildingLoading = new Set<string>();
+const buildingRetries = new Map<string, number>();
+const buildingNextRetryAt = new Map<string, number>();
+const BUILDING_MAX_RETRIES = 4;
 
 /** 建物PNGをキャッシュから取得する（未読み込みなら読み込み開始して null を返す） */
 export function getBuildingSpriteImage(src: string): HTMLImageElement | null {
   if (typeof Image === 'undefined') return null;
   const cached = buildingImgCache.get(src);
-  if (cached !== undefined) return cached;
+  if (cached) return cached;
+  const retries = buildingRetries.get(src) ?? 0;
+  if (retries >= BUILDING_MAX_RETRIES) return null;
+  const nextAt = buildingNextRetryAt.get(src) ?? 0;
+  if (Date.now() < nextAt) return null;
   if (!buildingLoading.has(src)) {
     buildingLoading.add(src);
     const img = new Image();
     img.onload = () => {
       buildingImgCache.set(src, img);
       buildingLoading.delete(src);
+      buildingRetries.delete(src);
+      buildingNextRetryAt.delete(src);
     };
     img.onerror = () => {
-      buildingImgCache.set(src, null);
       buildingLoading.delete(src);
+      const n = (buildingRetries.get(src) ?? 0) + 1;
+      buildingRetries.set(src, n);
+      if (n < BUILDING_MAX_RETRIES) {
+        buildingNextRetryAt.set(src, Date.now() + 800 * n);
+      }
     };
     img.src = src;
   }
