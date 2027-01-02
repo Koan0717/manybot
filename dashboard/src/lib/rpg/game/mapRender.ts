@@ -3,6 +3,7 @@
  * となりのタイルを見て、道のふち・水辺・屋根のひさし・壁の上面・影・背の高い木を描き足す。
  */
 import { TILE, TILE_INFO, makeCanvas, rng, type TileAtlas } from './art';
+import { loadImage } from './custom';
 import type { MapDef } from './maps';
 
 type C2D = CanvasRenderingContext2D;
@@ -492,10 +493,46 @@ export const MAP_BACKGROUNDS: Record<string, string> = {
 };
 
 const buildingImgCache = new Map<string, HTMLImageElement>();
-const buildingLoading = new Set<string>();
+const buildingLoading = new Map<string, Promise<void>>();
 const buildingRetries = new Map<string, number>();
 const buildingNextRetryAt = new Map<string, number>();
-const BUILDING_MAX_RETRIES = 4;
+const buildingStatus = new Map<string, string>();
+const BUILDING_MAX_RETRIES = 3;
+
+async function fetchBuildingImageFallback(src: string): Promise<{ img: HTMLImageElement | null; note: string }> {
+  if (typeof fetch !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return { img: null, note: 'no-fetch' };
+  }
+  let objUrl: string | null = null;
+  try {
+    const res = await fetch(src, { cache: 'no-store' });
+    if (!res.ok) return { img: null, note: `fetch-${res.status}` };
+    const blob = await res.blob();
+    if (!blob || blob.size <= 0) return { img: null, note: 'fetch-empty' };
+    objUrl = URL.createObjectURL(blob);
+    const img = await loadImage(objUrl, 1);
+    if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      // セッション中は buildingImgCache に保持するため、描画前に失効しないよう revoke しない
+      objUrl = null;
+      return { img, note: `blob-ok ${img.naturalWidth}x${img.naturalHeight}` };
+    }
+    return { img: null, note: img ? `blob-0x0` : 'blob-err' };
+  } catch (e) {
+    const name = e instanceof Error ? e.name : 'err';
+    return { img: null, note: `fetch-${name}` };
+  } finally {
+    if (objUrl) {
+      try {
+        URL.revokeObjectURL(objUrl);
+      } catch {}
+    }
+  }
+}
+
+/** 建物PNG・背景画像の読み込み状態（診断表示用） */
+export function getBuildingImageDebugStatus(src: string): string {
+  return buildingStatus.get(src) ?? 'idle';
+}
 
 /** 建物PNGをキャッシュから取得する（未読み込みなら読み込み開始して null を返す） */
 export function getBuildingSpriteImage(src: string): HTMLImageElement | null {
@@ -507,23 +544,36 @@ export function getBuildingSpriteImage(src: string): HTMLImageElement | null {
   const nextAt = buildingNextRetryAt.get(src) ?? 0;
   if (Date.now() < nextAt) return null;
   if (!buildingLoading.has(src)) {
-    buildingLoading.add(src);
-    const img = new Image();
-    img.onload = () => {
-      buildingImgCache.set(src, img);
-      buildingLoading.delete(src);
-      buildingRetries.delete(src);
-      buildingNextRetryAt.delete(src);
-    };
-    img.onerror = () => {
-      buildingLoading.delete(src);
+    buildingStatus.set(src, `loading#${retries + 1}`);
+    const p = (async () => {
+      const img = await loadImage(src, 3);
+      if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        buildingImgCache.set(src, img);
+        buildingRetries.delete(src);
+        buildingNextRetryAt.delete(src);
+        buildingStatus.set(src, `ok ${img.naturalWidth}x${img.naturalHeight}`);
+        return;
+      }
+      const directNote = img ? `direct-0x0` : 'direct-null';
+      buildingStatus.set(src, `${directNote}>fetch`);
+      const fb = await fetchBuildingImageFallback(src);
+      if (fb.img) {
+        buildingImgCache.set(src, fb.img);
+        buildingRetries.delete(src);
+        buildingNextRetryAt.delete(src);
+        buildingStatus.set(src, fb.note);
+        return;
+      }
       const n = (buildingRetries.get(src) ?? 0) + 1;
       buildingRetries.set(src, n);
+      buildingStatus.set(src, `${directNote}/${fb.note} (${n}/${BUILDING_MAX_RETRIES})`);
       if (n < BUILDING_MAX_RETRIES) {
-        buildingNextRetryAt.set(src, Date.now() + 800 * n);
+        buildingNextRetryAt.set(src, Date.now() + 1500 * n);
       }
-    };
-    img.src = src;
+    })().finally(() => {
+      buildingLoading.delete(src);
+    });
+    buildingLoading.set(src, p);
   }
   return null;
 }
