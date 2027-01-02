@@ -105,6 +105,62 @@ function crop(img: HTMLImageElement, sx: number, sy: number, sw: number, sh: num
   return cv;
 }
 
+const ALPHA_THRESHOLD = 16;
+
+export interface SpriteBounds {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * 複数フレーム全体で不透明（alpha >= threshold）な画素の和集合範囲を返す。
+ * 歩行アニメのコマ間で同じ範囲を切り抜くことで、上下左右のがたつきや足元ずれを防ぐ。
+ */
+export function unionOpaqueBounds(frames: HTMLCanvasElement[], alphaThreshold = ALPHA_THRESHOLD): SpriteBounds | null {
+  if (!frames.length) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -1;
+  let maxY = -1;
+  for (const cv of frames) {
+    let data: Uint8ClampedArray;
+    try {
+      const ctx = cv.getContext('2d');
+      if (!ctx || typeof ctx.getImageData !== 'function') return null;
+      data = ctx.getImageData(0, 0, cv.width, cv.height).data;
+    } catch {
+      return null;
+    }
+    const w = cv.width;
+    const h = cv.height;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (data[(y * w + x) * 4 + 3] >= alphaThreshold) {
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+  }
+  if (maxX < minX || maxY < minY) return null;
+  return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+}
+
+function trimCanvas(src: HTMLCanvasElement, b: SpriteBounds): HTMLCanvasElement {
+  if (b.x === 0 && b.y === 0 && b.w === src.width && b.h === src.height) return src;
+  const cv = document.createElement('canvas');
+  cv.width = b.w;
+  cv.height = b.h;
+  const c = cv.getContext('2d')!;
+  c.imageSmoothingEnabled = false;
+  c.drawImage(src, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
+  return cv;
+}
+
 /** 顔画像を正方形に切り出す（横長・縦長でも真ん中を使う） */
 function squarePortrait(img: HTMLImageElement): HTMLCanvasElement {
   const s = Math.min(img.naturalWidth, img.naturalHeight);
@@ -122,13 +178,18 @@ export function buildCustomSprite(c: CustomChar, fallback: Look): Sprite {
     const img = c.sprite;
     out = [];
     if (c.layout === 'single') {
-      const f = crop(img, 0, 0, img.naturalWidth, img.naturalHeight);
+      const raw = crop(img, 0, 0, img.naturalWidth, img.naturalHeight);
+      const bounds = unionOpaqueBounds([raw]);
+      const f = bounds ? trimCanvas(raw, bounds) : raw;
       for (let d = 0; d < 4; d++) out.push([f, f, f]);
     } else {
       // 横3×縦4（RPGツクール形式）: 行は 下・左・右・上、列は 歩き1・立ち・歩き2
       const fw = img.naturalWidth / 3;
       const fh = img.naturalHeight / 4;
-      for (let d = 0; d < 4; d++) out.push([1, 0, 2].map((col) => crop(img, col * fw, d * fh, fw, fh)));
+      const rows: HTMLCanvasElement[][] = [];
+      for (let d = 0; d < 4; d++) rows.push([1, 0, 2].map((col) => crop(img, col * fw, d * fh, fw, fh)));
+      const bounds = unionOpaqueBounds(rows.flat());
+      for (const row of rows) out.push(bounds ? row.map((cv) => trimCanvas(cv, bounds)) : row);
     }
     out.custom = true;
   } else {
@@ -136,9 +197,8 @@ export function buildCustomSprite(c: CustomChar, fallback: Look): Sprite {
   }
   if (c.portrait && c.portrait.naturalWidth > 0) out.portrait = squarePortrait(c.portrait);
   else if (!out.portrait) {
-    // 歩くキャラの画像だけのとき: 1枚絵なら顔にも使う。キャラチップなら下向きの立ち絵の上の方
-    if (c.layout === 'single' && c.sprite) out.portrait = squarePortrait(c.sprite);
-    else if (out.custom) {
+    // 歩くキャラの画像だけのとき: トリミング済みの下向き立ち絵の上の方を使う
+    if (out.custom) {
       const f = out[0][0];
       const s = Math.min(f.width, f.height);
       const cv = document.createElement('canvas');
@@ -151,13 +211,17 @@ export function buildCustomSprite(c: CustomChar, fallback: Look): Sprite {
   return out;
 }
 
-/** フィールドに描く大きさ（自動のドット絵は 32x48。画像は 縦横比のまま、最大 48x64） */
+/** フィールドに描く大きさ（自動のドット絵は 32x48。画像は 縦横比のまま、最大 48x48 に揃える） */
 export function spriteDrawSize(frame: HTMLCanvasElement, custom: boolean | undefined) {
   if (!custom) return { w: 32, h: 48, smooth: false };
-  const s = Math.min(48 / frame.width, 64 / frame.height);
-  // 小さいドット絵は整数倍にしてにじませない
-  const k = s >= 1 ? Math.floor(s) : s;
-  return { w: Math.round(frame.width * k), h: Math.round(frame.height * k), smooth: s < 1 || frame.width > 96 };
+  const s = Math.min(48 / Math.max(1, frame.width), 48 / Math.max(1, frame.height));
+  // 小さいドット絵は整数倍にしてにじませない（大きく縮む場合は比率を優先）
+  const k = s >= 1 && Math.floor(s) / s >= 0.85 ? Math.floor(s) : s;
+  return {
+    w: Math.max(1, Math.round(frame.width * k)),
+    h: Math.max(1, Math.round(frame.height * k)),
+    smooth: s < 1 || frame.width > 96,
+  };
 }
 
 const LARGE_MONSTER_KEYS = new Set(['golem', 'guardian', 'nox']);

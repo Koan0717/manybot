@@ -5278,7 +5278,13 @@ export class Game {
     ctx.beginPath();
     ctx.ellipse(440, 244, 26, 8, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.drawImage(spr[[0, 1, 3, 2][dir]][frame], 440 - 32, 244 - 96 + 4, 64, 96);
+    const createImg = spr[[0, 1, 3, 2][dir]][frame];
+    const createScale = Math.min(96 / Math.max(1, createImg.width), 96 / Math.max(1, createImg.height));
+    const cw = Math.round(createImg.width * createScale);
+    const ch = Math.round(createImg.height * createScale);
+    ctx.imageSmoothingEnabled = createImg.width > cw;
+    ctx.drawImage(createImg, Math.round(440 - cw / 2), Math.round(244 - ch + 4), cw, ch);
+    ctx.imageSmoothingEnabled = false;
     // 確認の質問が出ている間は能力の枠を隠す（重なるので）
     if (this.modals.length > 1) return;
     const st = statsAt(a, 1);
